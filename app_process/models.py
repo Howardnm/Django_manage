@@ -140,8 +140,15 @@ class ProcessProfile(AbstractExtrusionParams):
 
     @property
     def machine_model_summary(self):
-        """机台型号名摘要，打印单沿用原来的型号名而不是完整机台字符串。"""
-        return '、'.join(link.machine.model_name for link in self.machine_links.all())
+        """打印单机台格：有机台号时写成 [机台号] 型号，多台用顿号连接。"""
+        parts = []
+        for link in self.machine_links.all():
+            machine = link.machine
+            if machine.machine_code:
+                parts.append(f'[{machine.machine_code}] {machine.model_name}')
+            else:
+                parts.append(machine.model_name)
+        return '、'.join(parts)
 
     def linked_screws(self):
         """方案下已选螺杆，按机台行顺序去重。"""
