@@ -27,6 +27,22 @@
     min-width: 0;
 }
 
+/* 基础信息表：输入框高度对齐工单信息四列表格 */
+.formula-info-table .form-control,
+.formula-info-table .form-select {
+    padding: 2px 6px;
+    font-size: 12px;
+    height: auto;
+    min-height: 28px;
+}
+.formula-info-table .ts-wrapper.form-select { padding: 0; }
+.formula-info-table .ts-wrapper .ts-control {
+    padding: 2px 6px;
+    font-size: 12px;
+    min-height: 28px;
+    height: auto;
+}
+
 /* ── 配方表单表格紧凑样式 ── */
 #bom-formset .form-control,
 #bom-formset .form-select,

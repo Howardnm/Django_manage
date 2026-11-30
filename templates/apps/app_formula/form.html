@@ -76,114 +76,115 @@
         </div>
         {% endif %}
 
-        <!-- 1. 基础信息 -->
-                <div class="card mb-3">
-                    <div class="card-header bg-blue-lt d-flex justify-content-between align-items-center">
+        <!-- 基础信息 + 实验描述 + 关联信息 -->
+                <div class="card card-sm mb-2">
+                    <div class="card-header bg-blue-lt py-1">
                         <h3 class="card-title text-blue"><i class="ti ti-info-circle me-2"></i>基础信息</h3>
-                        <label class="form-check form-switch m-0">
-                            {{ form.is_mature }}
-                            <span class="form-check-label">
-                                成熟配方
-                                {% if not can_be_mature %}
-                                    <i class="ti ti-info-circle text-muted" title="当前阶段节点不可标记为成熟配方，需在客户小试之后的阶段才可勾选"></i>
-                                {% endif %}
-                            </span>
-                        </label>
                     </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label">实验单号</label>
-                                {% if form.instance.pk %}
-                                    <input type="text" class="form-control" value="{{ form.instance.code }}" readonly>
-                                {% else %}
-                                    <input type="text" class="form-control" value="自动生成" disabled>
-                                {% endif %}
-                            </div>
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label required">配方名称</label>
-                                {{ form.name }}
-                                {% if form.name.errors %}
-                                    <div class="invalid-feedback d-block">{{ form.name.errors.0 }}</div>
-                                {% endif %}
-                            </div>
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label required">基材类型</label>
-                                {{ form.material_type }}
-                                {% if form.material_type.errors %}
-                                    <div class="invalid-feedback d-block">{{ form.material_type.errors.0 }}</div>
-                                {% endif %}
-                            </div>
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label">生产工艺</label>
-                                {{ form.process }}
-                                {% if form.process.errors %}
-                                    <div class="invalid-feedback d-block">{{ form.process.errors.0 }}</div>
-                                {% endif %}
-                            </div>
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label">材料颜色名称</label>
-                                {{ form.material_color_name }}
-                                {% if form.material_color_name.errors %}
-                                    <div class="invalid-feedback d-block">{{ form.material_color_name.errors.0 }}</div>
-                                {% endif %}
-                            </div>
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label">潘通色彩编号</label>
-                                {{ form.pantone_code }}
-                                {% if form.pantone_code.errors %}
-                                    <div class="invalid-feedback d-block">{{ form.pantone_code.errors.0 }}</div>
-                                {% endif %}
-                            </div>
-                            <div class="col-md-3 mb-3">
-                                <label class="form-label">RGB色值</label>
-                                {{ form.rgb_value }}
-                                {% if form.rgb_value.errors %}
-                                    <div class="invalid-feedback d-block">{{ form.rgb_value.errors.0 }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 2. 实验描述 -->
-                <div class="card mb-3">
-                    <div class="card-header bg-yellow-lt">
-                        <h3 class="card-title text-yellow"><i class="ti ti-notes me-2"></i>实验描述</h3>
-                    </div>
-                    <div class="card-body">
-                        {{ form.description }}
-                        {% if form.description.errors %}
-                            <div class="invalid-feedback d-block">{{ form.description.errors.0 }}</div>
-                        {% endif %}
-                    </div>
-                </div>
-
-                <!-- 3. 关联信息 -->
-                <div class="card mb-3">
-                    <div class="card-header bg-green-lt">
-                        <h3 class="card-title text-green"><i class="ti ti-link me-2"></i>关联信息</h3>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-4 mb-3">
-                                <label class="form-label">关联商业项目</label>
-                                <input type="text" class="form-control" value="{{ project_name|default:'-' }}" readonly disabled>
-                                <span class="d-none">{{ form.project }}</span>
-                            </div>
-                            <div class="col-md-4 mb-3">
-                                <label class="form-label">项目阶段节点</label>
-                                <input type="text" class="form-control" value="{{ project_node_display|default:'-' }}" readonly disabled>
-                                <span class="d-none">{{ form.project_node }}</span>
-                            </div>
-                            <div class="col-md-4 mb-3">
-                                <label class="form-label">关联预研项目</label>
-                                {{ form.research_projects }}
-                                {% if form.research_projects.errors %}
-                                    <div class="invalid-feedback d-block">{{ form.research_projects.errors.0 }}</div>
-                                {% endif %}
-                            </div>
-                        </div>
+                    <div class="card-body p-0">
+                        <table class="table table-sm table-vcenter table-bordered card-table mb-0 formula-info-table" style="font-size: 13px;">
+                            <tbody>
+                                <tr>
+                                    <td class="fw-bold text-nowrap" style="width: 7rem;">实验单号</td>
+                                    <td class="p-1">
+                                        {% if form.instance.pk %}
+                                            <input type="text" class="form-control" value="{{ form.instance.code }}" readonly>
+                                        {% else %}
+                                            <input type="text" class="form-control" value="自动生成" disabled>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fw-bold text-nowrap" style="width: 7rem;">配方名称 <span class="text-danger">*</span></td>
+                                    <td class="p-1">
+                                        {{ form.name }}
+                                        {% if form.name.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.name.errors.0 }}</div>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="fw-bold text-nowrap">基材类型 <span class="text-danger">*</span></td>
+                                    <td class="p-1">
+                                        {{ form.material_type }}
+                                        {% if form.material_type.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.material_type.errors.0 }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fw-bold text-nowrap">生产工艺</td>
+                                    <td class="p-1">
+                                        {{ form.process }}
+                                        {% if form.process.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.process.errors.0 }}</div>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="fw-bold text-nowrap">材料颜色名称</td>
+                                    <td class="p-1">
+                                        {{ form.material_color_name }}
+                                        {% if form.material_color_name.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.material_color_name.errors.0 }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fw-bold text-nowrap">潘通色彩编号</td>
+                                    <td class="p-1">
+                                        {{ form.pantone_code }}
+                                        {% if form.pantone_code.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.pantone_code.errors.0 }}</div>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="fw-bold text-nowrap">RGB色值</td>
+                                    <td class="p-1">
+                                        {{ form.rgb_value }}
+                                        {% if form.rgb_value.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.rgb_value.errors.0 }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fw-bold text-nowrap">成熟配方</td>
+                                    <td class="p-1">
+                                        <label class="form-check form-switch m-0">
+                                            {{ form.is_mature }}
+                                            <span class="form-check-label">
+                                                {% if not can_be_mature %}
+                                                    <i class="ti ti-info-circle text-muted" title="当前阶段节点不可标记为成熟配方，需在客户小试之后的阶段才可勾选"></i>
+                                                {% else %}是{% endif %}
+                                            </span>
+                                        </label>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="fw-bold text-nowrap">关联商业项目</td>
+                                    <td class="p-1">
+                                        <input type="text" class="form-control" value="{{ project_name|default:'-' }}" readonly disabled>
+                                        <span class="d-none">{{ form.project }}</span>
+                                    </td>
+                                    <td class="fw-bold text-nowrap">项目阶段节点</td>
+                                    <td class="p-1">
+                                        <input type="text" class="form-control" value="{{ project_node_display|default:'-' }}" readonly disabled>
+                                        <span class="d-none">{{ form.project_node }}</span>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="fw-bold text-nowrap">关联预研项目</td>
+                                    <td class="p-1" colspan="3">
+                                        {{ form.research_projects }}
+                                        {% if form.research_projects.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.research_projects.errors.0 }}</div>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td class="fw-bold text-nowrap align-top">实验描述</td>
+                                    <td class="p-1" colspan="3">
+                                        {{ form.description }}
+                                        {% if form.description.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.description.errors.0 }}</div>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
 
