@@ -25,9 +25,7 @@
                 <div class="row g-2 align-items-center">
                     <div class="col">
                         <h2 class="page-title">
-                            {% if page_title == '复制工艺方案' %}
-                                <i class="ti ti-copy me-2"></i>
-                            {% elif form.instance.pk %}
+                            {% if form.instance.pk %}
                                 <i class="ti ti-edit me-2"></i>
                             {% else %}
                                 <i class="ti ti-plus me-2"></i>
@@ -42,6 +40,10 @@
                                 <i class="ti ti-arrow-left me-2"></i>
                                 返回列表
                             </a>
+                            <button type="button" class="btn btn-outline-teal" data-bs-toggle="modal" data-bs-target="#modal-import-process-profile">
+                                <i class="ti ti-file-import me-1"></i>
+                                导入数据
+                            </button>
                             <button type="submit" class="btn btn-primary">
                                 <i class="ti ti-device-floppy me-2"></i>
                                 保存
@@ -308,6 +310,12 @@
                 </div>
             </div>
         </div>
+    </form>
+
+    <form method="post" action="{% url 'process_profile_import' %}">
+        {% csrf_token %}
+        <input type="hidden" name="source_profile" class="search-picker-value">
+        {% include 'includes/search_picker_modal.html' %}
     </form>
 
     <script>

@@ -9,9 +9,8 @@
             </div>
             <div class="col-auto ms-auto">
                 <div class="btn-list">
-                    <!-- 复制副本按钮 -->
-                    <a href="{% url 'process_profile_duplicate' profile.pk %}" class="btn btn-outline-secondary">
-                        <i class="ti ti-copy me-1"></i> 复制副本
+                    <a href="{% url 'process_profile_list' %}" class="btn btn-outline-secondary">
+                        <i class="ti ti-arrow-left me-1"></i> 返回列表
                     </a>
                     <!-- 编辑按钮 -->
                     <a href="{% url 'process_profile_edit' profile.pk %}" class="btn btn-primary">

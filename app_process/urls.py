@@ -20,8 +20,7 @@ urlpatterns = [
     path('profiles/add/', ProcessProfileCreateView.as_view(), name='process_profile_add'),
     path('profiles/<int:pk>/', ProcessProfileDetailView.as_view(), name='process_profile_detail'),
     path('profiles/<int:pk>/edit/', ProcessProfileUpdateView.as_view(), name='process_profile_edit'),
-    # 【新增】复制副本路由
-    path('profiles/<int:pk>/duplicate/', ProcessProfileDuplicateView.as_view(), name='process_profile_duplicate'),
+    path('profiles/import/', ProcessProfileImportPrepareView.as_view(), name='process_profile_import'),
 
     # API 搜索路由 (Tom Select 远程加载)
     path('api/search/', ProcessAutocompleteView.as_view(), name='process_api_search'),

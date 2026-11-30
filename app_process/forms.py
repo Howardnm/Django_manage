@@ -81,15 +81,32 @@ class ProcessProfileMachineForm(TablerFormMixin, forms.ModelForm):
             )
             return
 
-        if self.instance.pk and self.instance.machine_id:
-            self.fields['machine'].queryset = MachineModel.objects.filter(pk=self.instance.machine_id)
-            selected_ids = list(self.instance.screw_combinations.values_list('pk', flat=True))
+        machine_id, selected_ids = self._prefill_ids()
+        if machine_id:
+            self.fields['machine'].queryset = MachineModel.objects.filter(pk=machine_id)
             self.fields['screw_combinations'].queryset = ScrewCombination.objects.filter(
-                Q(machines=self.instance.machine_id) | Q(pk__in=selected_ids)
+                Q(machines=machine_id) | Q(pk__in=selected_ids)
             ).distinct()
         else:
             self.fields['machine'].queryset = MachineModel.objects.none()
             self.fields['screw_combinations'].queryset = ScrewCombination.objects.none()
+
+    def _prefill_ids(self):
+        """已保存行或导入预填行都要留住已选机台和螺杆，否则下拉是空的。"""
+        if self.instance.pk and self.instance.machine_id:
+            return self.instance.machine_id, list(
+                self.instance.screw_combinations.values_list('pk', flat=True)
+            )
+        raw_machine = self.initial.get('machine')
+        if hasattr(raw_machine, 'pk'):
+            raw_machine = raw_machine.pk
+        machine_id = int(raw_machine) if str(raw_machine).isdigit() else None
+        selected_ids = []
+        for screw in self.initial.get('screw_combinations') or []:
+            screw_id = screw.pk if hasattr(screw, 'pk') else screw
+            if str(screw_id).isdigit():
+                selected_ids.append(int(screw_id))
+        return machine_id, selected_ids
 
     def clean(self):
         cleaned = super().clean()

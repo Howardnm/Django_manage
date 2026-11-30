@@ -1,13 +1,15 @@
 import logging
 
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
+from django.views import View
 from django.views.generic import ListView, CreateView, UpdateView, DetailView
 from django.db import transaction
-from django.shortcuts import redirect
-from django.db.models import Subquery, OuterRef, DecimalField, Q
 
-from app_process.models import ProcessProfile, ProcessProfileMachine
+from common_utils.search_picker_config import SearchPickerConfig
+from app_process.models import ProcessProfile
 from app_process.forms import ProcessProfileForm, ProcessProfileMachineFormSet
 from app_process.utils.filters import ProcessProfileFilter
 from app_process.mixins import ProcessAccessMixin
@@ -35,21 +37,73 @@ def _stamp_machine_sort(formset):
         order += 1
 
 
-def _copy_machine_links(profile, formset):
-    """复制页不能 formset.save()，否则会改到源方案。按提交内容给新方案建行。"""
-    order = 0
-    for form in formset.forms:
-        cleaned = getattr(form, 'cleaned_data', None) or {}
-        if not cleaned or cleaned.get('DELETE'):
+IMPORT_SESSION_KEY = 'process_profile_import_id'
+_IMPORT_SKIP_FIELDS = {'creator', 'created_at'}
+
+
+def _profile_import_picker():
+    """选一条已有工艺方案，确认后提交导入表单。"""
+    return SearchPickerConfig.for_custom_url(
+        modal_id='modal-import-process-profile',
+        modal_title='选择要导入的工艺方案',
+        search_url=reverse('common_autocomplete'),
+        display_mode='table',
+        search_mode='multi',
+        modal_size='lg',
+        initial_search=True,
+        search_model='process',
+        page_size=8,
+        confirm_text='确认导入',
+        search_fields=[
+            {'name': 'name', 'type': 'text', 'label': '方案名称', 'placeholder': '名称，支持 * 和 ?'},
+            {'name': 'process_type', 'type': 'text', 'label': '工艺类型', 'placeholder': '如：双螺杆挤出'},
+            {
+                'name': 'material_type', 'type': 'remote-select', 'label': '适用材料类型',
+                'model': 'material_type', 'api_url': reverse('common_autocomplete'),
+                'value_field': 'value', 'placeholder': '选择材料类型',
+            },
+            {
+                'name': 'machine', 'type': 'remote-select', 'label': '适用机台',
+                'model': 'machinemodel', 'api_url': reverse('process_api_search'),
+                'value_field': 'value', 'placeholder': '选择机台',
+            },
+        ],
+        table_columns=[
+            {'key': 'text', 'title': '方案名称'},
+            {'key': 'process_type', 'title': '工艺类型', 'width': '140px'},
+            {'key': 'materials', 'title': '适用材料类型'},
+            {'key': 'machine', 'title': '适用机台'},
+            {'key': 'screw', 'title': '螺杆组合'},
+        ],
+    )
+
+
+def _profile_import_initial(source):
+    initial = {
+        'name': f'{source.name} (副本)',
+        'material_types': list(source.material_types.values_list('pk', flat=True)),
+    }
+    for field in source._meta.concrete_fields:
+        if field.primary_key or field.name in _IMPORT_SKIP_FIELDS or field.name == 'name':
             continue
-        machine = cleaned.get('machine')
-        if not machine:
-            continue
-        link = ProcessProfileMachine.objects.create(
-            profile=profile, machine=machine, sort_order=order,
-        )
-        link.screw_combinations.set(cleaned.get('screw_combinations') or [])
-        order += 1
+        initial[field.name] = getattr(source, field.attname)
+    return initial
+
+
+def _machine_import_formset(source):
+    """预填行不带来源主键，保存时按新增行写入，避免改到来源方案。"""
+    rows = []
+    for link in source.machine_links.all():
+        rows.append({
+            'machine': link.machine_id,
+            'screw_combinations': list(link.screw_combinations.values_list('pk', flat=True)),
+        })
+    formset_cls = type(
+        'ProcessProfileMachineImportFormSet',
+        (ProcessProfileMachineFormSet,),
+        {'extra': len(rows) or 1},
+    )
+    return formset_cls(instance=ProcessProfile(), initial=rows)
 
 logger = logging.getLogger(__name__)
 
@@ -107,11 +161,44 @@ class ProcessProfileCreateView(ProcessAccessMixin, CreateView):
     form_class = ProcessProfileForm
     template_name = 'apps/app_process/profile/form.html'
 
+    def _consume_import_source(self):
+        """同一次请求只读一次 session，刷新新增页不再重复导入。"""
+        if hasattr(self, '_import_source'):
+            return self._import_source
+        pk = self.request.session.pop(IMPORT_SESSION_KEY, None)
+        source = None
+        if pk:
+            source = ProcessProfile.objects.filter(pk=pk).prefetch_related(
+                'material_types', 'machine_links__screw_combinations',
+            ).first()
+            if source is None:
+                messages.error(self.request, '要导入的工艺方案不存在')
+            else:
+                try:
+                    self.check_object_permission(source)
+                except PermissionDenied:
+                    messages.error(self.request, '无权导入该工艺方案')
+                    source = None
+        self._import_source = source
+        return source
+
+    def get_initial(self):
+        initial = super().get_initial()
+        source = self._consume_import_source()
+        if source:
+            initial.update(_profile_import_initial(source))
+        return initial
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['page_title'] = '新增工艺方案'
+        context['search_picker'] = _profile_import_picker()
         if 'machine_formset' not in context:
-            context['machine_formset'] = _machine_formset(None, self.object or ProcessProfile())
+            source = self._consume_import_source()
+            if source:
+                context['machine_formset'] = _machine_import_formset(source)
+            else:
+                context['machine_formset'] = _machine_formset(None, self.object or ProcessProfile())
         return context
 
     def post(self, request, *args, **kwargs):
@@ -133,74 +220,20 @@ class ProcessProfileCreateView(ProcessAccessMixin, CreateView):
         return reverse('process_profile_detail', kwargs={'pk': self.object.pk})
 
 
-class ProcessProfileDuplicateView(ProcessAccessMixin, UpdateView):
-    """复制工艺：拦截跨部门源数据"""
+class ProcessProfileImportPrepareView(ProcessAccessMixin, View):
+    """把选中的工艺方案记入 session，跳到新增页预填。不修改来源方案。"""
     permission_required = 'app_process.add_processprofile'
-    model = ProcessProfile
-    form_class = ProcessProfileForm
-    template_name = 'apps/app_process/profile/form.html'
 
-    def get_object(self, queryset=None):
-        return self.get_object_or_deny()
-
-    @property
-    def original_profile(self):
-        """鉴权后懒加载原工艺方案"""
-        if not hasattr(self, '_original_profile'):
-            self._original_profile = self.get_object()
-        return self._original_profile
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['page_title'] = '复制工艺方案'
-        if 'machine_formset' not in context:
-            context['machine_formset'] = _machine_formset(None, self.original_profile)
-        return context
-
-    def post(self, request, *args, **kwargs):
-        self.object = self.get_object()
-        form = self.get_form()
-        formset = _machine_formset(request.POST, self.original_profile)
-        if form.is_valid() and formset.is_valid():
-            with transaction.atomic():
-                form.instance.pk = None
-                form.instance.creator = request.user
-                self.object = form.save()
-                _copy_machine_links(self.object, formset)
-            messages.success(request, "工艺方案已复制并创建")
-            return redirect(self.get_success_url())
-        return self.render_to_response(self.get_context_data(form=form, machine_formset=formset))
-
-    def get_initial(self):
-        initial = super().get_initial()
-        initial.update({
-            'name': f"{self.original_profile.name} (副本)",
-            'material_types': self.original_profile.material_types.all(),
-            'throughput': self.original_profile.throughput,
-            'screw_speed': self.original_profile.screw_speed,
-            'torque': self.original_profile.torque,
-            'melt_temp': self.original_profile.melt_temp,
-            'melt_pressure': self.original_profile.melt_pressure,
-            'vacuum': self.original_profile.vacuum,
-            'temp_zone_1': self.original_profile.temp_zone_1,
-            'temp_zone_2': self.original_profile.temp_zone_2,
-            'temp_zone_3': self.original_profile.temp_zone_3,
-            'temp_zone_4': self.original_profile.temp_zone_4,
-            'temp_zone_5': self.original_profile.temp_zone_5,
-            'temp_zone_6': self.original_profile.temp_zone_6,
-            'temp_zone_7': self.original_profile.temp_zone_7,
-            'temp_zone_8': self.original_profile.temp_zone_8,
-            'temp_zone_9': self.original_profile.temp_zone_9,
-            'temp_zone_10': self.original_profile.temp_zone_10,
-            'temp_zone_11': self.original_profile.temp_zone_11,
-            'temp_zone_12': self.original_profile.temp_zone_12,
-            'temp_head': self.original_profile.temp_head,
-            'description': self.original_profile.description,
-        })
-        return initial
-
-    def get_success_url(self):
-        return reverse('process_profile_detail', kwargs={'pk': self.object.pk})
+    def post(self, request):
+        raw_pk = request.POST.get('source_profile')
+        if not str(raw_pk).isdigit():
+            messages.error(request, '请选择要导入的工艺方案')
+            return redirect('process_profile_add')
+        source = get_object_or_404(ProcessProfile, pk=int(raw_pk))
+        self.check_object_permission(source)
+        request.session[IMPORT_SESSION_KEY] = source.pk
+        messages.success(request, f'已从工艺方案「{source.name}」加载数据，请确认后保存。')
+        return redirect('process_profile_add')
 
 
 class ProcessProfileUpdateView(ProcessAccessMixin, UpdateView):
@@ -216,6 +249,7 @@ class ProcessProfileUpdateView(ProcessAccessMixin, UpdateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['page_title'] = '编辑工艺方案'
+        context['search_picker'] = _profile_import_picker()
         if 'machine_formset' not in context:
             context['machine_formset'] = _machine_formset(None, self.object)
         return context
