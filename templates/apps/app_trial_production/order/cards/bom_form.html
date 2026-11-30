@@ -46,7 +46,7 @@
                         {% if row.alt_label %}<span class="badge bg-orange-lt ms-1">{{ row.alt_label }}</span>{% endif %}
                     </td>
                     {% for col in row.pct_columns %}
-                    <td class="pct-cell fw-bold bg-info-lt">{{ col.value|default:"-" }}</td>
+                    <td class="pct-cell fw-bold bg-info-lt">{{ col.value|floatformat:3|default:"-" }}</td>
                     <td class="pct-cell fw-bold feeding-qty-cell"
                          data-row="{{ forloop.parentloop.counter0 }}"
                          data-formula-pk="{{ col.formula_pk }}">{% if col.feeding_qty %}{{ col.feeding_qty }}{% else %}-{% endif %}</td>

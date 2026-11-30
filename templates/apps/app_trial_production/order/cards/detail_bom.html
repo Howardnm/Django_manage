@@ -43,7 +43,7 @@
                                 {% if row.alt_label %}<span class="badge bg-orange-lt ms-1">{{ row.alt_label }}</span>{% endif %}
                             </td>
                             {% for col in row.pct_columns %}
-                            <td class="pct-cell fw-bold bg-info-lt">{{ col.value|default:"-" }}</td>
+                            <td class="pct-cell fw-bold bg-info-lt">{{ col.value|floatformat:3|default:"-" }}</td>
                             <td class="pct-cell fw-bold">{{ col.feeding_qty|floatformat:3 }}</td>
                             {% endfor %}
                             <td class="pct-cell fw-bold bg-green-lt">{{ row.row_total|floatformat:3 }}</td>
