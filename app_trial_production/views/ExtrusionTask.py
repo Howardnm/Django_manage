@@ -68,8 +68,6 @@ class ExtrusionTaskStartView(ExtrusionTaskAccessMixin, View):
             messages.warning(request, '任务状态不允许开始')
             return redirect('trial_order_detail', pk=pk)
 
-        self.check_assigned_operator(task, request.user)
-
         try:
             ExtrusionTaskService.start_task(task, request.user)
             messages.success(request, '挤出任务已开始')

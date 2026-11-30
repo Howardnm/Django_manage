@@ -135,3 +135,16 @@ class ExtrusionOperatorTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.task.operator_id, self.user.pk)
         self.assertEqual(self.order.extruder_operator_id, self.user.pk)
+
+    def test_finisher_overwrites_operator(self):
+        """开工的人不是完成的人。完成挤出的人写成操作员。"""
+        starter = self.user
+        finisher = User.objects.create_user(
+            username='finisher', email='finisher@trial.dev', password='test')
+        ExtrusionTaskService.start_task(self.task, starter)
+        ExtrusionTaskService.complete_task(self.task, finisher)
+
+        self.task.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(self.task.operator_id, finisher.pk)
+        self.assertEqual(self.order.extruder_operator_id, finisher.pk)

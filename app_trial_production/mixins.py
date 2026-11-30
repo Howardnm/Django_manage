@@ -103,26 +103,18 @@ class ExtrusionTaskAccessMixin(TrialProductionAccessMixin):
     """挤出任务 — 车间共享。
 
     L1–L3 通过后看全部工单，不按部门或项目收窄。
-    已指定操作员的开工和产量登记另走 check_assigned_operator。
+    操作员不预先指定，完成挤出时写成提交人。
     """
 
     module_code = 'trial_production.extrusion_task'
     module_name = '挤出任务'
-    module_description = '挤出任务。挤出工程师共享全部工单；开工和产量登记在已指定操作员时仅本人。'
+    module_description = '挤出任务。挤出工程师共享全部工单。操作员在完成挤出时写入，不预先指定。'
 
     def apply_isolation(self, qs):
         return qs
 
     def check_object_permission(self, obj):
         return True
-
-    @staticmethod
-    def check_assigned_operator(task, user):
-        """已指定操作员时仅本人或超管。未指定则同角色任何人可做。"""
-        if user.is_superuser:
-            return
-        if task.operator_id and task.operator_id != user.pk:
-            raise PermissionDenied("您不是该任务分配的挤出操作员")
 
 
 class OrderManageAccessMixin(RndAccessMixin):

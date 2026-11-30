@@ -105,7 +105,6 @@ class PelletSplitView(ExtrusionTaskAccessMixin, View):
         if bounce:
             return bounce
         self.check_object_permission(order)
-        self.check_assigned_operator(task, request.user)
         details = self._formula_details(order)
         self._bind(details)
         return self._render(request, order, details)
@@ -116,7 +115,6 @@ class PelletSplitView(ExtrusionTaskAccessMixin, View):
         if bounce:
             return bounce
         self.check_object_permission(order)
-        self.check_assigned_operator(task, request.user)
 
         details = self._formula_details(order)
         if not details:

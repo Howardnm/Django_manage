@@ -156,10 +156,7 @@ class ColorMatchingTaskService:
     @staticmethod
     @transaction.atomic
     def start_task(task, user):
-        """开始配色任务"""
-        if not task.operator_id:
-            task.operator = user
-            task.save(update_fields=['operator'])
+        """开始配色任务。操作员留到完成时再写。"""
         StateMachine.transition(task, 'IN_PROGRESS', user)
 
     @staticmethod
@@ -176,11 +173,10 @@ class ColorMatchingTaskService:
         如果任务仍在 PENDING 或 NOT_REQUIRED 状态，自动先转为 IN_PROGRESS。
         """
         if task.status in ('PENDING', 'NOT_REQUIRED'):
-            if not task.operator_id:
-                task.operator = user
-                task.save(update_fields=['operator'])
             StateMachine.transition(task, 'IN_PROGRESS', user)
 
+        task.operator = user
+        task.save(update_fields=['operator'])
         StateMachine.transition(task, 'COMPLETED', user)
 
         # 检查并行屏障（挤出+配色均完成 → 推进工单）

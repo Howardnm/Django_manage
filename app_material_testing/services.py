@@ -71,14 +71,11 @@ class TestingTaskService:
 
         complete = TestingTaskService._is_complete(task)
         if complete:
-            already_completed = task.status == TestingTask.Status.COMPLETED
+            # 填满矩阵还不是完成。操作员在回写或手动完成时写入。
             if task.status == TestingTask.Status.PENDING:
                 StateMachine.transition(task, TestingTask.Status.IN_PROGRESS, user)
             if task.status == TestingTask.Status.IN_PROGRESS:
                 StateMachine.transition(task, TestingTask.Status.COMPLETED, user)
-            if user and not already_completed and task.status == TestingTask.Status.COMPLETED:
-                task.assigned_to = user
-                task.save(update_fields=['assigned_to'])
         else:
             if task.status == TestingTask.Status.PENDING:
                 StateMachine.transition(task, TestingTask.Status.IN_PROGRESS, user)

@@ -124,12 +124,13 @@ class TestingTaskStatusMachineTests(TestCase):
         self.task.refresh_from_db()
         self.assertIsNone(self.task.assigned_to_id)
 
-    def test_fill_full_assigns_tester(self):
+    def test_fill_full_does_not_assign_tester(self):
+        """填满矩阵还不是完成，不记测试员。"""
         self.task.assigned_to = None
         self.task.save(update_fields=['assigned_to'])
         TestingTaskService.fill_results(self.task, self._full_matrix(), self.user)
         self.task.refresh_from_db()
-        self.assertEqual(self.task.assigned_to_id, self.user.pk)
+        self.assertIsNone(self.task.assigned_to_id)
 
     def test_fill_full_reaches_completed(self):
         TestingTaskService.fill_results(self.task, self._full_matrix(), self.user)
