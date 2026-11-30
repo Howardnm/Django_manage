@@ -146,12 +146,14 @@ class Command(BaseCommand):
                     ModuleAccessConfig.objects.filter(module_code=code).update(
                         module_description=info['module_description'])
 
-        # ── 报告孤立记录 ──
+        # ── 删除代码里已经没有的模块配置 ──
         if orphaned:
             self.stdout.write(self.style.WARNING(
-                f'\n[警告] {len(orphaned)} 个 DB 记录无对应 mixin（可能已删除）:'))
+                f'\n[删除] {len(orphaned)} 个 DB 记录无对应 mixin:'))
             for code in sorted(orphaned):
-                self.stdout.write(f'  ! {code}')
+                self.stdout.write(f'  - {code}')
+                if not dry_run:
+                    existing_map[code].delete()
 
         # ── 提示未声明中文名的 mixin ──
         if missing_name:
@@ -162,10 +164,10 @@ class Command(BaseCommand):
                 self.stdout.write(
                     f'  ? {code} (app={info["app_label"]}, mixin={info["class_name"]})')
 
-        if not dry_run and (to_create or to_backfill or to_backfill_desc):
+        if not dry_run and (to_create or to_backfill or to_backfill_desc or orphaned):
             IdentityService.invalidate_cache()
             self.stdout.write(self.style.SUCCESS(
                 f'\n完成: 新增 {len(to_create)} 个，回填名 {len(to_backfill)} 个，'
-                f'回填描述 {len(to_backfill_desc)} 个，'
+                f'回填描述 {len(to_backfill_desc)} 个，删除 {len(orphaned)} 个，'
                 f'跳过 {len(discovered) - len(to_create)} 个（已存在）。'
             ))

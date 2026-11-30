@@ -63,6 +63,12 @@ class BOMSaveBase(TestCase):
             enforce_dept_isolation=False, enforce_group_isolation=False,
         )
         write_cfg.role_groups.add(color_group)
+
+        team_cfg = ModuleAccessConfig.objects.create(
+            module_code='color_center.team', module_name='材料配色中心-团队成员',
+            enforce_dept_isolation=False, enforce_group_isolation=False,
+        )
+        team_cfg.role_groups.add(color_group)
         IdentityService.invalidate_cache()
 
         self.dept = Department.objects.create(name='配色一部')

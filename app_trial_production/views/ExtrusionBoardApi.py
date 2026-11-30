@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 class ExtrusionEventsApiView(ExtrusionTaskAccessMixin, View):
     """GET: FullCalendar 事件数据 API"""
-    enforce_dept_isolation = False
+    permission_required = 'app_trial_production.view_extrusiontask'
 
     def get(self, request):
         events = build_extrusion_calendar_events(
@@ -36,7 +36,7 @@ class ExtrusionEventsApiView(ExtrusionTaskAccessMixin, View):
 
 class ExtrusionScheduleApiView(ExtrusionTaskAccessMixin, View):
     """POST: 设置工单排产时间（日历拖拽 / 领取按钮回调）"""
-    enforce_dept_isolation = False
+    permission_required = 'app_trial_production.change_extrusiontask'
 
     def post(self, request):
         order_pk = request.POST.get('order_pk')
@@ -44,6 +44,7 @@ class ExtrusionScheduleApiView(ExtrusionTaskAccessMixin, View):
         end_str = request.POST.get('scheduled_end', '')
 
         order = get_object_or_404(ProductionOrder, pk=order_pk, status='ACCEPTED')
+        self.check_object_permission(order)
 
         try:
             datetime_str_clean = datetime_str.replace('Z', '+00:00')
@@ -95,10 +96,11 @@ class ExtrusionScheduleApiView(ExtrusionTaskAccessMixin, View):
 
 class ExtrusionUnscheduleApiView(ExtrusionTaskAccessMixin, View):
     """POST: 取消排期（将工单退回待排产池）"""
-    enforce_dept_isolation = False
+    permission_required = 'app_trial_production.change_extrusiontask'
 
     def post(self, request, pk):
         order = get_object_or_404(ProductionOrder, pk=pk, status='ACCEPTED')
+        self.check_object_permission(order)
         ProductionOrderService.schedule_extrusion(order, None)
         return JsonResponse({
             'success': True,
@@ -114,7 +116,7 @@ class ExtrusionUnscheduleApiView(ExtrusionTaskAccessMixin, View):
 
 class ExtrusionStatsApiView(ExtrusionTaskAccessMixin, View):
     """GET: 排产工作台顶部统计指标 API"""
-    enforce_dept_isolation = False
+    permission_required = 'app_trial_production.view_extrusiontask'
 
     def get(self, request):
         pending_count = ProductionOrder.objects.filter(
@@ -136,11 +138,11 @@ class ExtrusionStatsApiView(ExtrusionTaskAccessMixin, View):
 
 class PendingOrdersCardView(ExtrusionTaskAccessMixin, ListView):
     """待排产工单卡片（HTMX 片段）"""
+    permission_required = 'app_trial_production.view_extrusiontask'
     model = ProductionOrder
     template_name = 'apps/app_trial_production/extrusion/_pending_orders_card.html'
     context_object_name = 'orders'
     paginate_by = 10
-    enforce_dept_isolation = False
 
     def get_queryset(self):
         qs = super().get_queryset()

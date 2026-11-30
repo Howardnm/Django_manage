@@ -3,7 +3,6 @@ import logging
 from django.views.generic import ListView, View
 from django.shortcuts import redirect, get_object_or_404
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
 from app_trial_production.mixins import ExtrusionTaskAccessMixin
 from app_trial_production.models import ExtrusionTask
 from app_trial_production.filters import ExtrusionTaskFilter
@@ -16,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 class ExtrusionTaskListView(ExtrusionTaskAccessMixin, ListView):
     """挤出任务列表"""
+    permission_required = 'app_trial_production.view_extrusiontask'
     model = ExtrusionTask
     template_name = 'apps/app_trial_production/extrusion/list.html'
     context_object_name = 'tasks'
@@ -51,6 +51,7 @@ class ExtrusionTaskListView(ExtrusionTaskAccessMixin, ListView):
 
 class ExtrusionTaskDetailView(ExtrusionTaskAccessMixin, View):
     """旧的挤出详情地址。工艺参数已在工单详情上展示。"""
+    permission_required = 'app_trial_production.view_extrusiontask'
 
     def get(self, request, pk):
         return redirect('trial_order_detail', pk=pk)
@@ -58,17 +59,16 @@ class ExtrusionTaskDetailView(ExtrusionTaskAccessMixin, View):
 
 class ExtrusionTaskStartView(ExtrusionTaskAccessMixin, View):
     """开始挤出任务"""
+    permission_required = 'app_trial_production.change_extrusiontask'
 
     def post(self, request, pk):
         task = get_object_or_404(ExtrusionTask, production_order_id=pk)
+        self.check_object_permission(task)
         if task.status != 'PENDING':
             messages.warning(request, '任务状态不允许开始')
             return redirect('trial_order_detail', pk=pk)
 
-        # 操作员归属校验
-        if task.operator_id and task.operator_id != request.user.pk:
-            if not request.user.is_superuser:
-                raise PermissionDenied("您不是该任务分配的挤出操作员")
+        self.check_assigned_operator(task, request.user)
 
         try:
             ExtrusionTaskService.start_task(task, request.user)
@@ -81,6 +81,7 @@ class ExtrusionTaskStartView(ExtrusionTaskAccessMixin, View):
 
 class ExtrusionRecordFormView(ExtrusionTaskAccessMixin, View):
     """旧的记录参数地址。工艺参数改在工单上维护，这里只跳回详情。"""
+    permission_required = 'app_trial_production.view_extrusiontask'
 
     def get(self, request, pk):
         return redirect('trial_order_detail', pk=pk)

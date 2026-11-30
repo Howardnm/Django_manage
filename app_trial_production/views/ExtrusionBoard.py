@@ -10,8 +10,8 @@ logger = logging.getLogger(__name__)
 
 class ExtrusionBoardView(ExtrusionTaskAccessMixin, TemplateView):
     """挤出排产工作台 — 日历 + 待排产池 + 生产中看板"""
+    permission_required = 'app_trial_production.view_extrusiontask'
     template_name = 'apps/app_trial_production/extrusion/board.html'
-    enforce_dept_isolation = False
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

@@ -50,20 +50,22 @@ def production_base_id_from_request(request):
     return int(raw) if raw.isdigit() else None
 
 
-def build_extrusion_calendar_events(start_str, end_str, production_base_id=None):
+def build_extrusion_calendar_events(start_str, end_str, production_base_id=None, queryset=None):
     """构建挤出排产 FullCalendar 事件列表 — 可写工作台与只读看板共用。
 
     Args:
         start_str: FullCalendar 附带的时间范围起点（可选）。
         end_str: FullCalendar 附带的时间范围终点（可选）。
         production_base_id: 只返回该基地的工单。空则全部，含未填基地的。
+        queryset: 调用方已按视野收过的工单集。不传则从全表起算（挤出工作台）。
     Returns:
         list[dict]: FullCalendar 事件负载。
     """
     from app_trial_production.models import ProductionOrder
     from app_trial_production.utils.extrusion import is_all_day_event
 
-    qs = ProductionOrder.objects.filter(
+    base = queryset if queryset is not None else ProductionOrder.objects.all()
+    qs = base.filter(
         # COMPLETED 也纳入：全流程已完成但已挤出的工单仍需在日历上可见（与 EXTRUSION_DISPLAY_MAP 一致）
         status__in=['ACCEPTED', 'EXTRUDING', 'INJECTION_MOLDING', 'TESTING', 'COMPLETED'],
         extrusion_scheduled_date__isnull=False,

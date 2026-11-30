@@ -10,8 +10,15 @@ class InjectionTaskAccessMixin(UnifiedAccessMixin):
 
     module_code = 'mold_injection.task'
     module_name = '注塑任务'
-    module_description = '注塑任务。角色组配注塑操作员；需 view/change_injectiontask。'
+    module_description = '注塑任务。注塑操作员共享全部任务；需 view/change_injectiontask。'
     user_link_fields = ['operator']
+
+    def apply_isolation(self, qs):
+        """车间共享：L1–L3 通过后不按部门或操作员收窄。"""
+        return qs
+
+    def check_object_permission(self, obj):
+        return True
 
 
 class MoldManageAccessMixin(UnifiedAccessMixin):

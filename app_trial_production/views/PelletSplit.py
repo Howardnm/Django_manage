@@ -44,6 +44,7 @@ def _format_kg(value):
 class PelletSplitView(ExtrusionTaskAccessMixin, View):
     """产量登记 — 挤出完成后填写每个配方版本的成品颗粒与样条颗粒。"""
 
+    permission_required = 'app_trial_production.change_extrusiontask'
     template_name = 'apps/app_trial_production/pellet/split.html'
 
     def _resolve_order(self, pk):
@@ -100,9 +101,11 @@ class PelletSplitView(ExtrusionTaskAccessMixin, View):
 
     def get(self, request, pk):
         order = self._resolve_order(pk)
-        _task, bounce = self._in_progress_task_or_redirect(request, order)
+        task, bounce = self._in_progress_task_or_redirect(request, order)
         if bounce:
             return bounce
+        self.check_object_permission(order)
+        self.check_assigned_operator(task, request.user)
         details = self._formula_details(order)
         self._bind(details)
         return self._render(request, order, details)
@@ -112,9 +115,8 @@ class PelletSplitView(ExtrusionTaskAccessMixin, View):
         task, bounce = self._in_progress_task_or_redirect(request, order)
         if bounce:
             return bounce
-        if task.operator_id and task.operator_id != request.user.pk and not request.user.is_superuser:
-            messages.error(request, '您不是该任务分配的挤出操作员')
-            return redirect('trial_order_detail', pk=order.pk)
+        self.check_object_permission(order)
+        self.check_assigned_operator(task, request.user)
 
         details = self._formula_details(order)
         if not details:

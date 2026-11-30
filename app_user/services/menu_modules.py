@@ -138,8 +138,10 @@ class MenuModule:
             "url_name": "trial_dashboard",
             "module_access_code": "trial_production.dashboard",
             "sub_items": [
-                {"name": "排产总览", "url_name": "trial_dashboard"},
-                {"name": "排产日历", "url_name": "trial_scheduling_calendar"},
+                {"name": "排产总览", "url_name": "trial_dashboard",
+                 "permissions": ["app_trial_production.view_productionorder"]},
+                {"name": "排产日历", "url_name": "trial_scheduling_calendar",
+                 "permissions": ["app_trial_production.view_productionorder"]},
             ],
         }
 
@@ -152,8 +154,10 @@ class MenuModule:
             "url_name": "trial_extrusion_board",
             "module_access_code": "trial_production.extrusion_task",
             "sub_items": [
-                {"name": "排产工作台", "url_name": "trial_extrusion_board"},
-                {"name": "挤出任务", "url_name": "trial_extrusion_task_list"},
+                {"name": "排产工作台", "url_name": "trial_extrusion_board",
+                 "permissions": ["app_trial_production.view_extrusiontask"]},
+                {"name": "挤出任务", "url_name": "trial_extrusion_task_list",
+                 "permissions": ["app_trial_production.view_extrusiontask"]},
             ],
         }
 
@@ -166,8 +170,10 @@ class MenuModule:
             "url_name": "color_center:list",
             "module_access_code": "color_center",
             "sub_items": [
-                {"name": "配色任务", "url_name": "color_center:list"},
-                {"name": "产品项目", "url_name": "color_center:project_list"},
+                {"name": "配色任务", "url_name": "color_center:list",
+                 "permissions": ["app_color_center.view_colormatchingtask"]},
+                {"name": "产品项目", "url_name": "color_center:project_list",
+                 "permissions": ["app_color_center.view_colormatchingtask"]},
             ],
         }
 
@@ -180,8 +186,10 @@ class MenuModule:
             "url_name": "mold_injection:task_list",
             "module_access_code": "mold_injection.task",
             "sub_items": [
-                {"name": "注塑任务", "url_name": "mold_injection:task_list"},
-                {"name": "模具台账", "url_name": "mold_injection:mold_list"},
+                {"name": "注塑任务", "url_name": "mold_injection:task_list",
+                 "permissions": ["app_mold_injection.view_injectiontask"]},
+                {"name": "模具台账", "url_name": "mold_injection:mold_list",
+                 "permissions": ["app_mold_injection.view_moldtype"]},
             ],
         }
 
@@ -194,7 +202,8 @@ class MenuModule:
             "url_name": "material_testing:list",
             "module_access_code": "material_testing",
             "sub_items": [
-                {"name": "测试任务", "url_name": "material_testing:list"},
+                {"name": "测试任务", "url_name": "material_testing:list",
+                 "permissions": ["app_material_testing.view_testingtask"]},
             ],
         }
 

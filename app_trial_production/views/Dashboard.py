@@ -7,6 +7,7 @@ from app_trial_production.filters import ProductionOrderFilter
 
 class TrialDashboardView(DashboardAccessMixin, ListView):
     """排产总览面板"""
+    permission_required = 'app_trial_production.view_productionorder'
     model = ProductionOrder
     template_name = 'apps/app_trial_production/dashboard.html'
     context_object_name = 'orders'
@@ -36,12 +37,13 @@ class TrialDashboardView(DashboardAccessMixin, ListView):
         sort_list = self.request.GET.getlist('sort')
         context['current_sort'] = sort_list[0] if sort_list else ''
 
-        # 单次聚合查询替代4个独立COUNT
-        agg = ProductionOrder.objects.aggregate(
-            total=Count('pk'),
-            active=Count('pk', filter=Q(status__in=ProductionOrder.ACTIVE_STATUSES)),
-            completed=Count('pk', filter=Q(status='COMPLETED')),
-            draft=Count('pk', filter=Q(status='DRAFT')),
+        # 计数与列表同一项目视野，不跟筛选条件走
+        visible = self.apply_isolation(ProductionOrder.objects.all())
+        agg = visible.aggregate(
+            total=Count('pk', distinct=True),
+            active=Count('pk', distinct=True, filter=Q(status__in=ProductionOrder.ACTIVE_STATUSES)),
+            completed=Count('pk', distinct=True, filter=Q(status='COMPLETED')),
+            draft=Count('pk', distinct=True, filter=Q(status='DRAFT')),
         )
         context['total_orders'] = agg['total']
         context['active_orders'] = agg['active']
@@ -50,7 +52,7 @@ class TrialDashboardView(DashboardAccessMixin, ListView):
 
         # 单次annotate查询替代N个COUNT
         status_counts = dict(
-            ProductionOrder.objects.values_list('status').annotate(count=Count('pk'))
+            visible.values_list('status').annotate(count=Count('pk', distinct=True))
         )
         orders_by_status = []
         for status in ProductionOrder.STATUS_FLOW_ORDER:

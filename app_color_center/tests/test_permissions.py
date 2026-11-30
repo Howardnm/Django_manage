@@ -6,8 +6,8 @@ RndAccessMixin 做项目负责人/成员校验且读/写共用同一视图。本
 
 1. L3 权限码真正生效（改造前被跳过）：访问列表/项目页需 view_colormatchingtask，
    提交保存 BOM 需 change_colormatchingtask。
-2. 读写分离：ProjectColorView（GET，view_*）与 ProjectColorSaveView（POST，change_*）
-   分别继承 ColorCenterReadMixin / ColorCenterWriteMixin 各自控权。
+2. 读写分离：ProjectColorView（GET，view_*）继承 ColorCenterAccessMixin，
+   ProjectColorSaveView（POST，change_*）继承 ColorCenterWriteMixin。
 3. 对象级权限收回：删除 RndAccessMixin 调用后，非项目负责人/成员的配色操作员
    （有 L1 角色 + L3 权限码）也能打开项目配色页并提交 BOM——仅靠模块准入把关。
 4. BOM 写入路径回归：保存 BOM、回填 filled_by、推进 ColorMatchingTask、成功回跳详情页。
@@ -29,13 +29,11 @@ from django.urls import reverse
 from app_user.models import Department, ModuleAccessConfig, RoleGroup, UserRole
 from app_user.services.identity_service import IdentityService
 
-from app_color_center.mixins import (
-    ColorCenterAccessMixin, ColorCenterReadMixin, ColorCenterWriteMixin,
-)
+from app_color_center.mixins import ColorCenterAccessMixin, ColorCenterWriteMixin
 from app_color_center.models import ColorMatchingTask
 from app_formula.models import LabFormula, ColorPowderBOM, ColorPowderBOMEntry
 from app_material.models import MaterialType, MaterialLibrary
-from app_project.models import Project, ProjectNode
+from app_project.models import Project, ProjectMember, ProjectNode
 from app_raw_material.models import RawMaterial, RawMaterialType
 from app_trial_production.models import ProductionOrder, ProductionOrderFormulaDetail
 
@@ -74,6 +72,12 @@ class ColorCenterAccessTests(TestCase):
             enforce_dept_isolation=False, enforce_group_isolation=False,
         )
         write_cfg.role_groups.add(color_group)
+
+        team_cfg = ModuleAccessConfig.objects.create(
+            module_code='color_center.team', module_name='材料配色中心-团队成员',
+            enforce_dept_isolation=False, enforce_group_isolation=False,
+        )
+        team_cfg.role_groups.add(color_group)
 
         IdentityService.invalidate_cache()
 
@@ -366,21 +370,51 @@ class ColorCenterAccessTests(TestCase):
         self.assert_denied(resp)
         self.assertFalse(ColorPowderBOM.objects.filter(formula=foreign_formula).exists())
 
+    def test_rnd_sees_only_own_project_formulas(self):
+        """研发不是配色团队：非成员打不开；成为成员后也看不到其他项目的配方。"""
+        engineer_role = UserRole.objects.create(code='RD_ENGINEER', name='研发')
+        engineer_group = RoleGroup.objects.create(code='RND_Color', name='研发')
+        engineer_group.roles.add(engineer_role)
+        ModuleAccessConfig.objects.get(module_code='color_center').role_groups.add(engineer_group)
+        IdentityService.invalidate_cache()
+        engineer = self._make_user(
+            'engineer', engineer_role, self.dept_a, 'view_colormatchingtask')
+
+        other = Project.objects.create(
+            code='CC-P-009', name='同材料其他项目', manager=self.project_manager,
+            material=self.material)
+        other_node = ProjectNode.objects.create(
+            project=other, stage='RND', round=1, order=0, status='DOING')
+        LabFormula.objects.create(
+            code='CC-F-OTHER', name='其他项目配方', material_type=self.material.category,
+            project=other, project_node=other_node, creator=self.project_manager)
+
+        self.client.force_login(engineer)
+        self.assert_denied(self.client.get(self._project_url()))
+
+        ProjectMember.objects.create(project=self.project, user=engineer, role='RND')
+        resp = self.client.get(self._project_url())
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, 'CC-F-OTHER')
+
+        self.client.force_login(self.viewer)
+        resp = self.client.get(self._project_url())
+        self.assertContains(resp, 'CC-F-OTHER')
+
 
 class ColorCenterMixinStructureTests(TestCase):
-    """Mixin 分层结构回归：读继承 color_center、写独立注册 color_center.write。"""
+    """Mixin 分层：读侧就是 ColorCenterAccessMixin，写侧只改 module_code。"""
 
-    def test_read_mixin_inherits_base_module_code(self):
-        self.assertEqual(ColorCenterReadMixin.module_code, 'color_center')
-        self.assertEqual(ColorCenterReadMixin.module_name, '材料配色中心')
-        self.assertTrue(issubclass(ColorCenterReadMixin, ColorCenterAccessMixin))
+    def test_access_mixin_is_the_read_module(self):
+        self.assertEqual(ColorCenterAccessMixin.module_code, 'color_center')
+        self.assertEqual(ColorCenterAccessMixin.module_name, '材料配色中心')
 
     def test_write_mixin_has_own_module_code(self):
         self.assertEqual(ColorCenterWriteMixin.module_code, 'color_center.write')
         self.assertEqual(ColorCenterWriteMixin.module_name, '材料配色中心-填写')
-        self.assertTrue(issubclass(ColorCenterWriteMixin, ColorCenterReadMixin))
+        self.assertTrue(issubclass(ColorCenterWriteMixin, ColorCenterAccessMixin))
 
     def test_mixins_do_not_override_permission_required(self):
         """permission_required 由视图层声明，Mixin 不写（回退基类默认 []）。"""
-        self.assertEqual(ColorCenterReadMixin.permission_required, [])
+        self.assertEqual(ColorCenterAccessMixin.permission_required, [])
         self.assertEqual(ColorCenterWriteMixin.permission_required, [])

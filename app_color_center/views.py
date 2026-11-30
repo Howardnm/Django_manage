@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from app_color_center.mixins import (
-    ColorCenterAccessMixin, ColorCenterReadMixin, ColorCenterWriteMixin,
+    ColorCenterAccessMixin, ColorCenterTeamAccessMixin, ColorCenterWriteMixin,
 )
 from app_trial_production.models import ProductionOrder
 from app_color_center.models import ColorMatchingTask
@@ -111,7 +111,11 @@ class _ColorProjectContextMixin:
         ).order_by('version')
 
         material_formulas = LabFormula.objects.none()
-        if material:
+        # 同一成品材料下其他项目的配方只给配色团队，研发只看当前项目。
+        if material and (
+            self.request.user.is_superuser
+            or ColorCenterTeamAccessMixin.user_has_access(self.request.user)
+        ):
             material_formulas = LabFormula.objects.filter(
                 project__material=material, project_node__isnull=False,
             ).exclude(
@@ -398,7 +402,7 @@ class ProjectListPageView(ColorCenterAccessMixin, ListView):
         return project_stats
 
 
-class ProjectColorView(ColorCenterReadMixin, _ColorProjectContextMixin, View):
+class ProjectColorView(ColorCenterAccessMixin, _ColorProjectContextMixin, View):
     """项目配色页（GET）— 含配方侧边栏 + BOM 展示/填写 + 对比模式"""
     permission_required = 'app_color_center.view_colormatchingtask'
     template_name = 'apps/app_color_center/fill.html'

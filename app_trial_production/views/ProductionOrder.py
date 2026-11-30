@@ -17,8 +17,7 @@ from app_material.models import TestConfig
 from app_mold_injection.models import MoldRequirement, MoldRequirementFormulaDetail, MoldType
 from app_project.models import Project
 from app_trial_production.mixins import (
-    TrialProductionAccessMixin, RndAccessMixin, ExtrusionTaskAccessMixin,
-    OrderManageAccessMixin,
+    RndAccessMixin, ExtrusionTaskAccessMixin, OrderManageAccessMixin,
 )
 from app_trial_production.models import ProductionOrder, TrialProductionConfig
 from app_trial_production.forms import (
@@ -337,6 +336,7 @@ def _build_mold_formset_error_message(formset):
 
 class ProductionOrderDetailView(OrderManageAccessMixin, DetailView):
     """排产工单详情 — 工单管理权限"""
+    permission_required = 'app_trial_production.view_productionorder'
     model = ProductionOrder
     template_name = 'apps/app_trial_production/order/detail.html'
     context_object_name = 'order'
@@ -483,6 +483,7 @@ class ProductionOrderDetailView(OrderManageAccessMixin, DetailView):
 
 class ProductionOrderCreateView(RndAccessMixin, CreateView):
     """创建排产工单"""
+    permission_required = 'app_trial_production.add_productionorder'
     model = ProductionOrder
     form_class = ProductionOrderForm
     template_name = 'apps/app_trial_production/order/form.html'
@@ -648,17 +649,18 @@ class ProductionOrderCreateView(RndAccessMixin, CreateView):
 
 class ProductionOrderUpdateView(RndAccessMixin, UpdateView):
     """编辑排产工单（仅草稿状态可编辑）"""
+    permission_required = 'app_trial_production.change_productionorder'
     model = ProductionOrder
     form_class = ProductionOrderUpdateForm
     template_name = 'apps/app_trial_production/order/form.html'
 
     def get_object(self, queryset=None):
-        obj = super().get_object(queryset)
+        obj = get_object_or_404(ProductionOrder, pk=self.kwargs['pk'])
         if obj.status != ProductionOrder.Status.DRAFT:
             raise PermissionDenied('仅草稿状态的工单可编辑')
-        if obj.project:
+        if obj.project_id:
             RndAccessMixin.check_project_ownership(obj.project, self.request.user)
-        elif obj.creator_id != self.request.user.pk:
+        elif obj.creator_id != self.request.user.pk and not self.request.user.is_superuser:
             raise PermissionDenied('您不是该工单的创建者')
         return obj
 
@@ -794,6 +796,7 @@ class ProductionOrderUpdateView(RndAccessMixin, UpdateView):
 
 class ProductionOrderStartWorkflowView(RndAccessMixin, View):
     """DRAFT → 发起审批流程（仅研发人员）"""
+    permission_required = 'app_trial_production.change_productionorder'
 
     def post(self, request, pk):
         order = get_object_or_404(ProductionOrder, pk=pk)
@@ -822,6 +825,7 @@ class ProductionOrderStartWorkflowView(RndAccessMixin, View):
 
 class ProductionOrderInitiateView(RndAccessMixin, View):
     """从配方过程页点击'试验排产'按钮"""
+    permission_required = 'app_trial_production.add_productionorder'
 
     def post(self, request):
         trial_code = request.POST.get('trial_code')
@@ -864,6 +868,7 @@ class ProductionOrderInitiateView(RndAccessMixin, View):
 
 class ProductionOrderDeleteView(RndAccessMixin, View):
     """删除草稿工单 — 研发发起人权限，且仅创建人或超级用户可操作"""
+    permission_required = 'app_trial_production.delete_productionorder'
 
     def post(self, request, pk):
         order = get_object_or_404(ProductionOrder, pk=pk)
@@ -883,6 +888,7 @@ class ProductionOrderDeleteView(RndAccessMixin, View):
 
 class ProductionOrderPrintView(OrderManageAccessMixin, DetailView):
     """排产工单打印 — 工单管理权限，输出 A4 HTML 打印页面"""
+    permission_required = 'app_trial_production.view_productionorder'
     model = ProductionOrder
     template_name = 'apps/app_trial_production/order/print_sheet.html'
     context_object_name = 'order'
@@ -920,9 +926,11 @@ class ProductionOrderPrintView(OrderManageAccessMixin, DetailView):
 
 class ProductionOrderStartExtrusionView(ExtrusionTaskAccessMixin, View):
     """开始挤出 — 创建 ExtrusionTask + ColorMatchingTask，跳转挤出详情（仅挤出操作员）"""
+    permission_required = 'app_trial_production.change_extrusiontask'
 
     def post(self, request, pk):
         order = get_object_or_404(ProductionOrder, pk=pk, status='ACCEPTED')
+        self.check_object_permission(order)
         try:
             ProductionOrderService.start_extrusion(order, request.user)
             messages.success(request, f'工单 {order.code} 已开始挤出生产')

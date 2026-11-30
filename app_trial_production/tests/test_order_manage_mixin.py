@@ -10,15 +10,23 @@
 """
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.test import TestCase
 from django.urls import reverse
 
+from app_project.models import Project, ProjectMember
 from app_user.models import Department, ModuleAccessConfig, RoleGroup, UserRole
 from app_user.services.identity_service import IdentityService
 
 from app_trial_production.models import ProductionOrder
 
 User = get_user_model()
+
+
+def _grant(user, *codenames):
+    perms = Permission.objects.filter(
+        codename__in=codenames, content_type__app_label='app_trial_production')
+    user.user_permissions.add(*perms)
 
 
 class OrderManageAccessTests(TestCase):
@@ -75,10 +83,18 @@ class OrderManageAccessTests(TestCase):
         self.admin = User.objects.create_superuser(
             username='admin', email='admin@test.dev', password='x')
 
-        # ── 测试工单 ──
+        for user in (self.creator, self.extruder, self.other_rnd, self.plain):
+            _grant(user, 'view_productionorder')
+        _grant(self.creator, 'delete_productionorder')
+        _grant(self.other_rnd, 'delete_productionorder')
+
+        self.project = Project.objects.create(
+            code='TP-P-01', name='排产项目', manager=self.creator)
+        # ── 测试工单：挂在 creator 负责的项目上 ──
         self.order = ProductionOrder.objects.create(
             creator=self.creator, code='TP-TEST-01', trial_code='LC-TEST',
             quantity_planned=500, status=ProductionOrder.Status.DRAFT,
+            project=self.project,
         )
         # 挤出工程师自己的工单（挤出操作员=挤出工程师，跨部门）
         self.extruder_order = ProductionOrder.objects.create(
@@ -102,14 +118,21 @@ class OrderManageAccessTests(TestCase):
 
     # ── 详情页：研发工程师 L4 部门隔离 ──
 
-    def test_rnd_same_dept_can_view_detail(self):
-        """研发工程师（同部门）查看工单详情 200。"""
+    def test_project_manager_can_view_detail(self):
+        """项目负责人查看工单详情 200。"""
         self.client.force_login(self.creator)
         resp = self.client.get(reverse('trial_order_detail', args=[self.order.pk]))
         self.assertEqual(resp.status_code, 200)
 
-    def test_rnd_cross_dept_denied_view_detail(self):
-        """研发工程师（跨部门）查看工单详情被拒（L4 部门隔离）。"""
+    def test_project_member_can_view_detail(self):
+        """项目成员（即使跨部门）查看工单详情 200。"""
+        ProjectMember.objects.create(project=self.project, user=self.other_rnd, role='RND')
+        self.client.force_login(self.other_rnd)
+        resp = self.client.get(reverse('trial_order_detail', args=[self.order.pk]))
+        self.assertEqual(resp.status_code, 200)
+
+    def test_rnd_not_member_denied_view_detail(self):
+        """同角色但不是项目负责人或成员 → 详情被拒。"""
         self.client.force_login(self.other_rnd)
         resp = self.client.get(reverse('trial_order_detail', args=[self.order.pk]))
         self.assert_denied(resp)

@@ -17,7 +17,7 @@ from app_user.services.identity_service import IdentityService
 
 from app_material.models import MaterialType
 from app_formula.models import LabFormula
-from app_project.models import Project, ProjectNode
+from app_project.models import Project, ProjectMember, ProjectNode
 from app_trial_production.models import ProductionOrder, ProductionOrderFormulaDetail
 from app_material_testing.models import TestingTask
 from app_material_testing.mixins import (
@@ -125,16 +125,24 @@ class TestingDetailAccessTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.url.endswith('/permission-denied/'))
 
-    # ── 研发工程师：按项目负责人部门隔离 ──
+    # ── 研发工程师：项目负责人或成员，不按部门 ──
 
-    def test_rnd_same_dept_as_project_manager_can_view(self):
-        """研发工程师与项目负责人同部门 → 详情页 200。"""
+    def test_rnd_same_dept_not_member_denied(self):
+        """与项目负责人同部门、但不是负责人或成员 → 详情被拒。"""
         self.client.force_login(self.rnd_dept_a)
+        resp = self.client.get(self._detail_url())
+        self.assert_denied(resp)
+
+    def test_project_member_can_view(self):
+        """项目成员可看，不论部门。"""
+        ProjectMember.objects.create(
+            project=self.project, user=self.rnd_dept_b, role='RND')
+        self.client.force_login(self.rnd_dept_b)
         resp = self.client.get(self._detail_url())
         self.assertEqual(resp.status_code, 200)
 
     def test_rnd_cross_dept_from_project_manager_denied(self):
-        """研发工程师跨项目负责人部门 → 详情页被拒（L4）。"""
+        """不是项目成员的研发工程师 → 详情页被拒。"""
         self.client.force_login(self.rnd_dept_b)
         resp = self.client.get(self._detail_url())
         self.assert_denied(resp)
@@ -212,9 +220,6 @@ class TestingDetailMixinUnitTests(TestCase):
             production_order=order, assigned_to=self.testing,
             status=TestingTask.Status.IN_PROGRESS)
 
-        self.mixin = TestingTaskAccessMixin()
-        self.mixin.user_link_fields = ['assigned_to']
-
     def _make_user(self, username, role, dept):
         user = User.objects.create_user(
             username=username, email=f'{username}@test.local', password='x')
@@ -222,17 +227,6 @@ class TestingDetailMixinUnitTests(TestCase):
         user.department = dept
         user.save()
         return user
-
-    def test_resolve_owner_returns_project_manager(self):
-        """_resolve_owner 返回项目负责人，而非 assigned_to（测试员）。"""
-        owner = self.mixin._resolve_owner(self.task)
-        self.assertEqual(owner, self.pm)
-        self.assertNotEqual(owner, self.testing)
-
-    def test_resolve_owner_returns_none_without_order(self):
-        """无 production_order 时 owner 为 None。"""
-        orphan = TestingTask(status=TestingTask.Status.PENDING)
-        self.assertIsNone(self.mixin._resolve_owner(orphan))
 
     def test_team_mixin_identity_codes(self):
         """模块码归属正确。"""

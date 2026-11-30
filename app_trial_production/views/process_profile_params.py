@@ -14,18 +14,21 @@ from django.shortcuts import get_object_or_404
 from django.views.generic import View
 
 from app_process.models import ProcessProfile
-from app_trial_production.mixins import TrialProductionAccessMixin
+from app_trial_production.mixins import RndAccessMixin
+from app_trial_production.views.Autocomplete import visible_process_profiles
 
 
-class ProcessProfileParamsView(TrialProductionAccessMixin, View):
+class ProcessProfileParamsView(RndAccessMixin, View):
     """GET：按主键返回工艺方案参数，供工单页换方案时覆盖输入框。
 
-    登录且通过试验排产模块准入即可，不另设 permission_required。
+    与自动补全共用 visible_process_profiles，视野外的方案不返回。
     """
+
+    permission_required = 'app_trial_production.view_productionorder'
 
     def get(self, request, pk):
         profile = get_object_or_404(
-            ProcessProfile.objects.prefetch_related(
+            visible_process_profiles(request.user).prefetch_related(
                 'machine_links__machine',
                 'machine_links__screw_combinations',
             ),

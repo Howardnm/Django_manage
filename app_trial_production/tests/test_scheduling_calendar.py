@@ -266,6 +266,7 @@ class SidebarMenuTests(TestCase):
         self.assertIn('排产日历', names)
         sub = next(s for s in trial['sub_items'] if s['name'] == '排产日历')
         self.assertEqual(sub['url_name'], 'trial_scheduling_calendar')
+        self.assertEqual(sub['permissions'], ['app_trial_production.view_productionorder'])
         # 已从看板工作台移除
         dash = MenuModule.get_dashboard()
         dash_names = [s['name'] for s in dash['sub_items']]
@@ -300,3 +301,62 @@ class SidebarMenuTests(TestCase):
         self.assertIn('排产日历', names)
         active = next(s for s in trial_rendered['sub_items'] if s['name'] == '排产日历')
         self.assertTrue(active['is_active'])
+
+
+class ReadonlyCalendarVisibilityTests(TestCase):
+    """只读日历事件按项目视野收口，不返回别人的工单。"""
+
+    def test_non_member_does_not_see_other_project_event(self):
+        from django.contrib.auth.models import Permission
+        from app_project.models import Project
+        from app_user.models import ModuleAccessConfig, RoleGroup, UserRole
+        from app_user.services.identity_service import IdentityService
+
+        role = UserRole.objects.create(code='RD_ENGINEER', name='研发')
+        group = RoleGroup.objects.create(code='RND_Dash', name='研发')
+        group.roles.add(role)
+        cfg = ModuleAccessConfig.objects.create(
+            module_code='trial_production.dashboard', module_name='排产总览')
+        cfg.role_groups.add(group)
+        IdentityService.invalidate_cache()
+
+        owner = User.objects.create_user(
+            username='owner', email='owner@cal.test', password='x')
+        owner.user_type = role
+        owner.save()
+        outsider = User.objects.create_user(
+            username='outsider', email='outsider@cal.test', password='x')
+        outsider.user_type = role
+        outsider.save()
+        perm = Permission.objects.get(
+            codename='view_productionorder',
+            content_type__app_label='app_trial_production')
+        owner.user_permissions.add(perm)
+        outsider.user_permissions.add(perm)
+
+        project = Project.objects.create(code='CAL-1', name='日历项目', manager=owner)
+        start = timezone.now()
+        ProductionOrder.objects.create(
+            creator=owner, code='CAL-ORDER', trial_code='LC-CAL',
+            quantity_planned=500, status=ProductionOrder.Status.ACCEPTED,
+            extrusion_scheduled_date=start, extrusion_scheduled_end=start,
+            project=project,
+        )
+
+        self.client.force_login(outsider)
+        resp = self.client.get(reverse('trial_scheduling_calendar_events'), {
+            'start': (start - timezone.timedelta(days=1)).isoformat(),
+            'end': (start + timezone.timedelta(days=1)).isoformat(),
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), [])
+        page = self.client.get(reverse('trial_dashboard'))
+        self.assertNotContains(page, 'CAL-ORDER')
+
+        self.client.force_login(owner)
+        resp = self.client.get(reverse('trial_scheduling_calendar_events'), {
+            'start': (start - timezone.timedelta(days=1)).isoformat(),
+            'end': (start + timezone.timedelta(days=1)).isoformat(),
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()[0]['title'], 'CAL-ORDER')
