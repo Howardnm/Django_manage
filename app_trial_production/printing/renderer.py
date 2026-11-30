@@ -250,7 +250,7 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
         # AttributeError，确保模型层修改能被及时发现。
         repo = project.repository
         if repo is not None and repo.customer_id is not None:
-            return str(repo.customer)
+            return repo.customer.company_name or ''
         return ''
 
     def _get_creator_dept_path(self, user) -> str:
@@ -422,14 +422,7 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
                 profile.screw_combination.name
                 if profile and profile.screw_combination else ''
             ),
-            'drying_temperature': (
-                f'{order.drying_temperature}℃'
-                if order.drying_temperature else ''
-            ),
-            'drying_duration': (
-                f'{order.drying_duration}h'
-                if order.drying_duration else ''
-            ),
+            'drying': self._format_drying(order),
             'inner_bag_sealing': '是' if order.inner_bag_sealing else '',
             'injection_temperature': (
                 f'{order.injection_temperature}℃'
@@ -440,6 +433,16 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
             'storage_location': order.storage_location or '',
             'remark': order.remark or '',
         }
+
+    @staticmethod
+    def _format_drying(order) -> str:
+        """干燥温度与时长合成一格，如 80℃/2.0h；缺一项则只印有的那项。"""
+        parts = []
+        if order.drying_temperature is not None:
+            parts.append(f'{order.drying_temperature}℃')
+        if order.drying_duration is not None:
+            parts.append(f'{order.drying_duration:.1f}h')
+        return '/'.join(parts)
 
     # ═══════════════════════════════════════════════════════
     #  工艺参数（主机 / 喂料与后处理 / 温度）

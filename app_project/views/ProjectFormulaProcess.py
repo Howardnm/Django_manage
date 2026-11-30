@@ -501,10 +501,7 @@ class CompetitorOrderCreateView(ProjectAccessMixin, View):
             f'竞品工单 [{order.code}] 已创建（配方: {formula.code}）'
             f'（{len(valid_molds)} 个模具，跳过挤出直达注塑）'
         )
-        return redirect(
-            reverse('project_formula_process', kwargs={'pk': pk})
-            + f'?stage=COMPETITOR&formula_id={formula.pk}'
-        )
+        return redirect(reverse('trial_order_detail', kwargs={'pk': order.pk}))
 
     @staticmethod
     def _parse_mold_rows(post_data):

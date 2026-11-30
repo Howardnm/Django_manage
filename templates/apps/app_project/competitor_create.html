@@ -6,6 +6,15 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/apps/app_trial_production/common/mold_matrix.css' %}">
 <link rel="stylesheet" href="{% static 'css/apps/app_trial_production/common/bom_table.css' %}">
+<style>
+    .order-info-table .ts-wrapper.form-select { padding: 0; }
+    .order-info-table .ts-wrapper .ts-control {
+        padding: 2px 6px;
+        font-size: 12px;
+        min-height: 28px;
+        height: auto;
+    }
+</style>
 {% endblock %}
 
 {% block content %}
@@ -33,10 +42,10 @@
         {% csrf_token %}
 
         {# ── 只读：关联项目 / 项目节点 ── #}
-        <div class="row g-3 mb-3">
+        <div class="row g-2 mb-2">
             <div class="col-lg-6">
-                <div class="card h-100">
-                    <div class="card-header bg-azure-lt py-2 px-3">
+                <div class="card card-sm h-100">
+                    <div class="card-header bg-azure-lt py-1">
                         <span class="fw-semibold text-azure"><i class="ti ti-folder me-1"></i>关联项目</span>
                     </div>
                     <div class="card-body py-2">
@@ -62,8 +71,8 @@
                 </div>
             </div>
             <div class="col-lg-6">
-                <div class="card h-100">
-                    <div class="card-header bg-purple-lt py-2 px-3">
+                <div class="card card-sm h-100">
+                    <div class="card-header bg-purple-lt py-1">
                         <span class="fw-semibold text-purple"><i class="ti ti-git-branch me-1"></i>项目节点</span>
                     </div>
                     <div class="card-body py-2">
@@ -83,112 +92,130 @@
         </div>
 
         {# ── Section 1: 配方信息（配方字段） ── #}
-        <div class="card mb-3">
-            <div class="card-header bg-blue-lt">
+        <div class="card card-sm mb-2">
+            <div class="card-header bg-blue-lt py-1">
                 <h3 class="card-title text-blue"><i class="ti ti-flask me-2"></i>配方信息</h3>
             </div>
-            <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-md-3">
-                        <label class="form-label">基材类型 <span class="text-danger">*</span></label>
-                        <select name="material_type" class="form-select" required>
-                            <option value="">— 请选择基材类型 —</option>
-                            {% for mt in material_types %}
-                            <option value="{{ mt.pk }}">{{ mt.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">材料颜色名称</label>
-                        <input type="text" name="material_color_name" class="form-control"
-                               placeholder="如：哑光黑、亮白">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">潘通色彩编号</label>
-                        <input type="text" name="pantone_code" class="form-control"
-                               placeholder="如：PANTONE 19-4052">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">RGB色值</label>
-                        <div class="input-group">
-                            <input type="color" class="form-control form-control-color rgb-color-picker"
-                                   style="flex:0 0 auto; width:48px; min-width:48px;" value="#cccccc" title="选择颜色">
-                            <input type="text" name="rgb_value" class="form-control"
-                                   placeholder="如：#FF5733">
-                        </div>
-                    </div>
-                </div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-vcenter table-bordered card-table mb-0 order-info-table" style="font-size: 13px;">
+                    <tbody>
+                        <tr>
+                            <td class="fw-bold text-nowrap" style="width: 7rem;">基材类型 <span class="text-danger">*</span></td>
+                            <td class="p-1">
+                                <select name="material_type" class="form-select" required>
+                                    <option value="">— 请选择基材类型 —</option>
+                                    {% for mt in material_types %}
+                                    <option value="{{ mt.pk }}">{{ mt.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td class="fw-bold text-nowrap" style="width: 7rem;">材料颜色名称</td>
+                            <td class="p-1">
+                                <input type="text" name="material_color_name" class="form-control"
+                                       placeholder="如：哑光黑、亮白">
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold text-nowrap">潘通色彩编号</td>
+                            <td class="p-1">
+                                <input type="text" name="pantone_code" class="form-control"
+                                       placeholder="如：PANTONE 19-4052">
+                            </td>
+                            <td class="fw-bold text-nowrap">RGB色值</td>
+                            <td class="p-1">
+                                <div class="input-group input-group-sm">
+                                    <input type="color" class="form-control form-control-color rgb-color-picker"
+                                           style="flex:0 0 auto; width:36px; min-width:36px;" value="#cccccc" title="选择颜色">
+                                    <input type="text" name="rgb_value" class="form-control"
+                                           placeholder="如：#FF5733">
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
         {# ── Section 2: 工单信息（工单字段） ── #}
-        <div class="card mb-3">
-            <div class="card-header bg-green-lt">
+        <div class="card card-sm mb-2">
+            <div class="card-header bg-green-lt py-1">
                 <h3 class="card-title text-green"><i class="ti ti-factory me-2"></i>工单信息</h3>
             </div>
-            <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-md-3">
-                        <label class="form-label">竞品公司</label>
-                        <input type="text" name="competitor_company" class="form-control"
-                               placeholder="如：杜邦(Dupont)">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">竞品品牌</label>
-                        <input type="text" name="competitor_brand" class="form-control"
-                               placeholder="如：Zytel">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">竞品型号/牌号</label>
-                        <input type="text" name="competitor_model" class="form-control"
-                               placeholder="如：70G33L">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">关联客户</label>
-                        <select class="form-select remote-search" name="customer_id"
-                                data-model="customer" placeholder="搜索客户...">
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">客样数量(kg) <span class="text-danger">*</span></label>
-                        <input type="number" name="quantity_planned" class="form-control"
-                               placeholder="5" required>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">注塑温度(℃)</label>
-                        <input type="number" name="injection_temperature" class="form-control"
-                               placeholder="如：230">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">包装说明</label>
-                        <input type="text" name="packaging_desc" class="form-control"
-                               placeholder="如：25kg/袋">
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label">存放位置</label>
-                        <input type="text" name="storage_location" class="form-control"
-                               placeholder="如：A区货架3层">
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label">注塑前处理</label>
-                        <textarea name="injection_pretreatment" class="form-control" rows="2"
-                                  placeholder="如：80℃烘干2小时"></textarea>
-                    </div>
-                </div>
+            <div class="card-body p-0">
+                <table class="table table-sm table-vcenter table-bordered card-table mb-0 order-info-table" style="font-size: 13px;">
+                    <tbody>
+                        <tr>
+                            <td class="fw-bold text-nowrap" style="width: 7rem;">竞品公司</td>
+                            <td class="p-1">
+                                <input type="text" name="competitor_company" class="form-control"
+                                       placeholder="如：杜邦(Dupont)">
+                            </td>
+                            <td class="fw-bold text-nowrap" style="width: 7rem;">竞品品牌</td>
+                            <td class="p-1">
+                                <input type="text" name="competitor_brand" class="form-control"
+                                       placeholder="如：Zytel">
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold text-nowrap">竞品型号/牌号</td>
+                            <td class="p-1">
+                                <input type="text" name="competitor_model" class="form-control"
+                                       placeholder="如：70G33L">
+                            </td>
+                            <td class="fw-bold text-nowrap">关联客户</td>
+                            <td class="p-1">
+                                <select class="form-select remote-search" name="customer_id"
+                                        data-model="customer" placeholder="搜索客户...">
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold text-nowrap">客样数量(kg) <span class="text-danger">*</span></td>
+                            <td class="p-1">
+                                <input type="number" name="quantity_planned" class="form-control"
+                                       placeholder="5" required>
+                            </td>
+                            <td class="fw-bold text-nowrap">注塑温度(℃)</td>
+                            <td class="p-1">
+                                <input type="number" name="injection_temperature" class="form-control"
+                                       placeholder="如：230">
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold text-nowrap">包装说明</td>
+                            <td class="p-1">
+                                <input type="text" name="packaging_desc" class="form-control"
+                                       placeholder="如：25kg/袋">
+                            </td>
+                            <td class="fw-bold text-nowrap">存放位置</td>
+                            <td class="p-1">
+                                <input type="text" name="storage_location" class="form-control"
+                                       placeholder="如：A区货架3层">
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="fw-bold text-nowrap">注塑前处理</td>
+                            <td class="p-1" colspan="3">
+                                <textarea name="injection_pretreatment" class="form-control" rows="2"
+                                          placeholder="如：80℃烘干2小时"></textarea>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 
         {# ── Section 3: 模具需求矩阵 ── #}
-        <div class="card mt-3" id="mold-matrix-card">
-            <div class="card-header bg-purple-lt d-flex justify-content-between align-items-center">
+        <div class="card card-sm mb-2" id="mold-matrix-card">
+            <div class="card-header bg-purple-lt py-1 d-flex justify-content-between align-items-center">
                 <h3 class="card-title text-purple"><i class="ti ti-mold me-2"></i>注塑需求（模具 × 配方矩阵）</h3>
                 <button type="button" class="btn btn-sm btn-outline-primary" id="add-mold-row">
                     <i class="ti ti-plus me-1"></i>新增模具
                 </button>
             </div>
 
-            <div>
-                <table class="table table-vcenter table-bordered card-table text-nowrap table-sm mold-matrix"
+            <div class="formula-table-scroll">
+                <table class="table table-vcenter table-bordered card-table text-nowrap table-sm mold-matrix mb-0"
                        id="mold-matrix-table" style="font-size: 13px; table-layout: auto;">
                     <thead>
                         <tr>
@@ -230,9 +257,9 @@
                     </tbody>
                 </table>
             </div>
-            <div class="card-footer">
-                <div class="rounded bg-warning-lt text-warning mb-0 p-2 d-flex align-items-center gap-2">
-                    <i class="ti ti-info-circle fs-4"></i>
+            <div class="card-footer py-2">
+                <div class="rounded bg-warning-lt text-warning mb-0 px-2 py-1 small d-flex align-items-center gap-2">
+                    <i class="ti ti-info-circle"></i>
                     <span>填写每个配方版本的<strong>样条数量需求</strong>。数量为 0 则该配方版本不创建注塑需求</span>
                 </div>
             </div>
@@ -240,11 +267,11 @@
         <div id="mold-error" class="text-danger small mt-1" style="display:none;"></div>
 
         {# ── Section 4: 测试需求 ── #}
-        <div class="card mt-3">
-            <div class="card-header bg-yellow-lt">
+        <div class="card card-sm mb-2">
+            <div class="card-header bg-yellow-lt py-1">
                 <h3 class="card-title text-yellow"><i class="ti ti-test-pipe me-2"></i>测试需求</h3>
             </div>
-            <div class="card-body">
+            <div class="card-body py-2">
                 {% if grouped_test_items %}
                 <div class="test-masonry">
                     {% for group in grouped_test_items %}
@@ -318,6 +345,7 @@
 {% block extra_js %}
 <script src="{% static 'js/common/tomselect_remote.js' %}"></script>
 <script src="{% static 'js/common/rgb_color_input.js' %}"></script>
+<script src="{% static 'js/common/card_table_scroll.js' %}?v=2"></script>
 <script>
 (function() {
     'use strict';
@@ -372,6 +400,7 @@
         tr.innerHTML = html;
         moldTbody.appendChild(tr);
         initMoldSelect(tr);
+        if (window.bindFormulaTableDropdowns) bindFormulaTableDropdowns(tr);
         moldRowIndex++;
         if (errorEl) errorEl.style.display = 'none';
     }
@@ -421,6 +450,7 @@
     moldTbody.querySelectorAll('.mold-row').forEach(function(row) {
         initMoldSelect(row);
     });
+    if (window.bindFormulaTableDropdowns) bindFormulaTableDropdowns(document);
 })();
 </script>
 {% endblock %}

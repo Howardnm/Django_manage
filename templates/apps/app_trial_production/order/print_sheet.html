@@ -22,8 +22,21 @@
     word-break: keep-all;
 }
 
-/* ── 压低行高；第 3 表三段紧挨成一张表 ── */
+/* 备注按录入换行显示；单行超宽再按格宽折行 */
+.print-remark {
+    white-space: pre-line;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    vertical-align: top;
+}
 
+/* ── 压低行高；第 3 表三段紧挨成一张表 ── */
+.print-page .table th,
+.print-page .table td {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    line-height: 1.2;
+}
 .print-process + .print-process { margin-top: -1px; }
 /* 温度数字与其他表同字号，固定列宽，不把相邻单元格撑开 */
 .print-temp td { white-space: nowrap; overflow: hidden; }
@@ -102,20 +115,18 @@
             <td class="text-start ps-2 fw-bold">{{ header_info.machine_name|default:'—' }}</td>
         </tr>
         <tr>
-            <td class="print-label-bg fw-bold text-nowrap text-center">干燥温度</td>
-            <td class="text-start ps-2 fw-bold">{{ post_processing.drying_temperature|default:'—' }}</td>
-            <td class="print-label-bg fw-bold text-nowrap text-center">干燥时间</td>
-            <td class="text-start ps-2 fw-bold">{{ post_processing.drying_duration|default:'—' }}</td>
+            <td class="print-label-bg fw-bold text-nowrap text-center">干燥</td>
+            <td class="text-start ps-2 fw-bold">{{ post_processing.drying|default:'—' }}</td>
+            <td class="print-label-bg fw-bold text-nowrap text-center">包装说明</td>
+            <td class="text-start ps-2 fw-bold">{{ post_processing.packaging_desc|default:'—' }}</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">套内膜袋密封</td>
             <td class="text-start ps-2 fw-bold">{% if post_processing.inner_bag_sealing %}是{% else %}否{% endif %}</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">存放位置</td>
             <td class="text-start ps-2 fw-bold">{{ post_processing.storage_location|default:'—' }}</td>
         </tr>
         <tr>
-            <td class="print-label-bg fw-bold text-nowrap text-center">包装说明</td>
-            <td colspan="3" class="text-start ps-2 fw-bold">{{ post_processing.packaging_desc|default:'—' }}</td>
-            <td class="print-label-bg fw-bold text-nowrap text-center">备注</td>
-            <td colspan="3" class="text-start ps-2 fw-bold">{{ post_processing.remark|default:'—' }}</td>
+            <td class="print-label-bg fw-bold text-nowrap text-center align-top">备注</td>
+            <td colspan="7" class="print-remark text-start ps-2 fw-bold">{{ post_processing.remark|default:'—' }}</td>
         </tr>
     </table>
 
@@ -126,8 +137,7 @@
         <colgroup>
             <col style="width:1%;">
             <col style="width:8%;">
-            <col style="width:4%;">
-            <col style="width:7%;">
+            <col style="width:11%;">
             <col style="width:3.5%;">
             <col style="width:4.5%;">
             {% for formula in page.formulas %}<col style="width:3%;"><col style="width:3.5%;">{% endfor %}
@@ -137,7 +147,7 @@
         <tr>
             <td class="print-label-bg fw-bold text-nowrap text-center" colspan="2">原材料信息</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">实验单号</td>
-            <td class="text-start ps-1 fw-bold" colspan="3">{{ header_info.trial_code|default:'—' }}</td>
+            <td class="text-start ps-1 fw-bold" colspan="2">{{ header_info.trial_code|default:'—' }}</td>
             {% for formula in page.formulas %}
             <td colspan="2" class="print-label-bg fw-bold text-center">v{{ formula.version }}</td>
             {% endfor %}
@@ -148,7 +158,6 @@
             <td class="print-label-bg fw-bold text-nowrap text-center">#</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">SAP编码</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">原料名称</td>
-            <td class="print-label-bg fw-bold text-nowrap text-center">原料型号</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">喂料口</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">分秤</td>
             {% for formula in page.formulas %}
@@ -161,9 +170,8 @@
         {% for row in page.bom_rows %}
         <tr>
             <td class="text-center small fw-bold">{{ row.row_index }}</td>
-            <td class="text-start ps-1">{{ row.sap_code|default:'' }}</td>
-            <td class="text-start ps-1">{{ row.material_name }}</td>
-            <td class="text-start ps-1">{{ row.material_model|default:'' }}</td>
+            <td class="text-start ps-1 fw-bold">{{ row.sap_code|default:'' }}</td>
+            <td class="text-start ps-1">{{ row.material_name }}{% if row.material_name and row.material_model %} {% endif %}{{ row.material_model|default:'' }}</td>
             <td class="text-start ps-1 small">{{ row.feeding_port_label }}</td>
             <td class="text-start ps-1 small">{{ row.weighing_scale }}</td>
             {% for fd in row.formula_data %}
@@ -173,14 +181,14 @@
         </tr>
         {% empty %}
         <tr>
-            <td colspan="6" class="text-start ps-1 text-muted">暂无数据</td>
+            <td colspan="5" class="text-start ps-1 text-muted">暂无数据</td>
             {% for f in page.formulas %}<td class="bg-blue-lt text-end pe-1"></td><td class="text-end pe-1"></td>{% endfor %}
         </tr>
         {% endfor %}
 
         {# ── 总数合计 ── #}
         <tr class="table-active fw-bold">
-            <td class="print-label-bg fw-bold text-nowrap text-center" colspan="6">总数</td>
+            <td class="print-label-bg fw-bold text-nowrap text-center" colspan="5">总数</td>
             {% for tot in page.bom_totals %}
             <td class="bg-blue-lt fw-bold text-end pe-1">{{ tot.pct_total|floatformat:1 }}</td>
             <td class="text-end pe-1">{{ tot.kg_total|floatformat:3 }}</td>
@@ -189,7 +197,7 @@
 
         {# ── 色粉（每配方独立显示）── #}
         <tr>
-            <td class="print-label-bg fw-bold text-nowrap text-center" colspan="6">色粉</td>
+            <td class="print-label-bg fw-bold text-nowrap text-center" colspan="5">色粉</td>
             {% for needs in page.formula_colors %}
             <td colspan="2" class="text-center">
                 {{ needs|yesno:'需要,X' }}
