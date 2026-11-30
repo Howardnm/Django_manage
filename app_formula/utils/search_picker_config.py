@@ -51,3 +51,41 @@ def for_formula_import():
              'width': '130px'},
         ],
     )
+
+
+def for_process_profile():
+    """配方页选择工艺方案。确认只回填隐藏域，不提交整张配方。"""
+    return SearchPickerConfig.for_custom_url(
+        modal_id='modal-process-profile',
+        modal_title='选择工艺方案',
+        search_url=reverse('common_autocomplete'),
+        display_mode='table',
+        search_mode='multi',
+        modal_size='lg',
+        submit_on_confirm=False,
+        initial_search=True,
+        search_model='process',
+        page_size=8,
+        confirm_text='确认选择',
+        search_fields=[
+            {'name': 'name', 'type': 'text', 'label': '方案名称', 'placeholder': '名称，支持 * 和 ?'},
+            {'name': 'process_type', 'type': 'text', 'label': '工艺类型', 'placeholder': '如：双螺杆挤出'},
+            {
+                'name': 'material_type', 'type': 'remote-select', 'label': '适用材料类型',
+                'model': 'material_type', 'api_url': reverse('common_autocomplete'),
+                'value_field': 'value', 'placeholder': '选择材料类型',
+            },
+            {
+                'name': 'machine', 'type': 'remote-select', 'label': '适用机台',
+                'model': 'machinemodel', 'api_url': reverse('process_api_search'),
+                'value_field': 'value', 'placeholder': '选择机台',
+            },
+        ],
+        table_columns=[
+            {'key': 'text', 'title': '方案名称'},
+            {'key': 'process_type', 'title': '工艺类型', 'width': '140px'},
+            {'key': 'materials', 'title': '适用材料类型'},
+            {'key': 'machine', 'title': '适用机台'},
+            {'key': 'screw', 'title': '螺杆组合'},
+        ],
+    )

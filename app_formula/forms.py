@@ -11,6 +11,17 @@ from app_basic_research.models import ResearchProject
 from app_project.models import Project, ProjectNode
 
 
+def _coerce_pk(value):
+    if value in (None, ''):
+        return None
+    if hasattr(value, 'pk'):
+        value = value.pk
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 class _IsInvalidMixin:
     """在 _post_clean 中给有错误的字段添加 is-invalid CSS 类"""
     def _post_clean(self):
@@ -31,7 +42,7 @@ class LabFormulaForm(_IsInvalidMixin, TablerFormMixin, forms.ModelForm):
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
             'material_type': forms.Select(attrs={'class': 'form-select'}),
-            'process': forms.Select(attrs={'class': 'form-select remote-search', 'data-model': 'process'}),
+            'process': forms.HiddenInput(attrs={'class': 'search-picker-value'}),
             'project': forms.Select(attrs={'class': 'form-select'}),
             'project_node': forms.Select(attrs={'class': 'form-select'}),
             'research_projects': forms.SelectMultiple(attrs={'class': 'form-select remote-search', 'data-model': 'research_project'}),
@@ -60,9 +71,14 @@ class LabFormulaForm(_IsInvalidMixin, TablerFormMixin, forms.ModelForm):
             instance = kwargs.get('instance')
             initial = kwargs.get('initial', {})
 
-            # 1. 工艺方案
+            # 1. 工艺方案：弹窗写入隐藏域。GET 只留当前项，避免把整库拉进校验。
+            selected_id = None
             if instance and instance.process_id:
-                self.fields['process'].queryset = ProcessProfile.objects.filter(pk=instance.process_id)
+                selected_id = instance.process_id
+            elif initial.get('process'):
+                selected_id = initial.get('process')
+            if selected_id:
+                self.fields['process'].queryset = ProcessProfile.objects.filter(pk=selected_id)
             else:
                 self.fields['process'].queryset = ProcessProfile.objects.none()
 
@@ -119,6 +135,21 @@ class LabFormulaForm(_IsInvalidMixin, TablerFormMixin, forms.ModelForm):
             if node and not node.can_be_mature:
                 self.fields['is_mature'].disabled = True
                 self.fields['is_mature'].help_text = '仅客户小试之后的阶段可标记为成熟配方'
+
+        self.selected_process = self._lookup_selected_process()
+
+    def _lookup_selected_process(self):
+        """只读框要显示方案名称。POST 失败重绘时以提交值为准，不能只用实例上的旧值。"""
+        if self.data:
+            selected_id = self.data.get(self.add_prefix('process'))
+        else:
+            selected_id = getattr(self.instance, 'process_id', None)
+            if not selected_id and self.initial:
+                selected_id = self.initial.get('process')
+        pk = _coerce_pk(selected_id)
+        if not pk:
+            return None
+        return ProcessProfile.objects.filter(pk=pk).only('name').first()
 
     def clean_is_mature(self):
         is_mature = self.cleaned_data.get('is_mature')

@@ -146,7 +146,7 @@
         {# ── 配方编号 ── #}
         <tr>
             <td class="print-label-bg fw-bold text-nowrap text-center" colspan="2">原材料信息</td>
-            <td class="print-label-bg fw-bold text-nowrap text-center">实验单号</td>
+            <td class="print-label-bg fw-bold text-nowrap text-center">配方单号</td>
             <td class="text-start ps-1 fw-bold" colspan="2">{{ header_info.trial_code|default:'—' }}</td>
             {% for formula in page.formulas %}
             <td colspan="2" class="print-label-bg fw-bold text-center">v{{ formula.version }}</td>
@@ -345,7 +345,7 @@
             <td class="text-start">{{ mr.standard }}</td>
             <td class="text-center">{{ mr.cavity_count }}</td>
             {% for cell in mr.cells %}
-            <td class="text-center fw-bold">{{ cell.qty|default:'—' }}</td>
+            <td class="text-center">{{ cell.qty|default:'—' }}</td>
             {% endfor %}
             <td class="text-center fw-bold">{{ mr.row_total }}</td>
         </tr>

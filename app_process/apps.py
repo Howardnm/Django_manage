@@ -12,11 +12,47 @@ class AppProcessConfig(AppConfig):
         from app_process.models import ProcessProfile
         from common_utils.text_search import text_q
 
+        def _build_process_qs(query):
+            qs = ProcessProfile.objects.select_related(
+                'machine', 'screw_combination',
+            ).prefetch_related('material_types').order_by('name')
+            query = (query or '').strip()
+            if query:
+                qs = text_q(qs, query, 'name')
+            return qs
+
+        def _filter_process(qs, params):
+            # 搜索弹窗多字段（AND）。TomSelect 只发 q，由 builder 处理，这里忽略空参数。
+            name = params.get('name', '').strip()
+            if name:
+                qs = text_q(qs, name, 'name')
+            process_type = params.get('process_type', '').strip()
+            if process_type:
+                qs = text_q(qs, process_type, 'process_type_name')
+            material_type_id = params.get('material_type', '').strip()
+            if material_type_id.isdigit():
+                qs = qs.filter(material_types__pk=int(material_type_id)).distinct()
+            machine_id = params.get('machine', '').strip()
+            if machine_id.isdigit():
+                qs = qs.filter(machine_id=int(machine_id))
+            return qs
+
+        def _format_process(profile):
+            return {
+                'value': profile.pk,
+                'text': profile.name,
+                'process_type': profile.process_type_name,
+                'materials': '、'.join(t.name for t in profile.material_types.all()),
+                'machine': str(profile.machine) if profile.machine_id else '',
+                'screw': str(profile.screw_combination) if profile.screw_combination_id else '',
+            }
+
         register_autocomplete('process',
-            lambda q: text_q(ProcessProfile.objects.only('pk', 'name'), q, 'name'),
-            lambda p: {'value': p.pk, 'text': p.name},
+            _build_process_qs,
+            _format_process,
             'process_profile_detail',
             access_filter=make_autocomplete_access_filter(ProcessAccessMixin),
+            filter_fn=_filter_process,
         )
 
         # 注册附件配置

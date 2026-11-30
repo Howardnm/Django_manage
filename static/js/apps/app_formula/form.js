@@ -136,6 +136,25 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    var clearProcess = document.getElementById('clear-process-profile');
+    if (clearProcess) {
+        clearProcess.addEventListener('click', function () {
+            var form = clearProcess.closest('form');
+            if (!form) return;
+            var valueInput = form.querySelector('input[name="process"]');
+            var label = form.querySelector('.search-picker-label');
+            if (valueInput) {
+                valueInput.value = '';
+                valueInput.dispatchEvent(new Event('input', {bubbles: true}));
+            }
+            if (label) label.value = '';
+        });
+    }
+    document.addEventListener('click', function (event) {
+        var confirmBtn = event.target.closest && event.target.closest('#modal-process-profile .search-confirm-btn');
+        if (confirmBtn && !confirmBtn.disabled) formDirty = true;
+    });
+
     /* ── 远程搜索 TomSelect 初始化 ── */
     if (window.TomSelect) {
         document.querySelectorAll('.remote-search').forEach(function (el) {

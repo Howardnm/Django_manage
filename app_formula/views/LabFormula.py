@@ -16,7 +16,7 @@ from app_formula.mixins import FormulaAccessMixin
 from app_formula.services import FormulaEditPolicy, FormulaVersionError
 from app_project.mixins import ProjectAccessMixin
 from app_project.models import Project
-from app_formula.utils.search_picker_config import for_formula_import
+from app_formula.utils.search_picker_config import for_formula_import, for_process_profile
 from django.utils.safestring import mark_safe
 from common_utils.constants import STD_TABS
 
@@ -36,16 +36,29 @@ def _stock_totals_for_forms(forms):
 
 
 def _return_url(request):
-    """保存成功后回到进入配方页之前的地址。
+    """编辑页里的 next：校验失败重绘和模式切换继续带着它。
 
+    保存成功不再走这里，见 ``_formula_after_save_url``。
     表单里已经带了 next 时以它为准。校验失败重绘时 Referer 是本页，
-    不能拿它把原先的去向盖掉。模式切换的链接继续带这个值。
+    不能拿它把原先的去向盖掉。
     """
     if request.method == 'POST':
         posted = request.POST.get('next', '')
         if posted:
             return posted
     return request.GET.get('next') or request.META.get('HTTP_REFERER', '')
+
+
+def _formula_after_save_url(formula):
+    """保存成功后的去向。有关联项目则打开该配方所在的阶段/轮次，否则回列表。"""
+    if not formula.project_id:
+        return reverse('formula_list')
+    base = reverse('project_formula_process', kwargs={'pk': formula.project_id})
+    # 竞品、以及有项目但没有节点的配方，过程页都归在「客户竞品」
+    if formula.is_competitor or not formula.project_node_id:
+        return f'{base}?stage=COMPETITOR&formula_id={formula.pk}'
+    node = formula.project_node
+    return f'{base}?stage={node.stage}&round={node.round}&formula_id={formula.pk}'
 
 
 def _alt_kwargs(cleaned):
@@ -450,6 +463,7 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
         # 新建页操作的是尚不存在的实验单，不可能被工单引用 → 无限制
         context['edit_policy'] = FormulaEditPolicy.unrestricted()
         context['search_picker'] = for_formula_import()
+        context['process_profile_picker'] = for_process_profile()
         session_data = self._get_session_data()
         project_node_id = session_data.get('project_node_id')
         project_id = session_data.get('project_id')
@@ -832,10 +846,7 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
         return redirect(self.get_success_url())
 
     def get_success_url(self):
-        next_url = self.request.POST.get('next', '')
-        if next_url:
-            return next_url
-        return reverse('formula_detail', kwargs={'pk': self.object.pk})
+        return _formula_after_save_url(self.object)
 
 
 class LabFormulaUpdateView(FormulaAccessMixin, UpdateView):
@@ -943,6 +954,8 @@ class LabFormulaUpdateView(FormulaAccessMixin, UpdateView):
         # 导入会重写 BOM 与测试项目，L3 下必须一并封禁
         context['show_import_button'] = policy['can_edit_content']
         context['search_picker'] = for_formula_import()
+        if policy['can_edit_content']:
+            context['process_profile_picker'] = for_process_profile()
         context['project_node_stage'] = self.object.project_node.stage if self.object.project_node else None
         context['can_be_mature'] = self.object.project_node.can_be_mature if self.object.project_node else True
         context['project_name'] = self.object.project.name if self.object.project else None
@@ -1454,10 +1467,7 @@ class LabFormulaUpdateView(FormulaAccessMixin, UpdateView):
         return redirect(self.get_success_url())
 
     def get_success_url(self):
-        next_url = self.request.POST.get('next', '')
-        if next_url:
-            return next_url
-        return reverse('formula_detail', kwargs={'pk': self.object.pk})
+        return _formula_after_save_url(self.object)
 
 
 

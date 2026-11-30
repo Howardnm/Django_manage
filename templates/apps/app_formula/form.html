@@ -42,10 +42,12 @@
                     <!-- 顶部操作按钮 -->
                     <div class="col-auto ms-auto d-print-none">
                         <div class="btn-list">
+                            {% if page_title != '编辑实验配方' %}
                             <a href="javascript:history.back()" class="btn btn-outline-secondary">
                                 <i class="ti ti-arrow-left me-2"></i>
                                 返回上页
                             </a>
+                            {% endif %}
                             {% if show_import_button %}
                             <button type="button" class="btn btn-outline-teal" data-bs-toggle="modal" data-bs-target="#modal-import-formula">
                                 <i class="ti ti-file-import me-1"></i>
@@ -112,6 +114,16 @@
                                     <td class="fw-bold text-nowrap">生产工艺</td>
                                     <td class="p-1">
                                         {{ form.process }}
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" class="form-control form-control-sm search-picker-label"
+                                                   readonly placeholder="请选择工艺方案"
+                                                   value="{% if form.selected_process %}{{ form.selected_process.name }}{% endif %}">
+                                            {% if not form.process.field.disabled %}
+                                            <button type="button" class="btn btn-outline-purple"
+                                                    data-bs-toggle="modal" data-bs-target="#modal-process-profile">选择</button>
+                                            <button type="button" class="btn btn-outline-secondary" id="clear-process-profile">清除</button>
+                                            {% endif %}
+                                        </div>
                                         {% if form.process.errors %}
                                             <div class="invalid-feedback d-block">{{ form.process.errors.0 }}</div>
                                         {% endif %}
@@ -429,7 +441,10 @@
                     </div>
                     {% endif %}
                 </div>
-                
+
+        {% if process_profile_picker %}
+        {% include 'includes/search_picker_modal.html' with search_picker=process_profile_picker %}
+        {% endif %}
     </form>
 
     <!-- 动态添加行脚本 -->
@@ -505,5 +520,5 @@
 {% block extra_js %}
 <script src="{% static 'js/common/rgb_color_input.js' %}"></script>
 <script src="{% static 'js/common/card_table_scroll.js' %}"></script>
-<script src="{% static 'js/apps/app_formula/form.js' %}?v=3"></script>
+<script src="{% static 'js/apps/app_formula/form.js' %}?v=4"></script>
 {% endblock %}
