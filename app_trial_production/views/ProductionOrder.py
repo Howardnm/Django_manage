@@ -350,10 +350,11 @@ class ProductionOrderDetailView(OrderManageAccessMixin, DetailView):
             qs = self.model.objects.all()
         return qs.select_related(
             'project__material', 'project_node', 'process_profile',
-            'process_profile__machine', 'process_profile__screw_combination',
             'creator', 'production_base', 'extruder_operator', 'workflow_instance',
         ).prefetch_related(
             'formula_details__formula',
+            'process_profile__machine_links__machine',
+            'process_profile__machine_links__screw_combinations',
         )
 
     def get_context_data(self, **kwargs):
@@ -398,10 +399,12 @@ class ProductionOrderDetailView(OrderManageAccessMixin, DetailView):
         formulas = list(LabFormula.objects.filter(
             code=order.trial_code, project=order.project,
         ).select_related(
-            'material_type', 'process', 'process__machine',
+            'material_type', 'process',
         ).prefetch_related(
             'bom_lines__raw_material__category',
             'color_powder_bom__entries__raw_material',
+            'process__machine_links__machine',
+            'process__machine_links__screw_combinations',
         ).order_by('version'))
 
         context['formulas'] = formulas
@@ -896,14 +899,14 @@ class ProductionOrderPrintView(OrderManageAccessMixin, DetailView):
             'project__repository__customer',
             'project_node',
             'process_profile',
-            'process_profile__machine',
-            'process_profile__screw_combination',
             'process_params',
             'creator', 'production_base', 'extruder_operator',
         ).prefetch_related(
             'formula_details__formula',
             'mold_requirements__mold',
             'mold_requirements__formula_details',
+            'process_profile__machine_links__machine',
+            'process_profile__machine_links__screw_combinations',
         )
 
     def get(self, request, *args, **kwargs):

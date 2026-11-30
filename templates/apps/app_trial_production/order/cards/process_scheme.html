@@ -32,13 +32,13 @@
                             <tr>
                                 <th class="text-nowrap">适用机台</th>
                                 <td class="p-1" id="process-scheme-machine">
-                                    {% if form.selected_profile.machine %}{{ form.selected_profile.machine }}{% else %}—{% endif %}
+                                    {% if form.selected_profile.machine_summary %}{{ form.selected_profile.machine_summary }}{% else %}—{% endif %}
                                 </td>
                             </tr>
                             <tr>
                                 <th class="text-nowrap">螺杆组合</th>
                                 <td class="p-1" id="process-scheme-screw">
-                                    {% if form.selected_profile.screw_combination %}{{ form.selected_profile.screw_combination }}{% else %}—{% endif %}
+                                    {% if form.selected_profile.screw_summary %}{{ form.selected_profile.screw_summary }}{% else %}—{% endif %}
                                 </td>
                             </tr>
                         </tbody>

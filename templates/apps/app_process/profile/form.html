@@ -25,13 +25,14 @@
                 <div class="row g-2 align-items-center">
                     <div class="col">
                         <h2 class="page-title">
-                            {% if form.instance.pk %}
+                            {% if page_title == '复制工艺方案' %}
+                                <i class="ti ti-copy me-2"></i>
+                            {% elif form.instance.pk %}
                                 <i class="ti ti-edit me-2"></i>
-                                编辑工艺方案
                             {% else %}
                                 <i class="ti ti-plus me-2"></i>
-                                新增工艺方案
                             {% endif %}
+                            {{ page_title|default:"工艺方案" }}
                         </h2>
                     </div>
                     <!-- 顶部操作按钮 -->
@@ -77,18 +78,55 @@
                                     {% endif %}
                                 </div>
                                 <div class="mb-3">
-                                    <label class="form-label">适用机台</label>
-                                    {{ form.machine }}
-                                    {% if form.machine.help_text %}
-                                        <div class="form-text text-muted">{{ form.machine.help_text }}</div>
+                                    <label class="form-label">适用机台与螺杆</label>
+                                    <div class="form-text text-muted mb-2">一台机可以选多套螺杆。螺杆只能选螺杆库里已标记适用该机台的组合。</div>
+                                    {% if machine_formset.non_form_errors %}
+                                        <div class="alert alert-danger py-2">{{ machine_formset.non_form_errors }}</div>
                                     {% endif %}
-                                </div>
-                                <div class="mb-3">
-                                    <label class="form-label">螺杆组合</label>
-                                    {{ form.screw_combination }}
-                                    {% if form.screw_combination.help_text %}
-                                        <div class="form-text text-muted">{{ form.screw_combination.help_text }}</div>
+                                    {% if machine_formset.total_error_count %}
+                                        <div class="text-danger small mb-2">请检查下面的机台与螺杆组合</div>
                                     {% endif %}
+                                    {{ machine_formset.management_form }}
+                                    <div id="machine-link-rows">
+                                        {% for mf in machine_formset %}
+                                            <div class="machine-link-row border rounded p-2 mb-2">
+                                                {{ mf.id }}
+                                                <div class="d-none">{{ mf.DELETE }}</div>
+                                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                                    <span class="small text-muted">适用机台</span>
+                                                    <button type="button" class="btn btn-sm btn-ghost-danger js-remove-machine-link">删除</button>
+                                                </div>
+                                                {{ mf.machine }}
+                                                {% if mf.machine.errors %}
+                                                    <div class="text-danger small">{{ mf.machine.errors }}</div>
+                                                {% endif %}
+                                                <label class="form-label small mt-2 mb-1">螺杆组合</label>
+                                                {{ mf.screw_combinations }}
+                                                {% if mf.screw_combinations.errors %}
+                                                    <div class="text-danger small">{{ mf.screw_combinations.errors }}</div>
+                                                {% endif %}
+                                                {% if mf.non_field_errors %}
+                                                    <div class="text-danger small">{{ mf.non_field_errors }}</div>
+                                                {% endif %}
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="add-machine-link">
+                                        <i class="ti ti-plus me-1"></i>添加机台
+                                    </button>
+                                    <template id="machine-link-empty">
+                                        <div class="machine-link-row border rounded p-2 mb-2">
+                                            {{ machine_formset.empty_form.id }}
+                                            <div class="d-none">{{ machine_formset.empty_form.DELETE }}</div>
+                                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                                <span class="small text-muted">适用机台</span>
+                                                <button type="button" class="btn btn-sm btn-ghost-danger js-remove-machine-link">删除</button>
+                                            </div>
+                                            {{ machine_formset.empty_form.machine }}
+                                            <label class="form-label small mt-2 mb-1">螺杆组合</label>
+                                            {{ machine_formset.empty_form.screw_combinations }}
+                                        </div>
+                                    </template>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">适用材料类型</label>
@@ -274,32 +312,100 @@
 
     <script>
         document.addEventListener("DOMContentLoaded", function () {
-            if (window.TomSelect) {
-                // 1. 远程搜索 — 复用通用函数 tomselect_remote.js
-                initRemoteTomSelectAll(document, {apiUrl: "{% url 'process_api_search' %}"});
+            if (!window.TomSelect) return;
+            var apiUrl = "{% url 'process_api_search' %}";
 
-                // 2. 初始化本地多选的 Tom Select (胶囊样式)
-                var multiLocalSelects = document.querySelectorAll('.tomselect-multi-local');
-                multiLocalSelects.forEach(function (el) {
-                    new TomSelect(el, {
-                        mode: 'multi',
-                        copyClassesToDropdown: false,
-                        create: false,
-                        placeholder: '请选择...',
-                        render: {
-                            option: function (data, escape) {
-                                return '<div>' + escape(data.text) + '</div>';
-                            },
-                            item: function (data, escape) {
-                                return '<div>' + escape(data.text) + '</div>';
-                            },
-                            no_results: function (data, escape) {
-                                return '<div class="no-results p-2 text-muted small">无匹配结果</div>';
-                            }
+            function initLocalMulti(el) {
+                if (el.tomselect) return;
+                new TomSelect(el, {
+                    mode: 'multi',
+                    copyClassesToDropdown: false,
+                    create: false,
+                    placeholder: '请选择...',
+                    plugins: ['remove_button'],
+                    render: {
+                        option: function (data, escape) {
+                            return '<div>' + escape(data.text) + '</div>';
+                        },
+                        item: function (data, escape) {
+                            return '<div>' + escape(data.text) + '</div>';
+                        },
+                        no_results: function () {
+                            return '<div class="no-results p-2 text-muted small">无匹配结果</div>';
                         }
-                    });
+                    }
                 });
             }
+
+            function loadScrews(screwEl, machineId) {
+                if (screwEl.tomselect) screwEl.tomselect.destroy();
+                screwEl.innerHTML = '';
+                if (!machineId) {
+                    initLocalMulti(screwEl);
+                    return;
+                }
+                var url = apiUrl + '?model=screwcombination&machine_id=' + encodeURIComponent(machineId) + '&q=';
+                fetch(url)
+                    .then(function (response) { return response.json(); })
+                    .then(function (rows) {
+                        (rows || []).forEach(function (row) {
+                            var opt = document.createElement('option');
+                            opt.value = row.value;
+                            opt.textContent = row.text;
+                            screwEl.appendChild(opt);
+                        });
+                        initLocalMulti(screwEl);
+                    })
+                    .catch(function () { initLocalMulti(screwEl); });
+            }
+
+            function bindMachineRow(row) {
+                var machineEl = row.querySelector('.machine-picker');
+                var screwEl = row.querySelector('.screw-picker');
+                if (!machineEl || !screwEl) return;
+                if (!machineEl.tomselect) {
+                    initRemoteTomSelect(machineEl, {apiUrl: apiUrl});
+                }
+                if (!screwEl.tomselect) initLocalMulti(screwEl);
+                if (machineEl.dataset.screwBound === '1' || !machineEl.tomselect) return;
+                machineEl.dataset.screwBound = '1';
+                var initialMachine = machineEl.tomselect.getValue() || '';
+                machineEl.tomselect.on('change', function (value) {
+                    var next = value || '';
+                    if (String(next) === String(initialMachine)) return;
+                    initialMachine = next;
+                    loadScrews(screwEl, next);
+                });
+            }
+
+            initRemoteTomSelectAll(document, {apiUrl: apiUrl});
+            document.querySelectorAll('#machine-link-rows .tomselect-multi-local, .card .tomselect-multi-local').forEach(function (el) {
+                if (el.closest('template')) return;
+                initLocalMulti(el);
+            });
+            document.querySelectorAll('#machine-link-rows .machine-link-row').forEach(bindMachineRow);
+
+            var rows = document.getElementById('machine-link-rows');
+            rows.addEventListener('click', function (event) {
+                var btn = event.target.closest('.js-remove-machine-link');
+                if (!btn) return;
+                var row = btn.closest('.machine-link-row');
+                var del = row.querySelector('input[type="checkbox"][name$="-DELETE"]');
+                if (del) del.checked = true;
+                row.style.display = 'none';
+            });
+
+            document.getElementById('add-machine-link').addEventListener('click', function () {
+                var totalInput = document.getElementById('id_machine_links-TOTAL_FORMS');
+                var index = totalInput.value;
+                var html = document.getElementById('machine-link-empty').innerHTML.replace(/__prefix__/g, index);
+                var wrap = document.createElement('div');
+                wrap.innerHTML = html.trim();
+                var row = wrap.firstElementChild;
+                rows.appendChild(row);
+                totalInput.value = String(parseInt(index, 10) + 1);
+                bindMachineRow(row);
+            });
         });
     </script>
 {% endblock %}

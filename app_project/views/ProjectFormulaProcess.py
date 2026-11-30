@@ -62,6 +62,7 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
             'test_results__test_config__category',
             'test_results__production_order',
             'color_powder_bom__entries__raw_material__category',
+            'process__machine_links__machine',
         ).order_by('version')
 
         material_formulas = LabFormula.objects.none()
@@ -77,6 +78,7 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
                 'test_results__test_config__category',
                 'test_results__production_order',
                 'color_powder_bom__entries__raw_material__category',
+                'process__machine_links__machine',
             ).order_by('version')
 
         return sorted(

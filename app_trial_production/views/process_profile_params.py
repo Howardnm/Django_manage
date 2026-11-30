@@ -25,15 +25,16 @@ class ProcessProfileParamsView(TrialProductionAccessMixin, View):
 
     def get(self, request, pk):
         profile = get_object_or_404(
-            ProcessProfile.objects.select_related('machine', 'screw_combination'),
+            ProcessProfile.objects.prefetch_related(
+                'machine_links__machine',
+                'machine_links__screw_combinations',
+            ),
             pk=pk,
         )
         data = {
             'name': profile.name,
-            'machine': str(profile.machine) if profile.machine_id else '',
-            'screw_combination': (
-                str(profile.screw_combination) if profile.screw_combination_id else ''
-            ),
+            'machine': profile.machine_summary,
+            'screw_combination': profile.screw_summary,
         }
         for field_name in ProcessProfile.ALL_PARAM_FIELDS:
             data[field_name] = getattr(profile, field_name)

@@ -21,11 +21,11 @@
                         {% if order.process_profile %}
                         <div class="fw-bold">{{ order.process_profile.name }}</div>
                         <div class="mt-1">
-                            {% if order.process_profile.machine %}
-                            <span class="badge bg-blue-lt me-1">{{ order.process_profile.machine }}</span>
+                            {% if order.process_profile.machine_summary %}
+                            <span class="badge bg-blue-lt me-1">{{ order.process_profile.machine_summary }}</span>
                             {% endif %}
-                            {% if order.process_profile.screw_combination %}
-                            <span class="badge bg-azure-lt">{{ order.process_profile.screw_combination }}</span>
+                            {% if order.process_profile.screw_summary %}
+                            <span class="badge bg-azure-lt">{{ order.process_profile.screw_summary }}</span>
                             {% endif %}
                         </div>
                         {% else %}-{% endif %}

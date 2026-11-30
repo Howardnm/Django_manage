@@ -85,10 +85,18 @@ class ProcessAutocompleteView(ProcessAccessMixin, View):
             for item in queryset:
                 results.append({'value': item.pk, 'text': str(item)})
         elif model_name == 'screwcombination':
-            queryset = ScrewCombination.objects.filter(
-                Q(name__icontains=query) |
-                Q(combination_code__icontains=query)
-            ).order_by('name')[:20]
+            queryset = ScrewCombination.objects.all()
+            machine_id = request.GET.get('machine_id', '').strip()
+            if machine_id.isdigit():
+                queryset = queryset.filter(machines=int(machine_id))
+            elif machine_id:
+                queryset = queryset.none()
+            if query:
+                queryset = queryset.filter(
+                    Q(name__icontains=query) |
+                    Q(combination_code__icontains=query)
+                )
+            queryset = queryset.order_by('combination_code', 'name').distinct()[:100]
             for item in queryset:
                 results.append({'value': item.pk, 'text': str(item)})
         return JsonResponse(results, safe=False)

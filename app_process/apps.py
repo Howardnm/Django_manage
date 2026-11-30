@@ -13,9 +13,11 @@ class AppProcessConfig(AppConfig):
         from common_utils.text_search import text_q
 
         def _build_process_qs(query):
-            qs = ProcessProfile.objects.select_related(
-                'machine', 'screw_combination',
-            ).prefetch_related('material_types').order_by('name')
+            qs = ProcessProfile.objects.prefetch_related(
+                'material_types',
+                'machine_links__machine',
+                'machine_links__screw_combinations',
+            ).order_by('name')
             query = (query or '').strip()
             if query:
                 qs = text_q(qs, query, 'name')
@@ -34,7 +36,7 @@ class AppProcessConfig(AppConfig):
                 qs = qs.filter(material_types__pk=int(material_type_id)).distinct()
             machine_id = params.get('machine', '').strip()
             if machine_id.isdigit():
-                qs = qs.filter(machine_id=int(machine_id))
+                qs = qs.filter(machine_links__machine_id=int(machine_id)).distinct()
             return qs
 
         def _format_process(profile):
@@ -43,8 +45,8 @@ class AppProcessConfig(AppConfig):
                 'text': profile.name,
                 'process_type': profile.process_type_name,
                 'materials': '、'.join(t.name for t in profile.material_types.all()),
-                'machine': str(profile.machine) if profile.machine_id else '',
-                'screw': str(profile.screw_combination) if profile.screw_combination_id else '',
+                'machine': profile.machine_summary,
+                'screw': profile.screw_summary,
             }
 
         register_autocomplete('process',

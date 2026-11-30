@@ -59,7 +59,7 @@ def run(ctx: FakeContext) -> None:
     ctx.screw_combinations = screw_combinations
 
     # --- ProcessProfile ---
-    from app_process.models import ProcessProfile
+    from app_process.models import ProcessProfile, ProcessProfileMachine
     process_names = [
         'PP增强', 'PA6阻燃', 'PC/ABS', 'PA66-GF30',
         'PPS', '弹性体', '通用PP', 'PA6增韧',
@@ -70,8 +70,6 @@ def run(ctx: FakeContext) -> None:
         obj, created = ProcessProfile.objects.get_or_create(
             name=f"工艺-{machine.brand}-{process_names[i % len(process_names)]}",
             defaults={
-                'machine': machine,
-                'screw_combination': pick_one(screw_combinations),
                 'screw_speed': random.randint(200, 800),
                 'throughput': rand_decimal(100, 500, 1),
                 'temp_zone_1': random.randint(180, 240),
@@ -93,6 +91,10 @@ def run(ctx: FakeContext) -> None:
         )
         if created:
             obj.material_types.set(pick(ctx.material_types, random.randint(1, 4)))
+            link = ProcessProfileMachine.objects.create(profile=obj, machine=machine, sort_order=0)
+            matching = [screw for screw in screw_combinations if screw.machines.filter(pk=machine.pk).exists()]
+            if matching:
+                link.screw_combinations.set(pick(matching, min(2, len(matching))))
         process_profiles.append(obj)
     ctx.process_profiles = process_profiles
 

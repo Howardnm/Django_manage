@@ -46,7 +46,10 @@ class _ProcessProfileRemoteMixin:
         self.selected_profile = None
         if selected_id:
             self.selected_profile = (
-                ProcessProfile.objects.select_related('machine', 'screw_combination')
+                ProcessProfile.objects.prefetch_related(
+                    'machine_links__machine',
+                    'machine_links__screw_combinations',
+                )
                 .filter(pk=selected_id)
                 .first()
             )

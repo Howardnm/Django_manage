@@ -7,10 +7,49 @@ from django.db import transaction
 from django.shortcuts import redirect
 from django.db.models import Subquery, OuterRef, DecimalField, Q
 
-from app_process.models import ProcessProfile
-from app_process.forms import ProcessProfileForm
+from app_process.models import ProcessProfile, ProcessProfileMachine
+from app_process.forms import ProcessProfileForm, ProcessProfileMachineFormSet
 from app_process.utils.filters import ProcessProfileFilter
 from app_process.mixins import ProcessAccessMixin
+
+PROFILE_LINK_PREFETCH = (
+    'material_types',
+    'machine_links__machine__suitable_materials',
+    'machine_links__screw_combinations',
+)
+
+
+def _machine_formset(data, instance):
+    if data is None:
+        return ProcessProfileMachineFormSet(instance=instance)
+    return ProcessProfileMachineFormSet(data, instance=instance)
+
+
+def _stamp_machine_sort(formset):
+    order = 0
+    for form in formset.forms:
+        cleaned = getattr(form, 'cleaned_data', None) or {}
+        if not cleaned or cleaned.get('DELETE') or not cleaned.get('machine'):
+            continue
+        form.instance.sort_order = order
+        order += 1
+
+
+def _copy_machine_links(profile, formset):
+    """复制页不能 formset.save()，否则会改到源方案。按提交内容给新方案建行。"""
+    order = 0
+    for form in formset.forms:
+        cleaned = getattr(form, 'cleaned_data', None) or {}
+        if not cleaned or cleaned.get('DELETE'):
+            continue
+        machine = cleaned.get('machine')
+        if not machine:
+            continue
+        link = ProcessProfileMachine.objects.create(
+            profile=profile, machine=machine, sort_order=order,
+        )
+        link.screw_combinations.set(cleaned.get('screw_combinations') or [])
+        order += 1
 
 logger = logging.getLogger(__name__)
 
@@ -25,17 +64,15 @@ class ProcessProfileListView(ProcessAccessMixin, ListView):
 
     def get_queryset(self):
         # 1. 调用 Mixin 执行部门隔离
-        qs = super().get_queryset().select_related('machine', 'screw_combination', 'creator').prefetch_related('material_types')
+        qs = super().get_queryset().select_related('creator').prefetch_related(*PROFILE_LINK_PREFETCH)
         
         # 2. 筛选
         self.filterset = ProcessProfileFilter(self.request.GET, queryset=qs)
-        qs = self.filterset.qs
+        qs = self.filterset.qs.distinct()
 
         # 3. 排序
         sort_param = self.request.GET.get('sort')
-        allowed_sorts = ['name', '-name', 'machine__machine_code', '-machine__machine_code', 
-                          'screw_combination__combination_code', '-screw_combination__combination_code',
-                          'throughput', '-throughput', 'created_at', '-created_at']
+        allowed_sorts = ['name', '-name', 'throughput', '-throughput', 'created_at', '-created_at']
         if sort_param in allowed_sorts:
             qs = qs.order_by(sort_param)
         else:
@@ -60,7 +97,7 @@ class ProcessProfileDetailView(ProcessAccessMixin, DetailView):
         return self.get_object_or_deny()
 
     def get_queryset(self):
-        return super().get_queryset().select_related('machine', 'screw_combination', 'creator')
+        return super().get_queryset().select_related('creator').prefetch_related(*PROFILE_LINK_PREFETCH)
 
 
 class ProcessProfileCreateView(ProcessAccessMixin, CreateView):
@@ -70,18 +107,30 @@ class ProcessProfileCreateView(ProcessAccessMixin, CreateView):
     form_class = ProcessProfileForm
     template_name = 'apps/app_process/profile/form.html'
 
-    def form_valid(self, form):
-        form.instance.creator = self.request.user
-        messages.success(self.request, "工艺方案已添加")
-        return super().form_valid(form)
-
-    def get_success_url(self):
-        return reverse('process_profile_detail', kwargs={'pk': self.object.pk})
-
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['page_title'] = '新增工艺方案'
+        if 'machine_formset' not in context:
+            context['machine_formset'] = _machine_formset(None, self.object or ProcessProfile())
         return context
+
+    def post(self, request, *args, **kwargs):
+        self.object = None
+        form = self.get_form()
+        formset = _machine_formset(request.POST, ProcessProfile())
+        if form.is_valid() and formset.is_valid():
+            with transaction.atomic():
+                form.instance.creator = request.user
+                self.object = form.save()
+                formset.instance = self.object
+                _stamp_machine_sort(formset)
+                formset.save()
+            messages.success(request, "工艺方案已添加")
+            return redirect(self.get_success_url())
+        return self.render_to_response(self.get_context_data(form=form, machine_formset=formset))
+
+    def get_success_url(self):
+        return reverse('process_profile_detail', kwargs={'pk': self.object.pk})
 
 
 class ProcessProfileDuplicateView(ProcessAccessMixin, UpdateView):
@@ -104,14 +153,28 @@ class ProcessProfileDuplicateView(ProcessAccessMixin, UpdateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['page_title'] = '复制工艺方案'
+        if 'machine_formset' not in context:
+            context['machine_formset'] = _machine_formset(None, self.original_profile)
         return context
+
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        form = self.get_form()
+        formset = _machine_formset(request.POST, self.original_profile)
+        if form.is_valid() and formset.is_valid():
+            with transaction.atomic():
+                form.instance.pk = None
+                form.instance.creator = request.user
+                self.object = form.save()
+                _copy_machine_links(self.object, formset)
+            messages.success(request, "工艺方案已复制并创建")
+            return redirect(self.get_success_url())
+        return self.render_to_response(self.get_context_data(form=form, machine_formset=formset))
 
     def get_initial(self):
         initial = super().get_initial()
         initial.update({
             'name': f"{self.original_profile.name} (副本)",
-            'machine': self.original_profile.machine,
-            'screw_combination': self.original_profile.screw_combination,
             'material_types': self.original_profile.material_types.all(),
             'throughput': self.original_profile.throughput,
             'screw_speed': self.original_profile.screw_speed,
@@ -136,14 +199,6 @@ class ProcessProfileDuplicateView(ProcessAccessMixin, UpdateView):
         })
         return initial
 
-    def form_valid(self, form):
-        with transaction.atomic():
-            form.instance.pk = None 
-            form.instance.creator = self.request.user
-            self.object = form.save()
-        messages.success(self.request, "工艺方案已复制并创建")
-        return redirect(self.get_success_url())
-
     def get_success_url(self):
         return reverse('process_profile_detail', kwargs={'pk': self.object.pk})
 
@@ -158,9 +213,26 @@ class ProcessProfileUpdateView(ProcessAccessMixin, UpdateView):
     def get_object(self, queryset=None):
         return self.get_object_or_deny()
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['page_title'] = '编辑工艺方案'
+        if 'machine_formset' not in context:
+            context['machine_formset'] = _machine_formset(None, self.object)
+        return context
+
+    def post(self, request, *args, **kwargs):
+        self.object = self.get_object()
+        form = self.get_form()
+        formset = _machine_formset(request.POST, self.object)
+        if form.is_valid() and formset.is_valid():
+            with transaction.atomic():
+                self.object = form.save()
+                formset.instance = self.object
+                _stamp_machine_sort(formset)
+                formset.save()
+            messages.success(request, "工艺方案已更新")
+            return redirect(self.get_success_url())
+        return self.render_to_response(self.get_context_data(form=form, machine_formset=formset))
+
     def get_success_url(self):
         return reverse('process_profile_detail', kwargs={'pk': self.object.pk})
-
-    def form_valid(self, form):
-        messages.success(self.request, "工艺方案已更新")
-        return super().form_valid(form)

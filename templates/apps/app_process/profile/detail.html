@@ -54,137 +54,64 @@
                 </div>
             </div>
 
-            <!-- 2. 关联机台详情 (新增) -->
+            <!-- 2. 适用机台与螺杆 -->
             <div class="card mb-3">
                 <div class="card-header bg-purple-lt">
-                    <h3 class="card-title text-purple"><i class="ti ti-device-desktop-analytics me-2"></i>适用机台</h3>
-                    <div class="card-actions">
-                        {% if profile.machine %}
-                            <a href="{% url 'process_machine_edit' profile.machine.pk %}" class="btn btn-sm btn-icon btn-ghost-purple" title="查看机台详情">
-                                <i class="ti ti-arrow-right"></i>
-                            </a>
-                        {% endif %}
-                    </div>
+                    <h3 class="card-title text-purple"><i class="ti ti-device-desktop-analytics me-2"></i>适用机台与螺杆</h3>
                 </div>
-                {% if profile.machine %}
-                    <div class="card-body">
+                {% for link in profile.machine_links.all %}
+                    <div class="card-body {% if not forloop.last %}border-bottom{% endif %}">
                         <div class="d-flex align-items-center mb-3">
                             <span class="avatar bg-purple-lt me-3"><i class="ti ti-server"></i></span>
-                            <div>
-                                <div class="fw-bold">{{ profile.machine.brand }} - {{ profile.machine.model_name }}</div>
+                            <div class="flex-fill">
+                                <div class="fw-bold">{{ link.machine.brand }} - {{ link.machine.model_name }}</div>
                                 <div class="small text-muted">
-                                    {% if profile.machine.machine_code %}
-                                        机台号: <span class="badge bg-azure-lt ms-1">{{ profile.machine.machine_code }}</span>
+                                    {% if link.machine.machine_code %}
+                                        机台号: <span class="badge bg-azure-lt ms-1">{{ link.machine.machine_code }}</span>
                                     {% else %}
                                         无机台号
                                     {% endif %}
                                 </div>
                             </div>
+                            <a href="{% url 'process_machine_edit' link.machine.pk %}" class="btn btn-sm btn-icon btn-ghost-purple" title="编辑机台">
+                                <i class="ti ti-arrow-right"></i>
+                            </a>
                         </div>
-                        <div class="hr-text my-3">参数规格</div>
                         <div class="row g-2 small">
                             <div class="col-6">
                                 <div class="text-muted">螺杆直径</div>
-                                <div class="fw-bold">{{ profile.machine.screw_diameter }} mm</div>
+                                <div class="fw-bold">{{ link.machine.screw_diameter }} mm</div>
                             </div>
                             <div class="col-6">
                                 <div class="text-muted">长径比 (L/D)</div>
-                                <div class="fw-bold">{{ profile.machine.ld_ratio }}</div>
+                                <div class="fw-bold">{{ link.machine.ld_ratio }}</div>
                             </div>
                             <div class="col-6">
                                 <div class="text-muted">电机功率</div>
-                                <div class="fw-bold">{{ profile.machine.motor_power|default:"-" }} kW</div>
+                                <div class="fw-bold">{{ link.machine.motor_power|default:"-" }} kW</div>
                             </div>
                             <div class="col-6">
                                 <div class="text-muted">最高转速</div>
-                                <div class="fw-bold">{{ profile.machine.max_speed|default:"-" }} rpm</div>
+                                <div class="fw-bold">{{ link.machine.max_speed|default:"-" }} rpm</div>
                             </div>
                         </div>
-                        
-                        <div class="hr-text my-3">适用范围</div>
+                        <div class="small mt-2">
+                            {% for mat in link.machine.suitable_materials.all %}
+                                <span class="badge bg-green-lt mb-1" style="font-size: 12px;">{{ mat.name }}</span>
+                            {% endfor %}
+                        </div>
+                        <div class="hr-text my-3">螺杆组合</div>
                         <div class="small">
-                            <div class="text-muted mb-1">适用材料:</div>
-                            {% for mat in profile.machine.suitable_materials.all %}
-                                <span class="badge bg-green-lt mb-1" style="font-size: 12px;">{{ mat.name }}</span>
+                            {% for screw in link.screw_combinations.all %}
+                                <a href="{% url 'process_screw_edit' screw.pk %}" class="badge bg-orange-lt text-decoration-none mb-1">{{ screw }}</a>
                             {% empty %}
-                                <span class="text-muted">-</span>
+                                <span class="text-muted">未指定螺杆组合</span>
                             {% endfor %}
                         </div>
-                        
-                        {% if profile.machine.description %}
-                            <div class="mt-2 small text-muted border-top pt-2">
-                                <i class="ti ti-info-circle me-1"></i>{{ profile.machine.description|truncatechars:50 }}
-                            </div>
-                        {% endif %}
                     </div>
-                {% else %}
+                {% empty %}
                     <div class="card-body text-center text-muted py-4">未关联机台</div>
-                {% endif %}
-            </div>
-
-            <!-- 3. 关联螺杆组合详情 (新增) -->
-            <div class="card mb-3">
-                <div class="card-header bg-orange-lt">
-                    <h3 class="card-title text-orange"><i class="ti ti-tool me-2"></i>螺杆组合</h3>
-                    <div class="card-actions">
-                        {% if profile.screw_combination %}
-                            <a href="{% url 'process_screw_edit' profile.screw_combination.pk %}" class="btn btn-sm btn-icon btn-ghost-orange" title="查看组合详情">
-                                <i class="ti ti-arrow-right"></i>
-                            </a>
-                        {% endif %}
-                    </div>
-                </div>
-                {% if profile.screw_combination %}
-                    <div class="card-body">
-                        <div class="d-flex align-items-center mb-3">
-                            <span class="avatar bg-orange-lt me-3"><i class="ti ti-settings"></i></span>
-                            <div>
-                                <div class="fw-bold">{{ profile.screw_combination.name }}</div>
-                                <div class="small text-muted">
-                                    {% if profile.screw_combination.combination_code %}
-                                        组合号: <span class="badge bg-azure-lt ms-1">{{ profile.screw_combination.combination_code }}</span>
-                                    {% else %}
-                                        无组合号
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        
-                        <div class="text-muted small mb-3">
-                            {{ profile.screw_combination.description|default:"暂无描述"|truncatechars:60 }}
-                        </div>
-                        
-                        <div class="hr-text my-3">适用范围</div>
-                        <div class="small mb-3">
-                            <div class="text-muted mb-1">适用材料:</div>
-                            {% for mat in profile.screw_combination.suitable_materials.all %}
-                                <span class="badge bg-green-lt mb-1" style="font-size: 12px;">{{ mat.name }}</span>
-                            {% empty %}
-                                <span class="text-muted">-</span>
-                            {% endfor %}
-                        </div>
-                        
-                        <div class="small mb-3">
-                            <div class="text-muted mb-1">适用机台:</div>
-                            {% for mac in profile.screw_combination.machines.all %}
-                                <span class="badge bg-purple-lt mb-1" style="font-size: 12px;">{{ mac.model_name }}</span>
-                            {% empty %}
-                                <span class="text-muted">-</span>
-                            {% endfor %}
-                        </div>
-
-                        {% load attachment_tags %}
-                        {% attachment_url profile.screw_combination 'DRAWING' as drawing_url %}{% if drawing_url %}
-                            <a href="{{ drawing_url }}" target="_blank" class="btn btn-ghost-orange w-100">
-                                <i class="ti ti-file-download me-2"></i>下载组合图纸
-                            </a>
-                        {% else %}
-                            <div class="text-center text-muted small bg-light p-2 rounded">无图纸文件</div>
-                        {% endif %}
-                    </div>
-                {% else %}
-                    <div class="card-body text-center text-muted py-4">未关联螺杆组合</div>
-                {% endif %}
+                {% endfor %}
             </div>
 
             <!-- 4. QC检查要点 -->

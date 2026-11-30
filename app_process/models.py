@@ -121,13 +121,11 @@ class ProcessProfile(AbstractExtrusionParams):
     name = models.CharField("工艺方案名称", max_length=100, help_text="如：PA66+30GF 标准挤出工艺")
     process_type_name = models.CharField("工艺类型", max_length=50, default="双螺杆挤出", help_text="如：双螺杆挤出、其他")
     material_types = models.ManyToManyField(MaterialType, blank=True, verbose_name="适用材料类型", related_name="process_profiles")
-    machine = models.ForeignKey(MachineModel, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="适用机台")
 
     # 【新增】负责人关联
     creator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, verbose_name="创建人", null=True, blank=True)
 
     # --- E. 其他 ---
-    screw_combination = models.ForeignKey(ScrewCombination, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="螺杆组合")
     qc_check_points = models.TextField("QC检查/更换要点", blank=True, help_text="如：每2小时检查真空口是否堵塞，每班次更换过滤网")
     description = models.TextField("工艺备注", blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -135,6 +133,58 @@ class ProcessProfile(AbstractExtrusionParams):
     def __str__(self):
         return self.name
 
+    @property
+    def machine_summary(self):
+        """适用机台摘要，供列表、搜索弹窗和工单只读展示。"""
+        return '、'.join(str(link.machine) for link in self.machine_links.all())
+
+    @property
+    def machine_model_summary(self):
+        """机台型号名摘要，打印单沿用原来的型号名而不是完整机台字符串。"""
+        return '、'.join(link.machine.model_name for link in self.machine_links.all())
+
+    def linked_screws(self):
+        """方案下已选螺杆，按机台行顺序去重。"""
+        screws = []
+        seen = set()
+        for link in self.machine_links.all():
+            for screw in link.screw_combinations.all():
+                if screw.pk in seen:
+                    continue
+                seen.add(screw.pk)
+                screws.append(screw)
+        return screws
+
+    @property
+    def screw_summary(self):
+        return '、'.join(str(screw) for screw in self.linked_screws())
+
     class Meta:
         verbose_name = "工艺方案"
         verbose_name_plural = "工艺方案库"
+
+
+class ProcessProfileMachine(models.Model):
+    """方案的一条适用配置：一台机，以及该机上选用的螺杆组合。"""
+
+    profile = models.ForeignKey(
+        ProcessProfile, on_delete=models.CASCADE, related_name='machine_links', verbose_name='工艺方案',
+    )
+    machine = models.ForeignKey(
+        MachineModel, on_delete=models.PROTECT, related_name='profile_links', verbose_name='适用机台',
+    )
+    screw_combinations = models.ManyToManyField(
+        ScrewCombination, blank=True, related_name='profile_machine_links', verbose_name='适用螺杆组合',
+    )
+    sort_order = models.PositiveIntegerField('排序', default=0)
+
+    class Meta:
+        verbose_name = '方案适用机台'
+        verbose_name_plural = '方案适用机台'
+        constraints = [
+            models.UniqueConstraint(fields=['profile', 'machine'], name='uniq_profile_machine'),
+        ]
+        ordering = ['sort_order', 'pk']
+
+    def __str__(self):
+        return f'{self.profile} / {self.machine}'

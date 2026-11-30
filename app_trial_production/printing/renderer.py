@@ -228,10 +228,7 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
                     or first_formula.rgb_value
                 ))
             ),
-            'machine_name': (
-                profile.machine.model_name
-                if profile and profile.machine else ''
-            ),
+            'machine_name': profile.machine_model_summary if profile else '',
             'total_planned_qty': float(order.quantity_planned or 0),
         }
 
@@ -414,14 +411,8 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
 
         return {
             'profile_name': profile.name if profile else '',
-            'profile_machine': (
-                profile.machine.model_name
-                if profile and profile.machine else ''
-            ),
-            'profile_screw': (
-                profile.screw_combination.name
-                if profile and profile.screw_combination else ''
-            ),
+            'profile_machine': profile.machine_model_summary if profile else '',
+            'profile_screw': profile.screw_summary if profile else '',
             'drying': self._format_drying(order),
             'inner_bag_sealing': '是' if order.inner_bag_sealing else '',
             'injection_temperature': (

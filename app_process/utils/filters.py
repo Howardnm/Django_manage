@@ -49,6 +49,7 @@ class ProcessProfileFilter(TablerFilterMixin, DateRangeFilterMixin, django_filte
     
     machine = django_filters.ModelChoiceFilter(
         queryset=MachineModel.objects.all(),
+        field_name='machine_links__machine',
         label='适用机台',
         empty_label="所有机台",
         widget=forms.Select(attrs={'class': 'form-select', 'placeholder': '适用机台'})

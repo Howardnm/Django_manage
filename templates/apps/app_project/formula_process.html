@@ -447,9 +447,9 @@
                             <i class="ti ti-external-link me-1"></i>
                             {{ selected_formula.process.name }}
                         </a>
-                        {% if selected_formula.process.machine %}
+                        {% if selected_formula.process.machine_summary %}
                             <span class="ms-2 text-muted small">
-                                机台: {{ selected_formula.process.machine }}
+                                机台: {{ selected_formula.process.machine_summary }}
                             </span>
                         {% endif %}
                     {% else %}

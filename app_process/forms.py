@@ -1,6 +1,8 @@
 from django import forms
+from django.db.models import Q
+from django.forms import BaseInlineFormSet, inlineformset_factory
 from common_utils.filters import TablerFormMixin
-from .models import MachineModel, ScrewCombination, ProcessProfile
+from .models import MachineModel, ScrewCombination, ProcessProfile, ProcessProfileMachine
 
 
 # 1. 机台型号表单
@@ -26,43 +28,125 @@ class ScrewCombinationForm(TablerFormMixin, forms.ModelForm):
         }
 
 
-# 3. 工艺方案表单
+# 3. 工艺方案表单。机台与螺杆不在主表上，由 ProcessProfileMachineFormSet 提交。
 class ProcessProfileForm(TablerFormMixin, forms.ModelForm):
     class Meta:
         model = ProcessProfile
-        fields = '__all__'
+        exclude = ['creator']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
             'qc_check_points': forms.Textarea(attrs={'rows': 3}),
-            # 移除 no-tomselect，添加 tomselect-multi-local，让 TomSelect 以多选模式初始化
-            'material_types': forms.SelectMultiple(attrs={'class': 'form-select tomselect-multi-local'}), 
-            # 添加 remote-search 和 data-model 属性
-            'machine': forms.Select(attrs={'class': 'form-select remote-search', 'data-model': 'machinemodel'}),
-            'screw_combination': forms.Select(attrs={'class': 'form-select remote-search', 'data-model': 'screwcombination'}),
+            'material_types': forms.SelectMultiple(attrs={'class': 'form-select tomselect-multi-local'}),
             'cooling_method': forms.Select(attrs={'class': 'form-select'}),
+        }
+
+
+class ProcessProfileMachineForm(TablerFormMixin, forms.ModelForm):
+    """一行适用配置。机台远程搜索，螺杆只渲染该机台在螺杆库里已关联的组合。"""
+
+    class Meta:
+        model = ProcessProfileMachine
+        fields = ['machine', 'screw_combinations']
+        widgets = {
+            'machine': forms.Select(attrs={
+                'class': 'form-select remote-search machine-picker',
+                'data-model': 'machinemodel',
+                'placeholder': '搜索机台',
+            }),
+            'screw_combinations': forms.SelectMultiple(attrs={
+                'class': 'form-select screw-picker tomselect-multi-local',
+            }),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['machine'].required = False
+        self.fields['screw_combinations'].required = False
+        self.fields['machine'].empty_label = '请选择机台'
 
-        # 【性能核心优化】
-        # 如果没有 data (说明是 GET 请求渲染页面)，则清空 QuerySet，避免渲染成千上万个 option
-        # 但是，必须保留 "当前已选" 的那个值，否则页面上显示为空
-        if not self.data:
-            instance = kwargs.get('instance')
-
-            # 1. 优化机台字段
-            if instance and instance.machine_id:
-                self.fields['machine'].queryset = MachineModel.objects.filter(pk=instance.machine_id)
+        if self.data:
+            machine_id = self.data.get(self.add_prefix('machine')) or ''
+            screw_ids = self.data.getlist(self.add_prefix('screw_combinations'))
+            if str(machine_id).isdigit():
+                self.fields['machine'].queryset = MachineModel.objects.filter(pk=int(machine_id))
             else:
                 self.fields['machine'].queryset = MachineModel.objects.none()
+            cond = Q()
+            if str(machine_id).isdigit():
+                cond |= Q(machines=int(machine_id))
+            if screw_ids:
+                cond |= Q(pk__in=screw_ids)
+            self.fields['screw_combinations'].queryset = (
+                ScrewCombination.objects.filter(cond).distinct() if cond else ScrewCombination.objects.none()
+            )
+            return
 
-            # 2. 优化螺杆组合字段
-            if instance and instance.screw_combination_id:
-                self.fields['screw_combination'].queryset = ScrewCombination.objects.filter(pk=instance.screw_combination_id)
-            else:
-                self.fields['screw_combination'].queryset = ScrewCombination.objects.none()
+        if self.instance.pk and self.instance.machine_id:
+            self.fields['machine'].queryset = MachineModel.objects.filter(pk=self.instance.machine_id)
+            selected_ids = list(self.instance.screw_combinations.values_list('pk', flat=True))
+            self.fields['screw_combinations'].queryset = ScrewCombination.objects.filter(
+                Q(machines=self.instance.machine_id) | Q(pk__in=selected_ids)
+            ).distinct()
+        else:
+            self.fields['machine'].queryset = MachineModel.objects.none()
+            self.fields['screw_combinations'].queryset = ScrewCombination.objects.none()
 
-        # 注意：如果是 POST 请求 (self.data 存在)，不要动 queryset
-        # Django 需要用完整的 .all() (或者包含提交值的 queryset) 来验证数据有效性
-        # 但因为 ModelChoiceField 默认就是 .all()，所以不需要额外写代码
+    def clean(self):
+        cleaned = super().clean()
+        if self.errors:
+            return cleaned
+        machine = cleaned.get('machine')
+        screws = list(cleaned.get('screw_combinations') or [])
+        if not machine:
+            if screws:
+                self.add_error('machine', '请先选择适用机台')
+            elif self.instance.pk:
+                cleaned['DELETE'] = True
+            return cleaned
+        if not screws:
+            return cleaned
+        valid_ids = set(ScrewCombination.objects.filter(
+            pk__in=[screw.pk for screw in screws],
+            machines=machine,
+        ).values_list('pk', flat=True))
+        rejected = [screw for screw in screws if screw.pk not in valid_ids]
+        if rejected:
+            names = '、'.join(str(screw) for screw in rejected)
+            self.add_error('screw_combinations', f'以下螺杆组合不适用于该机台：{names}')
+        return cleaned
+
+    def has_changed(self):
+        # 空白新增行会因为空选项和 initial=None 被当成已修改，保存时就会插入无机台的行。
+        if self.data and not self.instance.pk:
+            machine = self.data.get(self.add_prefix('machine'))
+            screws = self.data.getlist(self.add_prefix('screw_combinations'))
+            if not machine and not screws:
+                return False
+        return super().has_changed()
+
+
+class BaseProcessProfileMachineFormSet(BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        seen = set()
+        for form in self.forms:
+            if not hasattr(form, 'cleaned_data'):
+                continue
+            if self._should_delete_form(form):
+                continue
+            machine = form.cleaned_data.get('machine')
+            if not machine:
+                continue
+            if machine.pk in seen:
+                form.add_error('machine', '同一方案不能重复选择该机台')
+            seen.add(machine.pk)
+
+
+ProcessProfileMachineFormSet = inlineformset_factory(
+    ProcessProfile,
+    ProcessProfileMachine,
+    form=ProcessProfileMachineForm,
+    formset=BaseProcessProfileMachineFormSet,
+    extra=1,
+    can_delete=True,
+)

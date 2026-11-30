@@ -59,9 +59,11 @@ class TrialAutocompleteView(TrialProductionAccessMixin, View):
             process_type = request.GET.get('process_type', '').strip()
             material_type_id = request.GET.get('material_type', '').strip()
             machine_id = request.GET.get('machine', '').strip()
-            qs = ProcessProfile.objects.select_related(
-                'machine', 'screw_combination',
-            ).prefetch_related('material_types')
+            qs = ProcessProfile.objects.prefetch_related(
+                'material_types',
+                'machine_links__machine',
+                'machine_links__screw_combinations',
+            )
             if name_q:
                 qs = text_q(qs, name_q, 'name')
             if process_type:
@@ -69,7 +71,7 @@ class TrialAutocompleteView(TrialProductionAccessMixin, View):
             if material_type_id.isdigit():
                 qs = qs.filter(material_types__pk=int(material_type_id)).distinct()
             if machine_id.isdigit():
-                qs = qs.filter(machine_id=int(machine_id))
+                qs = qs.filter(machine_links__machine_id=int(machine_id)).distinct()
             if not request.user.is_superuser:
                 if request.user.department:
                     qs = qs.filter(
@@ -97,8 +99,8 @@ class TrialAutocompleteView(TrialProductionAccessMixin, View):
                     'text': profile.name,
                     'process_type': profile.process_type_name,
                     'materials': '、'.join(t.name for t in profile.material_types.all()),
-                    'machine': str(profile.machine) if profile.machine_id else '',
-                    'screw': str(profile.screw_combination) if profile.screw_combination_id else '',
+                    'machine': profile.machine_summary,
+                    'screw': profile.screw_summary,
                 })
             return JsonResponse({
                 'results': results,

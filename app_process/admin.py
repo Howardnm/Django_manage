@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import MachineModel, ScrewCombination, ProcessProfile
+from .models import MachineModel, ScrewCombination, ProcessProfile, ProcessProfileMachine
 
 # 1. 机台型号 Admin
 @admin.register(MachineModel)
@@ -17,17 +17,25 @@ class ScrewCombinationAdmin(admin.ModelAdmin):
     search_fields = ('name', 'combination_code', 'description')
     filter_horizontal = ('machines', 'suitable_materials')
 
+class ProcessProfileMachineInline(admin.StackedInline):
+    model = ProcessProfileMachine
+    extra = 0
+    autocomplete_fields = ('machine',)
+    filter_horizontal = ('screw_combinations',)
+
+
 # 3. 工艺方案 Admin
 @admin.register(ProcessProfile)
 class ProcessProfileAdmin(admin.ModelAdmin):
-    list_display = ('name', 'process_type_name', 'machine', 'screw_combination', 'throughput', 'created_at')
-    list_filter = ('process_type_name', 'machine', 'created_at')
+    list_display = ('name', 'process_type_name', 'throughput', 'created_at')
+    list_filter = ('process_type_name', 'created_at')
     search_fields = ('name', 'description')
     filter_horizontal = ('material_types',)
-    
+    inlines = (ProcessProfileMachineInline,)
+
     fieldsets = (
         ('基本信息', {
-            'fields': ('name', 'process_type_name', 'material_types', 'machine', 'screw_combination', 'description')
+            'fields': ('name', 'process_type_name', 'material_types', 'description')
         }),
         ('温度控制', {
             'fields': (
