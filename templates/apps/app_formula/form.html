@@ -4,7 +4,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'tabler/core-1.4.0/dist/libs/@melloware/coloris/dist/coloris.min.css' %}">
-<link rel="stylesheet" href="{% static 'css/apps/app_formula/form.css' %}">
+<link rel="stylesheet" href="{% static 'css/apps/app_formula/form.css' %}?v=3">
 {% endblock %}
 
 {% block content %}
@@ -205,6 +205,12 @@
                     <div class="card-header bg-orange-lt">
                         <h3 class="card-title text-orange"><i class="ti ti-list me-2"></i>BOM 明细</h3>
                         <div class="card-actions d-flex align-items-center gap-2">
+                            {% if edit_policy.can_edit_content %}
+                            <button type="button" class="btn btn-sm btn-orange"
+                                    data-bs-toggle="modal" data-bs-target="#modal-bom-paste">
+                                <i class="ti ti-clipboard me-1"></i>导入粘贴板
+                            </button>
+                            {% endif %}
                             {% if group_mode %}
                                 {% if formula_versions %}
                                 <select id="formula-version-switch" class="form-select form-select-sm w-auto">
@@ -515,10 +521,55 @@
     {% include 'includes/search_picker_modal.html' %}
 </form>
 {% endif %}
+{% if edit_policy.can_edit_content %}
+<div class="modal modal-blur fade" id="modal-bom-paste" tabindex="-1" aria-hidden="true"
+     data-bs-focus="false" data-url="{% url 'formula_bom_paste' %}">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="ti ti-clipboard me-2"></i>导入粘贴板</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-2">
+                    从 Excel 复制三列后粘贴：SAP编码、原材料名称、比例，以 Tab 分隔。
+                    只填还没选原材料的空行，不够再追加，不会覆盖已有原料行。比例写入第 1 列。
+                </p>
+                <textarea class="form-control font-monospace" id="bom-paste-text" rows="6"
+                          placeholder="10001234&#9;PA66&#9;60"></textarea>
+                <button type="button" class="btn btn-orange mt-2" id="bom-paste-recognize">识别</button>
+                <div id="bom-paste-alert" class="alert alert-danger mt-3 d-none" role="alert"></div>
+                <div class="formula-table-scroll mt-3">
+                    <table class="table table-vcenter table-bordered card-table text-nowrap table-sm text-center" id="bom-paste-table">
+                        <thead>
+                        <tr>
+                            <th style="width: 120px;">SAP编码</th>
+                            <th>粘贴名称</th>
+                            <th style="width: 230px;">匹配原材料</th>
+                            <th style="width: 70px;">比例</th>
+                            <th style="width: 90px;">状态</th>
+                            <th style="width: 50px;"></th>
+                        </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="bom-paste-import" disabled>导入</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'js/common/rgb_color_input.js' %}"></script>
 <script src="{% static 'js/common/card_table_scroll.js' %}"></script>
 <script src="{% static 'js/apps/app_formula/form.js' %}?v=4"></script>
+{% if edit_policy.can_edit_content %}
+<script src="{% static 'js/apps/app_formula/bom_paste.js' %}?v=8"></script>
+{% endif %}
 {% endblock %}

@@ -1,5 +1,6 @@
 from django.urls import path
 from .views.LabFormula import *
+from .views.BomPaste import BomPasteRecognizeView
 from .views.FormulaCompare import FormulaCompareView, FormulaCompareCartView
 from .views.FormulaChartCompare import FormulaChartCompareView, FormulaChartDataAPI
 from .views.FormulaSearchAPI import FormulaAutocompleteView, ExperimentOrderAutocompleteView
@@ -19,5 +20,6 @@ urlpatterns = [
     path('api/compare-cart/', FormulaCompareCartView.as_view(), name='formula_compare_cart'),
     path('api/chart-data/', FormulaChartDataAPI.as_view(), name='formula_chart_data_api'),
     path('api/search/', FormulaAutocompleteView.as_view(), name='formula_api_search'),
+    path('api/bom-paste/', BomPasteRecognizeView.as_view(), name='formula_bom_paste'),
     path('api/search-experiment/', ExperimentOrderAutocompleteView.as_view(), name='formula_api_search_experiment'),
 ]

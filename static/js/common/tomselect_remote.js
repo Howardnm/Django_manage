@@ -17,8 +17,11 @@
  *   {string}  apiUrl       - API 端点（默认读取 data-api-url 属性）
  *   {string}  valueField   - 值字段名（默认 'value'）
  *   {string}  responseKey  - JSON 响应中结果数组的 key（默认 null = 直接传整个数组）
- *   {boolean} multi        - 多选模式（默认 false，可从 class .tomselect-multi-remote 自动检测）
- *   {string}  placeholder  - 占位文本（默认读取元素 placeholder 属性）
+ *   {boolean} multi          - 多选模式（默认 false，可从 class .tomselect-multi-remote 自动检测）
+ *   {string}  placeholder    - 占位文本（默认读取元素 placeholder 属性）
+ *   {string}  dropdownParent    - 下拉挂载点（如 'body'）。缺省不设，避免表格里被裁切的问题复发
+ *   {Array}   rankedSuggestions - 空关键词时按给出的 score 从高到低展示，不再拉一份无关列表
+ *   {boolean} showMatchScore    - 选项右侧显示匹配度百分比。选中项本身不显示
  */
 function initRemoteTomSelect(el, opts) {
     if (!window.TomSelect) return;
@@ -35,7 +38,53 @@ function initRemoteTomSelect(el, opts) {
     var responseKey = opts.responseKey !== undefined ? opts.responseKey : (el.getAttribute('data-response-key') || null);
     var isMulti = opts.multi || el.classList.contains('tomselect-multi-remote');
     var placeholder = opts.placeholder || el.getAttribute('placeholder') || '请输入关键词搜索...';
+    var rankedSuggestions = opts.rankedSuggestions || null;
+    var showMatchScore = !!opts.showMatchScore;
     var requestId = 0;
+
+    function foldText(value) {
+        return String(value || '').replace(/[！-～]/g, function (ch) {
+            return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
+        }).replace(/\s+/g, '').toLowerCase();
+    }
+
+    function matchScore(query, text) {
+        var left = foldText(query);
+        var right = foldText(text);
+        if (!left || !right) return 0;
+        if (left === right) return 1;
+        if (right.indexOf(left) !== -1) return 0.75 + 0.25 * (left.length / right.length);
+        if (left.length < 2 || right.length < 2) return 0;
+        function grams(value) {
+            var counts = {};
+            var index;
+            for (index = 0; index < value.length - 1; index++) {
+                var gram = value.slice(index, index + 2);
+                counts[gram] = (counts[gram] || 0) + 1;
+            }
+            return counts;
+        }
+        var leftGrams = grams(left);
+        var rightGrams = grams(right);
+        var overlap = 0;
+        var total = 0;
+        Object.keys(leftGrams).forEach(function (gram) {
+            total += leftGrams[gram];
+            if (rightGrams[gram]) overlap += Math.min(leftGrams[gram], rightGrams[gram]);
+        });
+        Object.keys(rightGrams).forEach(function (gram) { total += rightGrams[gram]; });
+        return total ? (2 * overlap) / total : 0;
+    }
+
+    function byScore(rows, query) {
+        var ranked = (rows || []).map(function (row) {
+            var copy = Object.assign({}, row);
+            copy.score = matchScore(query, copy.text);
+            return copy;
+        });
+        ranked.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
+        return ranked;
+    }
 
     function isWildcard(query) {
         return query.indexOf('*') !== -1 || query.indexOf('?') !== -1;
@@ -64,6 +113,14 @@ function initRemoteTomSelect(el, opts) {
         },
         load: function (query, callback) {
             var self = this;
+            if (rankedSuggestions && !query) {
+                self.clearOptions();
+                rankedSuggestions.forEach(function (row) {
+                    if (self.options[row.value]) self.options[row.value].score = row.score;
+                });
+                callback(rankedSuggestions.map(function (row) { return Object.assign({}, row); }));
+                return;
+            }
             var current = ++requestId;
             var url = apiUrl + '?model=' + modelType + '&q=' + encodeURIComponent(query);
             fetch(url)
@@ -82,11 +139,24 @@ function initRemoteTomSelect(el, opts) {
                             (rows || []).forEach(function (row) { row._match = query; });
                         }
                     }
+                    if (rankedSuggestions && query && !isWildcard(query)) {
+                        rows = byScore(rows, query);
+                        Object.keys(self.options).forEach(function (key) {
+                            self.options[key].score = matchScore(query, self.options[key].text);
+                        });
+                    }
                     callback(rows);
                 })
                 .catch(function () { callback(); });
         },
         score: function (query) {
+            if (rankedSuggestions) {
+                // 0 会被 TomSelect 藏掉，所以最低留一个极小正数。分高的排在上面。
+                return function (item) {
+                    var score = Number(item.score);
+                    return score > 0 ? score : 0.0001;
+                };
+            }
             if (!query || isWildcard(query)) {
                 return function () { return 1; };
             }
@@ -112,6 +182,22 @@ function initRemoteTomSelect(el, opts) {
     if (isMulti) {
         config.mode = 'multi';
         config.plugins = ['remove_button'];
+    }
+
+    // 模态框里才需要把下拉挂到 body，否则 Bootstrap 的 overflow 会裁切。
+    // 主表不传这个参数，保持原样。
+    if (opts.dropdownParent) {
+        config.dropdownParent = opts.dropdownParent;
+    }
+
+    if (showMatchScore) {
+        config.render.option = function (data, escape) {
+            var percent = '';
+            if (data.score != null && Number(data.score) > 0) {
+                percent = '<span class="text-muted ms-2">' + Math.round(Number(data.score) * 100) + '%</span>';
+            }
+            return '<div class="d-flex justify-content-between gap-2"><span>' + escape(data.text) + '</span>' + percent + '</div>';
+        };
     }
 
     new TomSelect(el, config);

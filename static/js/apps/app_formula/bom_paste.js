@@ -1,0 +1,406 @@
+/* 配方 BOM 粘贴板：识别 Excel 三列，确认后写入当前页的空行。不提交配方表单。 */
+document.addEventListener('DOMContentLoaded', function () {
+    var modalEl = document.getElementById('modal-bom-paste');
+    if (!modalEl) return;
+
+    var textarea = document.getElementById('bom-paste-text');
+    var recognizeBtn = document.getElementById('bom-paste-recognize');
+    var importBtn = document.getElementById('bom-paste-import');
+    var alertEl = document.getElementById('bom-paste-alert');
+    var tbody = document.querySelector('#bom-paste-table tbody');
+
+    function csrfToken() {
+        var input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        return input ? input.value : '';
+    }
+
+    function showAlert(message) {
+        alertEl.textContent = message;
+        alertEl.classList.remove('d-none');
+    }
+
+    function hideAlert() {
+        alertEl.textContent = '';
+        alertEl.classList.add('d-none');
+    }
+
+    function tablerUi() {
+        // Tabler 1.4 把 Bootstrap 挂在 window.tabler 上，没有 window.bootstrap。
+        return window.tabler || window.bootstrap || {};
+    }
+
+    function showSuccess(message) {
+        var container = document.getElementById('bom-paste-toast-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'bom-paste-toast-container';
+            container.className = 'toast-container';
+            // .toast-container 在样式表里是 position:absolute、z-index:1090，
+            // 会被模态框挡住，长页面上还在视口外面。这里用行内样式压过它。
+            container.style.cssText = 'position:fixed;top:1rem;left:50%;transform:translateX(-50%);z-index:2000;';
+            document.body.appendChild(container);
+        }
+        var toast = document.createElement('div');
+        toast.className = 'toast align-items-center text-bg-success border-0';
+        toast.setAttribute('role', 'status');
+        var body = document.createElement('div');
+        body.className = 'd-flex';
+        var text = document.createElement('div');
+        text.className = 'toast-body';
+        text.textContent = message;
+        var close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'btn-close btn-close-white me-2 m-auto';
+        close.setAttribute('data-bs-dismiss', 'toast');
+        close.setAttribute('aria-label', '关闭');
+        body.appendChild(text);
+        body.appendChild(close);
+        toast.appendChild(body);
+        container.appendChild(toast);
+        var Toast = tablerUi().Toast;
+        if (!Toast) {
+            toast.classList.add('show');
+            setTimeout(function () { toast.remove(); }, 2500);
+            return;
+        }
+        toast.addEventListener('hidden.bs.toast', function () { toast.remove(); });
+        Toast.getOrCreateInstance(toast, {delay: 2500}).show();
+    }
+
+    function normalizePct(raw) {
+        var text = String(raw == null ? '' : raw);
+        text = text.replace(/[！-～]/g, function (ch) {
+            return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
+        });
+        text = text.replace(/[\s%]/g, '');
+        if (text.indexOf(',') !== -1 && text.indexOf('.') === -1) {
+            text = text.replace(/,/g, '.');
+        } else {
+            text = text.replace(/,/g, '');
+        }
+        return text;
+    }
+
+    function isValidPct(raw) {
+        var text = normalizePct(raw);
+        if (!/^\d+(\.\d+)?$/.test(text)) return false;
+        var parts = text.split('.');
+        if (parts[0].length > 12) return false;
+        if (parts[1] && parts[1].length > 6) return false;
+        return true;
+    }
+
+    function badge(text, className) {
+        var span = document.createElement('span');
+        span.className = 'badge ' + className;
+        span.textContent = text;
+        return span;
+    }
+
+    function originalBadge(original) {
+        if (!original || !original.value) return badge('未匹配', 'bg-red-lt');
+        if (original.method === 'sap_exact' && original.nameMismatch) return badge('名称不一致', 'bg-yellow-lt');
+        if (original.method === 'sap_exact') return badge('SAP精确', 'bg-green-lt');
+        if (original.method === 'name_fuzzy') {
+            return badge('名称 ' + Math.round((original.score || 0) * 100) + '%', 'bg-azure-lt');
+        }
+        return badge('未匹配', 'bg-red-lt');
+    }
+
+    function paintStatus(row) {
+        var cell = row.querySelector('.bom-paste-status');
+        cell.textContent = '';
+        var current = row._match && String(row._match.value);
+        if (!current) {
+            cell.appendChild(badge('未匹配', 'bg-red-lt'));
+            return;
+        }
+        if (row._original && String(row._original.value || '') === current) {
+            cell.appendChild(originalBadge(row._original));
+            return;
+        }
+        cell.appendChild(badge('已手选', 'bg-green-lt'));
+    }
+
+    function refreshImport() {
+        var rows = tbody.querySelectorAll('tr');
+        if (!rows.length) {
+            importBtn.disabled = true;
+            return;
+        }
+        var ready = Array.prototype.every.call(rows, function (row) {
+            var pct = row.querySelector('.bom-paste-pct');
+            return row._match && row._match.value && isValidPct(pct.value);
+        });
+        importBtn.disabled = !ready;
+    }
+
+    function clearPreview() {
+        tbody.querySelectorAll('select').forEach(function (el) {
+            if (el.tomselect) el.tomselect.destroy();
+        });
+        tbody.textContent = '';
+        refreshImport();
+    }
+
+    function bindPreviewSelect(row, select, match, suggestions) {
+        var ranked = (suggestions || []).map(function (item) {
+            return {
+                value: String(item.value),
+                text: item.text || '',
+                stock_qty: Object.prototype.hasOwnProperty.call(item, 'stock_qty') ? item.stock_qty : null,
+                score: item.score == null ? 0 : Number(item.score)
+            };
+        });
+        if (match && match.value != null && !ranked.some(function (item) { return item.value === String(match.value); })) {
+            ranked.unshift({
+                value: String(match.value),
+                text: match.text || '',
+                stock_qty: Object.prototype.hasOwnProperty.call(match, 'stock_qty') ? match.stock_qty : null,
+                score: 1
+            });
+        }
+        initRemoteTomSelect(select, {
+            apiUrl: window.FORMULA_MATERIAL_API_URL,
+            dropdownParent: 'body',
+            rankedSuggestions: ranked,
+            showMatchScore: true
+        });
+        if (!select.tomselect) return;
+        // 下拉挂在 body 上，默认 z-index 1000，低于模态框（约 1055），会被挡住。
+        select.tomselect.on('dropdown_open', function () {
+            var dropdown = select.tomselect.dropdown;
+            var control = select.tomselect.control;
+            if (!dropdown || !control) return;
+            dropdown.classList.add('bom-paste-dropdown');
+            dropdown.style.zIndex = '2000';
+            var box = control.getBoundingClientRect();
+            var margin = 12;
+            var maxWidth = Math.max(window.innerWidth - box.left - margin, 160);
+            dropdown.style.minWidth = Math.min(box.width, maxWidth) + 'px';
+            dropdown.style.maxWidth = maxWidth + 'px';
+            dropdown.style.width = 'max-content';
+        });
+        select.tomselect.on('item_add', function (value) {
+            var data = select.tomselect.options[value] || {};
+            row._match = {
+                value: value,
+                text: data.text || '',
+                stock_qty: Object.prototype.hasOwnProperty.call(data, 'stock_qty') ? data.stock_qty : null
+            };
+            paintStatus(row);
+            refreshImport();
+        });
+        select.tomselect.on('item_remove', function () {
+            if (select.tomselect.items.length) return;
+            row._match = null;
+            paintStatus(row);
+            refreshImport();
+        });
+        if (match && match.value != null) {
+            var preset = null;
+            ranked.forEach(function (item) {
+                if (item.value === String(match.value)) preset = item;
+            });
+            select.tomselect.addOption({
+                value: String(match.value),
+                text: match.text || '',
+                stock_qty: Object.prototype.hasOwnProperty.call(match, 'stock_qty') ? match.stock_qty : null,
+                score: preset ? preset.score : 1
+            });
+            select.tomselect.addItem(String(match.value));
+        } else {
+            row._match = null;
+            paintStatus(row);
+        }
+    }
+
+    function renderRows(rows) {
+        clearPreview();
+        rows.forEach(function (item) {
+            var row = document.createElement('tr');
+            row._original = {
+                method: item.method,
+                value: item.match ? item.match.value : '',
+                nameMismatch: !!item.name_mismatch,
+                score: item.score
+            };
+
+            row.appendChild(cell(item.sap));
+            row.appendChild(cell(item.name));
+
+            var materialCell = document.createElement('td');
+            var select = document.createElement('select');
+            select.className = 'form-select remote-search';
+            select.setAttribute('data-model', 'raw_material');
+            materialCell.appendChild(select);
+            row.appendChild(materialCell);
+
+            var pctCell = document.createElement('td');
+            var pct = document.createElement('input');
+            pct.type = 'text';
+            pct.className = 'form-control form-control-sm bom-paste-pct';
+            pct.value = item.percentage_valid ? item.percentage : (item.percentage_raw || '');
+            if (!isValidPct(pct.value)) pct.classList.add('is-invalid');
+            pct.addEventListener('input', function () {
+                pct.classList.toggle('is-invalid', !isValidPct(pct.value));
+                refreshImport();
+            });
+            pctCell.appendChild(pct);
+            row.appendChild(pctCell);
+
+            var statusCell = document.createElement('td');
+            statusCell.className = 'bom-paste-status';
+            row.appendChild(statusCell);
+
+            var actionCell = document.createElement('td');
+            var removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'btn btn-sm btn-ghost-danger btn-icon';
+            removeBtn.title = '删除此行';
+            removeBtn.innerHTML = '<i class="ti ti-trash"></i>';
+            removeBtn.addEventListener('click', function () {
+                if (select.tomselect) select.tomselect.destroy();
+                row.remove();
+                refreshImport();
+            });
+            actionCell.appendChild(removeBtn);
+            row.appendChild(actionCell);
+
+            tbody.appendChild(row);
+            bindPreviewSelect(row, select, item.match, item.suggestions);
+        });
+        refreshImport();
+    }
+
+    function cell(text) {
+        var td = document.createElement('td');
+        td.textContent = text || '';
+        return td;
+    }
+
+    function emptyBomRows() {
+        return Array.prototype.filter.call(
+            document.querySelectorAll('#bom-formset tr.bom-form'),
+            function (row) {
+                if (row.style.display === 'none') return false;
+                var deleted = row.querySelector('input[name$="-DELETE"]');
+                if (deleted && deleted.checked) return false;
+                var select = row.querySelector('select.remote-search[data-model="raw_material"]');
+                if (!select || !select.tomselect) return false;
+                return !select.tomselect.getValue();
+            }
+        );
+    }
+
+    function writeBomRow(row, item) {
+        var select = row.querySelector('select.remote-search[data-model="raw_material"]');
+        if (!select || !select.tomselect) return;
+        select.tomselect.addOption({
+            value: String(item.match.value),
+            text: item.match.text || '',
+            stock_qty: Object.prototype.hasOwnProperty.call(item.match, 'stock_qty') ? item.match.stock_qty : null
+        });
+        select.tomselect.addItem(String(item.match.value));
+        var pct = row.querySelector('.percentage-col[data-col="0"] input');
+        if (pct) {
+            // 模型允许 6 位小数，输入框原来的 step=0.01 会让多出来的小数过不了提交校验。
+            pct.step = 'any';
+            pct.value = normalizePct(item.percentage);
+            pct.dispatchEvent(new Event('input', {bubbles: true}));
+        }
+    }
+
+    function previewItems() {
+        return Array.prototype.map.call(tbody.querySelectorAll('tr'), function (row) {
+            var pct = row.querySelector('.bom-paste-pct');
+            return {match: row._match, percentage: pct.value};
+        });
+    }
+
+    recognizeBtn.addEventListener('click', function () {
+        recognizeBtn.disabled = true;
+        hideAlert();
+        fetch(modalEl.getAttribute('data-url'), {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken(),
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({text: textarea.value})
+        }).then(function (response) {
+            return response.json().then(function (data) {
+                return {ok: response.ok, data: data || {}};
+            }, function () {
+                return {ok: false, data: {}};
+            });
+        }).then(function (result) {
+            if (!result.ok || result.data.error) {
+                showAlert(result.data.error || result.data.message || '识别失败');
+                clearPreview();
+                return;
+            }
+            renderRows(result.data.rows || []);
+            if (!(result.data.rows || []).length) showAlert('没有可识别的行');
+        }).catch(function () {
+            showAlert('识别失败');
+        }).then(function () {
+            recognizeBtn.disabled = false;
+        });
+    });
+
+    function closePasteModal() {
+        var Modal = tablerUi().Modal;
+        if (Modal) {
+            Modal.getOrCreateInstance(modalEl).hide();
+            return;
+        }
+        modalEl.classList.remove('show');
+        modalEl.style.display = 'none';
+        modalEl.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('modal-open');
+        document.body.style.removeProperty('padding-right');
+        document.querySelectorAll('.modal-backdrop').forEach(function (el) { el.remove(); });
+    }
+
+    function finishImport(imported) {
+        showSuccess('已导入 ' + imported + ' 行到 BOM 明细');
+        closePasteModal();
+        textarea.value = '';
+        try { clearPreview(); } catch (error) {}
+    }
+
+    importBtn.addEventListener('click', function () {
+        var items = previewItems().filter(function (item) {
+            return item.match && item.match.value && isValidPct(item.percentage);
+        });
+        if (!items.length) return;
+        var imported = items.length;
+        var written = 0;
+        var empties = emptyBomRows();
+        var index = 0;
+        while (index < items.length && index < empties.length) {
+            writeBomRow(empties[index], items[index]);
+            written += 1;
+            index += 1;
+        }
+        var addBtn = document.getElementById('add-bom');
+        while (index < items.length) {
+            if (!addBtn) break;
+            var before = document.querySelectorAll('#bom-formset tr.bom-form').length;
+            addBtn.click();
+            var rows = document.querySelectorAll('#bom-formset tr.bom-form');
+            if (rows.length <= before) break;
+            writeBomRow(rows[rows.length - 1], items[index]);
+            written += 1;
+            index += 1;
+        }
+        if (!written) {
+            showAlert('导入失败');
+            return;
+        }
+        finishImport(imported);
+    });
+});

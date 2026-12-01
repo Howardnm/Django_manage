@@ -124,3 +124,57 @@
     min-width: 50px;
     text-align: center;
 }
+
+/* 粘贴预览表与 BOM 明细同一套紧凑尺寸 */
+#bom-paste-table {
+    font-size: 13px;
+}
+#bom-paste-table .form-control,
+#bom-paste-table .form-select {
+    padding: 2px 6px;
+    font-size: 12px;
+    height: auto;
+    min-height: 28px;
+}
+#bom-paste-table .ts-wrapper.form-select {
+    padding: 0;
+}
+#bom-paste-table .ts-wrapper .ts-control {
+    padding: 2px 6px;
+    font-size: 12px;
+    min-height: 28px;
+    height: auto;
+}
+#bom-paste-table td {
+    padding: 4px 4px;
+    vertical-align: middle;
+}
+#bom-paste-table th {
+    padding: 4px 6px;
+    white-space: nowrap;
+}
+#bom-paste-table .form-control.is-invalid {
+    background-image: none;
+    padding-right: 6px;
+}
+#bom-paste-table .badge {
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* 粘贴导入的下拉挂在 body 上。全局 min-width: 100% 会变成整页宽，从选择框左边往右撑出屏幕。 */
+.ts-dropdown.bom-paste-dropdown {
+    box-sizing: border-box;
+    min-width: 0;
+}
+.ts-dropdown.bom-paste-dropdown .option {
+    white-space: normal;
+}
+.ts-dropdown.bom-paste-dropdown .option > div > span:first-child {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.ts-dropdown.bom-paste-dropdown .option > div > span:last-child {
+    flex-shrink: 0;
+}
