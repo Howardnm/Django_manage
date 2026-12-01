@@ -167,20 +167,36 @@ document.addEventListener('DOMContentLoaded', function () {
             showMatchScore: true
         });
         if (!select.tomselect) return;
-        // 下拉挂在 body 上，默认 z-index 1000，低于模态框（约 1055），会被挡住。
-        select.tomselect.on('dropdown_open', function () {
-            var dropdown = select.tomselect.dropdown;
-            var control = select.tomselect.control;
+        // 下拉挂在 body 上，TomSelect 只用 window 的滚动来定位。
+        // 本页实际滚动的是 .page-wrapper 和模态框内容，所以主页面或模态框一滚，面板就停在旧位置。
+        var modalBody = modalEl.querySelector('.modal-body');
+        var pageScroller = document.querySelector('.page-wrapper');
+        function placeDropdown() {
+            var instance = select.tomselect;
+            if (!instance || !instance.isOpen) return;
+            var dropdown = instance.dropdown;
+            var control = instance.control;
             if (!dropdown || !control) return;
-            dropdown.classList.add('bom-paste-dropdown');
-            dropdown.style.zIndex = '2000';
             var box = control.getBoundingClientRect();
             var margin = 12;
+            var top = box.bottom + 2;
+            if (top + dropdown.offsetHeight > window.innerHeight - margin && box.top > dropdown.offsetHeight + margin) {
+                top = box.top - dropdown.offsetHeight - 2;
+            }
+            dropdown.classList.add('bom-paste-dropdown');
+            dropdown.style.position = 'fixed';
+            dropdown.style.zIndex = '2000';
+            dropdown.style.top = Math.max(margin, top) + 'px';
+            dropdown.style.left = Math.max(margin, box.left) + 'px';
             var maxWidth = Math.max(window.innerWidth - box.left - margin, 160);
             dropdown.style.minWidth = Math.min(box.width, maxWidth) + 'px';
             dropdown.style.maxWidth = maxWidth + 'px';
             dropdown.style.width = 'max-content';
-        });
+        }
+        select.tomselect.on('dropdown_open', placeDropdown);
+        if (modalBody) modalBody.addEventListener('scroll', placeDropdown);
+        if (pageScroller) pageScroller.addEventListener('scroll', placeDropdown);
+        window.addEventListener('resize', placeDropdown);
         select.tomselect.on('item_add', function (value) {
             var data = select.tomselect.options[value] || {};
             row._match = {
