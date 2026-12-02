@@ -9,6 +9,7 @@ from django.utils import timezone
 from app_project.admin import ProjectAdmin
 from app_project.models import Project, ProjectNode
 from app_project.utils.filters import ProjectFilter
+from app_repository.models import GradeFactor, ProjectRepository
 
 User = get_user_model()
 
@@ -68,6 +69,35 @@ class ProjectSearchTests(TestCase):
             {self.other},
         )
         self.assertEqual(set(ProjectFilter({}, queryset=qs).qs), {self.hit, self.other, paused})
+
+    def test_project_filter_by_grade(self):
+        grade_a = GradeFactor.objects.create(name='A', factor='1.50')
+        grade_b = GradeFactor.objects.create(name='B', factor='1.20')
+        self.hit.grade = grade_a
+        self.hit.save(update_fields=['grade'])
+        self.other.grade = grade_b
+        self.other.save(update_fields=['grade'])
+        ungraded = Project.objects.create(code='PX-NONE', name='未分级', manager=self.hit.manager)
+        qs = Project.objects.all()
+
+        self.assertEqual(set(ProjectFilter({'grade': grade_a.pk}, queryset=qs).qs), {self.hit})
+        self.assertEqual(set(ProjectFilter({'grade': grade_b.pk}, queryset=qs).qs), {self.other})
+        self.assertEqual(set(ProjectFilter({}, queryset=qs).qs), {self.hit, self.other, ungraded})
+
+    def test_project_filter_by_high_feasibility(self):
+        ProjectRepository.objects.filter(project=self.hit).update(
+            rd_high_feasibility=True, biz_high_feasibility=False,
+        )
+        ProjectRepository.objects.filter(project=self.other).update(
+            rd_high_feasibility=False, biz_high_feasibility=True,
+        )
+        qs = Project.objects.all()
+
+        self.assertEqual(set(ProjectFilter({'rd_high_feasibility': '1'}, queryset=qs).qs), {self.hit})
+        self.assertEqual(set(ProjectFilter({'rd_high_feasibility': '0'}, queryset=qs).qs), {self.other})
+        self.assertEqual(set(ProjectFilter({'biz_high_feasibility': '1'}, queryset=qs).qs), {self.other})
+        self.assertEqual(set(ProjectFilter({'biz_high_feasibility': '0'}, queryset=qs).qs), {self.hit})
+        self.assertEqual(set(ProjectFilter({}, queryset=qs).qs), {self.hit, self.other})
 
     def test_project_filter_stale_days_uses_current_node(self):
         manager = self.hit.manager

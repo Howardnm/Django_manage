@@ -7,6 +7,7 @@ from django.utils import timezone
 from django.contrib.auth import get_user_model
 from app_user.models import WorkGroup
 from app_project.models import Project, ProjectNode, ProjectStage, BusinessSegment
+from app_repository.models import GradeFactor
 from common_utils.filters import TablerFilterMixin, DateRangeFilterMixin
 from common_utils.forms import UserPickerWidget
 
@@ -14,6 +15,12 @@ User = get_user_model()
 
 # 与 Project.current_active_node 同一口径：按顺序第一个未结束节点。
 _ACTIVE_NODE_STATUSES = ('DOING', 'PENDING', 'PAUSED', 'AWAITING_APPROVAL')
+_YES_NO = (('1', '是'), ('0', '否'))
+
+
+def filter_repo_flag(queryset, name, value):
+    """档案上的是/否标记。ChoiceFilter 交给方法的是字符串，不能直接当布尔值查。"""
+    return queryset.filter(**{f'repository__{name}': value == '1'})
 
 
 def filter_project_run_status(queryset, name, value):
@@ -108,7 +115,32 @@ class ProjectFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Filt
         widget=forms.Select(attrs={'class': 'form-select', 'placeholder': '业务板块'})
     )
 
-    # 5. 阶段筛选
+    # 5. 项目等级筛选
+    grade = django_filters.ModelChoiceFilter(
+        queryset=GradeFactor.objects.order_by('name'),
+        field_name='grade',
+        label='项目等级',
+        empty_label='所有等级',
+        widget=forms.Select(attrs={'class': 'form-select', 'placeholder': '项目等级'}),
+    )
+
+    # 6. 档案上的高可落地性标记（是 / 否）
+    rd_high_feasibility = django_filters.ChoiceFilter(
+        method=filter_repo_flag,
+        choices=_YES_NO,
+        label='研发高可落地性项目',
+        empty_label='研发高可落地性项目',
+        widget=forms.Select(attrs={'class': 'form-select', 'placeholder': '研发高可落地性项目'}),
+    )
+    biz_high_feasibility = django_filters.ChoiceFilter(
+        method=filter_repo_flag,
+        choices=_YES_NO,
+        label='业务高可落地性项目',
+        empty_label='业务高可落地性项目',
+        widget=forms.Select(attrs={'class': 'form-select', 'placeholder': '业务高可落地性项目'}),
+    )
+
+    # 7. 阶段筛选
     stage = django_filters.ChoiceFilter(
         field_name='current_stage',
         choices=ProjectStage.choices,
@@ -117,7 +149,7 @@ class ProjectFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Filt
         widget=forms.Select(attrs={'class': 'form-select', 'placeholder': '当前阶段'})
     )
 
-    # 6. 项目状态：正常项目 / 已暂停 / 已终止
+    # 8. 项目状态：正常项目 / 已暂停 / 已终止
     run_status = django_filters.ChoiceFilter(
         method=filter_project_run_status,
         choices=(
@@ -130,7 +162,7 @@ class ProjectFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Filt
         widget=forms.Select(attrs={'class': 'form-select', 'placeholder': '项目状态'}),
     )
 
-    # 7. 当前节点停滞天数
+    # 9. 当前节点停滞天数
     stale_days = django_filters.NumberFilter(
         method=filter_stale_days,
         label='项目停滞天数',
@@ -144,7 +176,11 @@ class ProjectFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Filt
 
     class Meta:
         model = Project
-        fields = ['q', 'manager', 'group', 'business_segment', 'stage', 'run_status', 'stale_days', 'start_date', 'end_date']
+        fields = [
+            'q', 'manager', 'group', 'business_segment', 'grade',
+            'rd_high_feasibility', 'biz_high_feasibility',
+            'stage', 'run_status', 'stale_days', 'start_date', 'end_date',
+        ]
 
     def filter_manager(self, queryset, name, value):
         if not value:
