@@ -2,23 +2,32 @@
 
 成功时写「已同步」；关联不上的项追加为「已同步-异常1；异常2」。
 这些关联失败不回滚本行。项目建不起来（没有负责人、状态无法识别等）仍写异常并回滚。
+项目编号为空时按 PRJ-当天-流水号生成，成功后写回「项目编号」。
+客户列先按客户编码匹配，匹配不到再按公司名称匹配。
+多名客户时取匹配度最高的；分数相同则取客户编码更短、数值更小的。
 
     python manage.py import_projects
+    python manage.py import_projects --file "init/项目导入 (2).xlsx"
+    python manage.py import_projects --file "init/项目导入 (2).xlsx" --dry-run
     python manage.py import_projects --limit 5
     python manage.py import_projects --step project --step repository
     python manage.py import_projects --dry-run
     python manage.py import_projects --export
     python manage.py import_projects --export init/项目导出.xlsx
+
+--file 指定导入的 xlsx。路径含空格或括号时加引号。不传则用 init/项目导入.xlsx。
 """
 import os
+import re
 import secrets
 import string
 from datetime import date, datetime
+from difflib import SequenceMatcher
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models.signals import post_save
 from django.utils import timezone
 
@@ -34,6 +43,14 @@ RANK_MARK = {1: '项目已同步', 2: '档案已同步', 3: '材料已同步', 4
 SYNCED = '已同步'
 GRADE_PREFIX = '请编辑牌号-'
 GRADE_ALPHABET = string.ascii_letters + string.digits
+NAME_MATCH_THRESHOLD = 0.85
+_LEGAL_SUFFIXES = (
+    '股份有限公司',
+    '有限责任公司',
+    '有限公司',
+    '集团公司',
+    '分公司',
+)
 
 HEADERS = (
     '同步情况',
@@ -179,6 +196,124 @@ class UserIndex:
         if len(matches) > 1:
             return None, 'ambiguous'
         return next(iter(matches.values())), 'ok'
+
+
+def _to_halfwidth(value):
+    chars = []
+    for char in value:
+        code = ord(char)
+        if 0xFF01 <= code <= 0xFF5E:
+            chars.append(chr(code - 0xFEE0))
+        elif char == '　':
+            chars.append(' ')
+        else:
+            chars.append(char)
+    return ''.join(chars)
+
+
+def _fold_customer_name(value):
+    text = _to_halfwidth(value or '')
+    text = text.replace('（', '(').replace('）', ')')
+    text = re.sub(r'[\s·.。,，、]', '', text)
+    return text.casefold()
+
+
+def _legal_suffix(folded):
+    core = re.sub(r'\([^)]*\)', '', folded)
+    for suffix in _LEGAL_SUFFIXES:
+        if core.endswith(suffix):
+            return suffix
+    return ''
+
+
+def _suffixes_conflict(left, right):
+    left_suffix = _legal_suffix(left)
+    right_suffix = _legal_suffix(right)
+    return bool(left_suffix and right_suffix and left_suffix != right_suffix)
+
+
+def _code_sort_key(customer):
+    """同分时：编码更短优先，长度相同则数值更小。没有编码的排最后。"""
+    code = (customer.customer_code or '').strip()
+    if not code:
+        return (10 ** 9, 10 ** 30, customer.pk)
+    digits = code if code.isdigit() else re.sub(r'\D', '', code)
+    number = int(digits) if digits else 10 ** 30
+    return (len(code), number, customer.pk)
+
+
+class CustomerIndex:
+    """先按客户编码，再按公司全称 / 客户名称2。短搜索词不参与，避免误配。"""
+
+    def __init__(self, customers):
+        self._by_code = {}
+        self._customers = []
+        for customer in customers:
+            self._customers.append(customer)
+            code = (customer.customer_code or '').strip()
+            if code and code not in self._by_code:
+                self._by_code[code] = customer
+
+    def resolve(self, text):
+        """返回 (customer 或 None, 同步情况备注)。
+
+        编码或唯一的名称精确命中时备注为空。多名客户取匹配度最高的；
+        分数相同则按客户编码更短、数值更小挑选，并写回匹配备注。
+        """
+        code_hit = self._by_code.get(text)
+        if code_hit is not None:
+            return code_hit, ''
+
+        key = _fold_customer_name(text)
+        if not key:
+            return None, f'客户编码「{text}」无法关联，未关联客户'
+
+        scored = []
+        for customer in self._customers:
+            score = self._name_score(key, customer)
+            if score < NAME_MATCH_THRESHOLD:
+                continue
+            scored.append((score, customer))
+        if not scored:
+            return None, f'客户编码「{text}」无法关联，未关联客户'
+        scored.sort(key=lambda item: (-item[0], *_code_sort_key(item[1])))
+        best_score, best = scored[0]
+        tied = sum(1 for score, _customer in scored if score == best_score)
+        if best_score == 1.0 and tied == 1:
+            return best, ''
+        label = best.company_name or ''
+        if best.customer_code:
+            label = f'{best.customer_code} {label}'.strip()
+        return best, f'客户按名称匹配到「{label}」({best_score:.2f})'
+
+    def _name_score(self, folded_query, customer):
+        best = 0.0
+        for raw in (customer.company_name, customer.company_name_2):
+            folded = _fold_customer_name(raw)
+            if not folded or _suffixes_conflict(folded_query, folded):
+                continue
+            best = max(best, SequenceMatcher(None, folded_query, folded).ratio())
+        return best
+
+
+class ProjectCodeAllocator:
+    """PRJ-YYYYMMDD-NNN。本轮发过的号记在内存里，失败作废，不复用。"""
+
+    def __init__(self):
+        self._reserved = set()
+
+    def allocate(self):
+        prefix = f"PRJ-{timezone.localdate().strftime('%Y%m%d')}-"
+        used = set(Project.objects.filter(code__startswith=prefix).values_list('code', flat=True))
+        used.update(code for code in self._reserved if code.startswith(prefix))
+        seq = 1
+        while seq <= 9999:
+            code = f'{prefix}{seq:03d}'
+            if code not in used:
+                self._reserved.add(code)
+                return code
+            seq += 1
+        raise RowError('当天项目编号已用完')
 
 
 def _description(row):
@@ -330,8 +465,12 @@ def _repository_issues(project, row, context):
         issues.append('客户编码为空，未关联客户')
     elif code.upper() in {'#N/A', 'N/A'}:
         issues.append(f'客户编码「{code}」无效，未关联客户')
-    elif context['customers'].get(code) is None or repo.customer_id is None:
-        issues.append(f'客户编码「{code}」无法关联，未关联客户')
+    else:
+        _customer, issue = context['customers'].resolve(code)
+        if issue:
+            issues.append(issue)
+        elif repo.customer_id is None:
+            issues.append(f'客户编码「{code}」无法关联，未关联客户')
 
     salesperson_name = row['*业务负责人']
     _matched, state = context['users'].lookup(salesperson_name)
@@ -427,7 +566,10 @@ class Command(BaseCommand):
     help = '从 init/项目导入.xlsx 按项目编号分步同步项目，或导出全部项目'
 
     def add_arguments(self, parser):
-        parser.add_argument('--file', dest='file_path', default='', help='导入 Excel，默认 init/项目导入.xlsx')
+        parser.add_argument(
+            '--file', dest='file_path', default='',
+            help='导入的 xlsx 路径。不传则用 init/项目导入.xlsx。路径含空格或括号时加引号',
+        )
         parser.add_argument(
             '--step', action='append', choices=STEP_ORDER, dest='steps',
             help='只执行该步骤，可重复。缺省为 project、repository、material、progress',
@@ -506,10 +648,10 @@ class Command(BaseCommand):
             'grades': {item.name: item for item in GradeFactor.objects.all()},
             'segments': {item.name: item for item in BusinessSegment.objects.all()},
             'types': {item.name: item for item in MaterialType.objects.all()},
-            'customers': {
-                item.customer_code: item
-                for item in Customer.objects.exclude(customer_code__isnull=True).exclude(customer_code='')
-            },
+            'customers': CustomerIndex(Customer.objects.all().only(
+                'customer_code', 'company_name', 'company_name_2',
+            )),
+            'codes': ProjectCodeAllocator(),
             'workflow': ProjectConfig.get().default_approval_workflow,
         }
 
@@ -529,11 +671,7 @@ class Command(BaseCommand):
             row['业务高可落地性项目'] = _as_bool(raw.get('业务高可落地性项目'))
             code = row['项目编号']
             cell = row['同步情况']
-            if not code:
-                self._fail(worksheet, columns, excel_row, '', RowError('项目编号为空'), counts, workbook, file_path, commit)
-                processed += 1
-                continue
-            project = Project.objects.filter(code=code).first()
+            project = Project.objects.filter(code=code).first() if code else None
             rank = _rank(cell, project)
             pending = [step for step in steps if STEP_RANK[step] > rank]
             if not pending:
@@ -549,20 +687,49 @@ class Command(BaseCommand):
                 )
                 counts['skipped'] += 1
                 continue
+            generated_code = ''
+            if not code:
+                try:
+                    generated_code = context['codes'].allocate()
+                except RowError as exc:
+                    self._fail(worksheet, columns, excel_row, '', exc, counts, workbook, file_path, commit)
+                    processed += 1
+                    continue
+                row['项目编号'] = generated_code
+                code = generated_code
+                project = None
             processed += 1
-            try:
-                with transaction.atomic():
-                    mark, grade_name, issues = self._apply_row(project, row, pending, rank, context)
-            except RowError as exc:
-                self._fail(worksheet, columns, excel_row, code, exc, counts, workbook, file_path, commit)
-                continue
-            except Exception as exc:
-                self._fail(worksheet, columns, excel_row, code, exc, counts, workbook, file_path, commit)
+            saved = False
+            for attempt in range(5):
+                try:
+                    with transaction.atomic():
+                        mark, grade_name, issues = self._apply_row(project, row, pending, rank, context)
+                    saved = True
+                    break
+                except RowError as exc:
+                    self._fail(worksheet, columns, excel_row, code, exc, counts, workbook, file_path, commit)
+                    break
+                except IntegrityError as exc:
+                    if not generated_code or attempt == 4:
+                        self._fail(worksheet, columns, excel_row, code, exc, counts, workbook, file_path, commit)
+                        break
+                    try:
+                        generated_code = context['codes'].allocate()
+                    except RowError as alloc_exc:
+                        self._fail(worksheet, columns, excel_row, code, alloc_exc, counts, workbook, file_path, commit)
+                        break
+                    row['项目编号'] = generated_code
+                    code = generated_code
+                    project = None
+                except Exception as exc:
+                    self._fail(worksheet, columns, excel_row, code, exc, counts, workbook, file_path, commit)
+                    break
+            if not saved:
                 continue
             for issue in issues:
                 self.stdout.write(self.style.WARNING(f'  [!] 第 {excel_row} 行 {code}: {issue}'))
             if commit:
-                self._write_success(worksheet, columns, excel_row, mark, grade_name)
+                self._write_success(worksheet, columns, excel_row, mark, grade_name, generated_code)
                 self._save_workbook(workbook, file_path)
             self.stdout.write(f'  [+] 第 {excel_row} 行 {code}: {mark}' + ('（dry-run）' if not commit else ''))
             counts['done'] += 1
@@ -617,10 +784,12 @@ class Command(BaseCommand):
         worksheet.cell(excel_row, columns['同步情况'], message[:SYNC_CELL_LIMIT])
         self._save_workbook(workbook, file_path)
 
-    def _write_success(self, worksheet, columns, excel_row, mark, grade_name):
+    def _write_success(self, worksheet, columns, excel_row, mark, grade_name, project_code=''):
         worksheet.cell(excel_row, columns['同步情况'], mark)
         if grade_name:
             worksheet.cell(excel_row, columns['材料牌号'], grade_name)
+        if project_code:
+            worksheet.cell(excel_row, columns['项目编号'], project_code)
 
     def _save_workbook(self, workbook, file_path):
         try:
@@ -688,7 +857,8 @@ class Command(BaseCommand):
         if not code or code.upper() in {'#N/A', 'N/A'}:
             repo.customer = None
         else:
-            repo.customer = context['customers'].get(code)
+            customer, _issue = context['customers'].resolve(code)
+            repo.customer = customer
 
         salesperson, state = context['users'].lookup(row['*业务负责人'])
         repo.salesperson = salesperson if state == 'ok' else None

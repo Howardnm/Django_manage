@@ -551,3 +551,141 @@ class ImportProjectsTests(TestCase):
             _cell(self.path, 3, 1),
             '已同步-材料牌号「占用牌号」已被占用，成品 A02009999998 未创建',
         )
+
+    def test_blank_code_is_generated_and_written_back(self):
+        _write(self.path, [
+            _base_row(项目编号=''),
+            _base_row(项目编号='', 项目名称='第二个空编号'),
+        ])
+        self._run()
+
+        today = timezone.localdate().strftime('%Y%m%d')
+        first = f'PRJ-{today}-001'
+        second = f'PRJ-{today}-002'
+        self.assertEqual(_cell(self.path, 2, 2), first)
+        self.assertEqual(_cell(self.path, 3, 2), second)
+        self.assertTrue(Project.objects.filter(code=first).exists())
+        self.assertTrue(Project.objects.filter(code=second).exists())
+
+        self._run()
+        self.assertEqual(Project.objects.filter(code__startswith=f'PRJ-{today}-').count(), 2)
+
+    def test_failed_blank_code_is_not_written_back(self):
+        _write(self.path, [
+            _base_row(项目编号='', **{'*研发负责人': ''}),
+            _base_row(项目编号=''),
+        ])
+        self._run()
+
+        today = timezone.localdate().strftime('%Y%m%d')
+        self.assertIsNone(_cell(self.path, 2, 2))
+        self.assertIn('研发负责人为空', _cell(self.path, 2, 1))
+        self.assertEqual(_cell(self.path, 3, 2), f'PRJ-{today}-002')
+        self.assertFalse(Project.objects.filter(code=f'PRJ-{today}-001').exists())
+
+    def test_customer_exact_name_links_without_note(self):
+        _write(self.path, [_base_row(**{'*客户编码': '测试客户'})])
+        self._run()
+
+        project = Project.objects.get(code='26B02001001')
+        self.assertEqual(project.repository.customer.customer_code, '10200209')
+        status = _cell(self.path, 2, 1)
+        self.assertNotIn('按名称匹配', status)
+        self.assertNotIn('无法关联', status)
+        self.assertNotIn('多名客户', status)
+
+    def test_customer_name_ignores_fullwidth_parentheses(self):
+        Customer.objects.create(
+            customer_code='C8001',
+            company_name='东风延锋(十堰)汽车座舱系统有限公司',
+        )
+        _write(self.path, [_base_row(**{'*客户编码': '东风延锋（十堰）汽车座舱系统有限公司'})])
+        self._run()
+
+        project = Project.objects.get(code='26B02001001')
+        self.assertEqual(project.repository.customer.customer_code, 'C8001')
+        self.assertNotIn('按名称匹配', _cell(self.path, 2, 1))
+
+    def test_customer_matches_second_name(self):
+        Customer.objects.create(
+            customer_code='C8002',
+            company_name='主名称公司',
+            company_name_2='第二名称有限公司',
+        )
+        _write(self.path, [_base_row(**{'*客户编码': '第二名称有限公司'})])
+        self._run()
+
+        project = Project.objects.get(code='26B02001001')
+        self.assertEqual(project.repository.customer.customer_code, 'C8002')
+
+    def test_customer_fuzzy_name_is_noted(self):
+        Customer.objects.create(
+            customer_code='C9001',
+            company_name='中山市奥尼斯特精密塑胶制品有限公司',
+        )
+        _write(self.path, [_base_row(**{'*客户编码': '中山奥尼斯特精密塑胶制品有限公司'})])
+        self._run()
+
+        project = Project.objects.get(code='26B02001001')
+        self.assertEqual(project.repository.customer.customer_code, 'C9001')
+        self.assertIn(
+            '客户按名称匹配到「C9001 中山市奥尼斯特精密塑胶制品有限公司」(0.97)',
+            _cell(self.path, 2, 1),
+        )
+
+    def test_customer_suffix_conflict_is_not_linked(self):
+        Customer.objects.create(customer_code='C9002', company_name='东莞市东实塑胶有限公司')
+        _write(self.path, [_base_row(**{'*客户编码': '东莞市东实塑胶股份有限公司'})])
+        self._run()
+
+        project = Project.objects.get(code='26B02001001')
+        self.assertIsNone(project.repository.customer_id)
+        self.assertIn(
+            '客户编码「东莞市东实塑胶股份有限公司」无法关联，未关联客户',
+            _cell(self.path, 2, 1),
+        )
+
+    def test_duplicate_customer_name_picks_shorter_code(self):
+        Customer.objects.create(customer_code='100', company_name='重名客户')
+        Customer.objects.create(customer_code='99', company_name='重名客户')
+        _write(self.path, [_base_row(**{'*客户编码': '重名客户'})])
+        self._run()
+
+        project = Project.objects.get(code='26B02001001')
+        self.assertEqual(project.repository.customer.customer_code, '99')
+        self.assertIn('客户按名称匹配到「99 重名客户」(1.00)', _cell(self.path, 2, 1))
+
+    def test_duplicate_customer_name_picks_smaller_number(self):
+        Customer.objects.create(customer_code='200', company_name='重名客户')
+        Customer.objects.create(customer_code='100', company_name='重名客户')
+        _write(self.path, [_base_row(**{'*客户编码': '重名客户'})])
+        self._run()
+
+        project = Project.objects.get(code='26B02001001')
+        self.assertEqual(project.repository.customer.customer_code, '100')
+
+    def test_close_customer_names_pick_higher_score(self):
+        Customer.objects.create(customer_code='C3', company_name='珠海铭研塑胶有限公司')
+        Customer.objects.create(customer_code='C4', company_name='珠海市铭研塑胶科技有限公司')
+        _write(self.path, [_base_row(**{'*客户编码': '珠海市铭研塑胶有限公司'})])
+        self._run()
+
+        project = Project.objects.get(code='26B02001001')
+        self.assertEqual(project.repository.customer.customer_code, 'C3')
+        self.assertIn(
+            '客户按名称匹配到「C3 珠海铭研塑胶有限公司」(0.95)',
+            _cell(self.path, 2, 1),
+        )
+
+    def test_short_name_is_not_used(self):
+        Customer.objects.create(
+            customer_code='C5',
+            company_name='完全不同的公司名称',
+            short_name='简称客户',
+        )
+        _write(self.path, [_base_row(**{'*客户编码': '简称客户'})])
+        self._run()
+
+        project = Project.objects.get(code='26B02001001')
+        self.assertIsNone(project.repository.customer_id)
+        self.assertIn('客户编码「简称客户」无法关联，未关联客户', _cell(self.path, 2, 1))
