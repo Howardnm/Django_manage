@@ -1,5 +1,6 @@
 import logging
 
+from django.db.models import Case, F, IntegerField, Value, When
 from django.views.generic import ListView, View
 from django.shortcuts import redirect, get_object_or_404
 from django.contrib import messages
@@ -33,12 +34,25 @@ class ExtrusionTaskListView(ExtrusionTaskAccessMixin, ListView):
             production_order__status__in=[
                 'ACCEPTED', 'EXTRUDING', 'INJECTION_MOLDING', 'TESTING', 'COMPLETED',
             ],
-        ).order_by('-created_at')
+        )
 
         self.filter = ExtrusionTaskFilter(self.request.GET, queryset=qs)
         qs = self.filter.qs
         if not self.request.GET.get('sort'):
-            qs = qs.order_by('-created_at')
+            qs = qs.annotate(
+                _status_rank=Case(
+                    When(status=ExtrusionTask.Status.PENDING, then=Value(0)),
+                    When(status=ExtrusionTask.Status.IN_PROGRESS, then=Value(1)),
+                    When(status=ExtrusionTask.Status.COMPLETED, then=Value(2)),
+                    default=Value(9),
+                    output_field=IntegerField(),
+                ),
+            ).order_by(
+                '_status_rank',
+                F('production_order__extrusion_scheduled_date').asc(nulls_last=True),
+                F('production_order__customer_due_date').asc(nulls_last=True),
+                'created_at',
+            )
         return qs
 
     def get_context_data(self, **kwargs):

@@ -45,7 +45,7 @@
                         <th>关联项目</th>
                         <th>客户交期</th>
                         <th>状态</th>
-                        <th>开始时间</th>
+                        <th>排期</th>
                         <th>完成时间</th>
                         <th>
                             <a href="?{% url_replace sort='created_at'|sort_toggle:current_sort %}"
@@ -73,7 +73,7 @@
                         <td>
                             <span class="badge {{ task.status_css_class }}">{{ task.get_status_display }}</span>
                         </td>
-                        <td class="fw-bold">{{ task.started_at|date:"m-d H:i"|default:"-" }}</td>
+                        <td class="fw-bold">{% if task.production_order.extrusion_scheduled_date %}{{ task.production_order.extrusion_scheduled_date|date:"Y-m-d H:i" }}{% else %}-{% endif %}</td>
                         <td class="fw-bold">{{ task.completed_at|date:"m-d H:i"|default:"-" }}</td>
                         <td class="fw-bold">{{ task.created_at|date:"Y-m-d H:i" }}</td>
                         <td>
