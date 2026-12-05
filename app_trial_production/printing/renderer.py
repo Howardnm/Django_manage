@@ -230,6 +230,10 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
             ),
             'machine_name': profile.machine_model_summary if profile else '',
             'total_planned_qty': float(order.quantity_planned or 0),
+            'customer_due_date': (
+                order.customer_due_date.strftime('%Y-%m-%d')
+                if order.customer_due_date else ''
+            ),
         }
 
     def _get_customer_name(self) -> str:

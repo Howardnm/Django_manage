@@ -5,6 +5,7 @@
 _resolve_planned_quantity）。全为 0、或全部留空的工单没有排产意义 ——
 下游按 planned_quantity 摊投料量，全 0 会让 BOM 投料量整片变成 0。
 """
+from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -91,6 +92,18 @@ class OrderEditPlannedQuantityTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.quantity_planned, Decimal('30.00'),
                          '计划总产量应重算为各版本之和')
+
+    def test_customer_due_date_is_saved_and_shown(self):
+        """编辑不走 create_order，但详情页必须能看到刚提交的交期。"""
+        resp = self._post(**{
+            f'planned_qty_{self.fd1.formula_id}': '30',
+            'customer_due_date': '2026-12-20',
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.customer_due_date, date(2026, 12, 20))
+        detail = self.client.get(resp['Location'])
+        self.assertContains(detail, '2026-12-20')
 
     def test_negative_total_is_rejected(self):
         """合计为负同样是无效排产（单列负数也不放行）。"""
@@ -193,6 +206,18 @@ class OrderCreatePlannedQuantityTests(TestCase):
         self.assertEqual(
             sorted(order.formula_details.values_list('planned_quantity', flat=True)),
             [Decimal('5.000'), Decimal('30.000')])
+
+    def test_customer_due_date_is_saved_and_shown(self):
+        """创建不调用 form.save()，交期必须经 _ORDER_EXTRA_FIELDS 写入。"""
+        resp = self._post(**{
+            f'planned_qty_{self.v1.pk}': '30',
+            'customer_due_date': '2026-12-20',
+        })
+        self.assertEqual(resp.status_code, 302, '应创建成功并重定向')
+        order = ProductionOrder.objects.get(trial_code=self.trial_code)
+        self.assertEqual(order.customer_due_date, date(2026, 12, 20))
+        detail = self.client.get(resp['Location'])
+        self.assertContains(detail, '2026-12-20')
 
     def test_rejected_submit_keeps_typed_quantities(self):
         """创建页更依赖这个回显：没有工单时 map 恒为空，不回显就全部变回 0。"""

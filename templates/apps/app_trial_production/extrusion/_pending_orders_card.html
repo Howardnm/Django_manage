@@ -24,7 +24,7 @@
                     <th class="text-nowrap">关联项目</th>
                     <th>配方数量</th>
                     <th class="text-end">计划产量</th>
-                    <th>工艺方案</th>
+                    <th>客户交期</th>
                     <th>创建时间</th>
                     <th style="width:280px;">排期操作</th>
                 </tr>
@@ -53,14 +53,8 @@
                         {% endif %}
                     </td>
                     <td class="text-end fw-bold">{{ order.quantity_planned }} kg</td>
-                    <td>
-                        {% if order.process_profile %}
-                            <span class="badge bg-green-lt" style="font-size:10px;">
-                                <i class="ti ti-settings me-1"></i>{{ order.process_profile.name|truncatechars:12 }}
-                            </span>
-                        {% else %}
-                            <span class="text-muted">-</span>
-                        {% endif %}
+                    <td class="fw-bold">
+                        {% if order.customer_due_date %}{{ order.customer_due_date|date:"Y-m-d" }}{% else %}<span class="text-muted">-</span>{% endif %}
                     </td>
                     <td class="text-muted small">{{ order.created_at|date:"m-d H:i" }}</td>
                     <td>

@@ -86,6 +86,10 @@
                     <td>{% if order.customer %}{{ order.customer.company_name }}{% else %}-{% endif %}</td>
                 </tr>
                 <tr>
+                    <td class="fw-bold text-nowrap">客户交期</td>
+                    <td class="fw-bold">{% if order.customer_due_date %}{{ order.customer_due_date|date:"Y-m-d" }}{% else %}-{% endif %}</td>
+                </tr>
+                <tr>
                     <td class="fw-bold text-nowrap">创建人</td>
                     <td>{{ order.creator.realname|default:order.creator.username }}</td>
                 </tr>

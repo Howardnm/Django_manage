@@ -60,13 +60,17 @@ class ProductionOrderForm(_ProcessProfileRemoteMixin, TablerFormMixin, forms.Mod
     class Meta:
         model = ProductionOrder
         fields = [
-            'quantity_planned', 'sap_material_code', 'process_profile',
+            'quantity_planned', 'sap_material_code', 'customer_due_date', 'process_profile',
             'drying_temperature', 'drying_duration', 'inner_bag_sealing',
             'injection_temperature', 'injection_pretreatment',
             'packaging_desc', 'storage_location', 'remark',
         ]
         widgets = {
             'quantity_planned': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01'}),
+            'customer_due_date': forms.DateInput(
+                format='%Y-%m-%d',
+                attrs={'type': 'date', 'class': 'form-control form-control-sm'},
+            ),
             'sap_material_code': forms.TextInput(attrs={'class': 'form-control form-control-sm', 'placeholder': '自动从成品材料预填'}),
             'process_profile': _process_profile_widget(),
             'drying_temperature': forms.NumberInput(attrs={'class': 'form-control form-control-sm', 'placeholder': '如：80'}),
@@ -85,12 +89,16 @@ class ProductionOrderUpdateForm(_ProcessProfileRemoteMixin, TablerFormMixin, for
     class Meta:
         model = ProductionOrder
         fields = [
-            'sap_material_code', 'process_profile',
+            'sap_material_code', 'customer_due_date', 'process_profile',
             'drying_temperature', 'drying_duration', 'inner_bag_sealing',
             'injection_temperature', 'injection_pretreatment',
             'packaging_desc', 'storage_location', 'remark',
         ]
         widgets = {
+            'customer_due_date': forms.DateInput(
+                format='%Y-%m-%d',
+                attrs={'type': 'date', 'class': 'form-control form-control-sm'},
+            ),
             'sap_material_code': forms.TextInput(attrs={'class': 'form-control form-control-sm', 'placeholder': '自动从成品材料预填'}),
             'process_profile': _process_profile_widget(),
             'drying_temperature': forms.NumberInput(attrs={'class': 'form-control form-control-sm', 'placeholder': '如：80'}),

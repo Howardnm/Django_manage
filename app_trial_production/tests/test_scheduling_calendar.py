@@ -78,7 +78,8 @@ class BuildEventsFunctionTests(TestCase):
         self.assertIn('editable', ev)
         # 关键字段齐全
         for key in ('trial_code', 'quantity', 'formula_count', 'needs_color',
-                    'project_name', 'production_base', 'process_profile_name', 'created_at',
+                    'project_name', 'production_base', 'process_profile_name',
+                    'customer_due_date', 'created_at',
                     'material_type_name', 'rgb_value'):
             self.assertIn(key, ev['extendedProps'])
 

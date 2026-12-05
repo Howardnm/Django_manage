@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 _ORDER_EXTRA_FIELDS = (
     'drying_temperature', 'drying_duration', 'inner_bag_sealing',
     'injection_temperature', 'injection_pretreatment',
+    'customer_due_date',
 )
 
 

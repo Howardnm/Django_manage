@@ -146,6 +146,10 @@ def build_extrusion_calendar_events(start_str, end_str, production_base_id=None,
                 'project_name': order.project.name if order.project else '',
                 'production_base': order.production_base.name if order.production_base_id else '',
                 'process_profile_name': order.process_profile.name if order.process_profile else '',
+                'customer_due_date': (
+                    order.customer_due_date.strftime('%Y-%m-%d')
+                    if order.customer_due_date else ''
+                ),
                 'created_at': order.created_at.strftime('%Y-%m-%d %H:%M'),
                 'quantity': str(order.quantity_planned),
                 'formula_count': len(formula_versions),

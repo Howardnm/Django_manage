@@ -79,6 +79,7 @@ class ProductionOrder(models.Model):
     project = models.ForeignKey('app_project.Project', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="关联项目", related_name='production_orders')
     project_node = models.ForeignKey('app_project.ProjectNode', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="关联项目节点", related_name='production_orders')
     quantity_planned = models.DecimalField("计划产量(kg)", max_digits=10, decimal_places=2, default=25.0)
+    customer_due_date = models.DateField("客户交期", null=True, blank=True)
     quantity_actual = models.DecimalField("实际产量(kg)", max_digits=10, decimal_places=2, null=True, blank=True)
     sap_material_code = models.CharField("SAP编码", max_length=50, blank=True, help_text="从关联项目成品材料的SAP物料号自动预填")
     packaging_desc = models.CharField("包装说明", max_length=100, blank=True)

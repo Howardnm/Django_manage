@@ -30,6 +30,11 @@
                     <td class="p-1">{{ form.packaging_desc }}</td>
                 </tr>
                 <tr>
+                    <td class="fw-bold text-nowrap">{{ form.customer_due_date.label }}</td>
+                    <td class="p-1">{{ form.customer_due_date }}</td>
+                    <td colspan="2"></td>
+                </tr>
+                <tr>
                     <td class="fw-bold text-nowrap">存放位置</td>
                     <td class="p-1">{{ form.storage_location }}</td>
                     <td class="fw-bold text-nowrap">{{ form.drying_temperature.label }}</td>

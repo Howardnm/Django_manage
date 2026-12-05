@@ -121,8 +121,8 @@
             <td class="text-start ps-2 fw-bold">{{ post_processing.packaging_desc|default:'—' }}</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">套内膜袋密封</td>
             <td class="text-start ps-2 fw-bold">{% if post_processing.inner_bag_sealing %}是{% else %}否{% endif %}</td>
-            <td class="print-label-bg fw-bold text-nowrap text-center">存放位置</td>
-            <td class="text-start ps-2 fw-bold">{{ post_processing.storage_location|default:'—' }}</td>
+            <td class="print-label-bg fw-bold text-nowrap text-center">客户交期</td>
+            <td class="text-start ps-2 fw-bold">{{ header_info.customer_due_date|default:'—' }}</td>
         </tr>
         <tr>
             <td class="print-label-bg fw-bold text-nowrap text-center align-top">备注</td>

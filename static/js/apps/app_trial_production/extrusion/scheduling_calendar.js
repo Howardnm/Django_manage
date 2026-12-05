@@ -113,6 +113,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             'data-project-name="' + (props.project_name || '') + '" ' +
                             'data-production-base="' + (props.production_base || '') + '" ' +
                             'data-process-profile="' + (props.process_profile_name || '') + '" ' +
+                            'data-customer-due-date="' + (props.customer_due_date || '') + '" ' +
                             'data-created-at="' + (props.created_at || '') + '" ' +
                             'data-stage-node="' + (props.stage_node || '') + '" ' +
                             'data-material-type="' + materialTypeName + '" ' +
@@ -149,6 +150,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var productionBase = card.dataset.productionBase || '-';
             var stageNode = card.dataset.stageNode || '-';
             var processProfile = card.dataset.processProfile || '-';
+            var customerDueDate = card.dataset.customerDueDate || '-';
             var createdAt = card.dataset.createdAt || '-';
 
             // 颜色信息
@@ -189,6 +191,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 '<div class="d-flex align-items-center gap-2 mb-1"><span class="fc-popover-label fw-bold">关联项目</span><span class="fw-bold">' + projectName + '</span></div>' +
                 '<div class="d-flex align-items-center gap-2 mb-1"><span class="fc-popover-label fw-bold">生产基地</span><span class="fw-bold">' + productionBase + '</span></div>' +
                 '<div class="d-flex align-items-center gap-2 mb-1"><span class="fc-popover-label fw-bold">项目阶段</span><span class="badge bg-blue-lt">' + stageNode + '</span></div>' +
+                '<div class="d-flex align-items-center gap-2 mb-1"><span class="fc-popover-label fw-bold">客户交期</span><span class="fw-bold">' + customerDueDate + '</span></div>' +
                 '<div class="d-flex align-items-center gap-2 mb-1"><span class="fc-popover-label fw-bold">创建时间</span><span class="fw-bold">' + createdAt + '</span></div>';
 
             popover.innerHTML = html;

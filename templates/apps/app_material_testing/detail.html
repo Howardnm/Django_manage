@@ -82,6 +82,14 @@
                             </td>
                         </tr>
                         <tr>
+                            <td class="fw-bold text-nowrap">客户交期</td>
+                            <td class="fw-bold">
+                                {% if testing_task.production_order.customer_due_date %}
+                                {{ testing_task.production_order.customer_due_date|date:"Y-m-d" }}
+                                {% else %}-{% endif %}
+                            </td>
+                        </tr>
+                        <tr>
                             <td class="fw-bold text-nowrap">注塑温度</td>
                             <td class="fw-bold">
                                 {% if testing_task.production_order.injection_temperature is not None %}

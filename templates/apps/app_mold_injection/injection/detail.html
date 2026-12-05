@@ -62,6 +62,14 @@
                             </td>
                         </tr>
                         <tr>
+                            <td class="fw-bold text-nowrap">客户交期</td>
+                            <td class="fw-bold">
+                                {% if injection_task.production_order and injection_task.production_order.customer_due_date %}
+                                {{ injection_task.production_order.customer_due_date|date:"Y-m-d" }}
+                                {% else %}-{% endif %}
+                            </td>
+                        </tr>
+                        <tr>
                             <td class="fw-bold text-nowrap">材料类型</td>
                             <td>
                                 {% for mt in material_types %}
