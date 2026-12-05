@@ -1,0 +1,7 @@
+{% if clipboard_text %}
+<button type="button" class="btn btn-sm btn-outline-orange copy-bom-clipboard"
+        data-clipboard-target="{{ clipboard_id }}">
+    <i class="ti ti-clipboard me-1"></i>复制到粘贴板
+</button>
+{{ clipboard_text|json_script:clipboard_id }}
+{% endif %}

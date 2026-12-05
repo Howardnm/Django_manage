@@ -368,9 +368,12 @@ class LabFormulaDetailView(FormulaAccessMixin, DetailView):
                 'has_trend': len(trend_data) >= 2,
             })
         context['plant_costs'] = plant_costs
+        from common_utils.formatting import bom_lines_clipboard, smart_decimal
+        bom_lines = list(formula.bom_lines.all())
         context['stock_totals'] = RawMaterial.unrestricted_stock_totals(
-            line.raw_material_id for line in formula.bom_lines.all()
+            line.raw_material_id for line in bom_lines
         )
+        context['bom_clipboard_text'] = bom_lines_clipboard(bom_lines, smart_decimal)
 
         return context
 

@@ -1,9 +1,11 @@
+import json
 import logging
 from collections import OrderedDict
 from itertools import groupby
 from urllib.parse import urlencode
 
 from django.db import transaction
+from django.http import JsonResponse
 from django.views.generic import ListView, View
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
@@ -16,6 +18,7 @@ from app_trial_production.models import ProductionOrder
 from app_color_center.models import ColorMatchingTask
 from app_project.models import Project, ProjectNode, ProjectStage
 from app_formula.models import LabFormula, ColorPowderBOM
+from app_formula.services.bom_paste import recognize_bom_paste
 from app_color_center.forms import ColorPowderBOMForm, ColorPowderBOMEntryFormSet
 from app_color_center.services import (
     ColorMatchingTaskService, batch_copy_bom, check_order_bom_complete,
@@ -472,6 +475,7 @@ class ProjectColorView(ColorCenterAccessMixin, _ColorProjectContextMixin, View):
                 readonly = True
 
         stock_totals = {}
+        bom_clipboard_text = ''
         if not compare_mode and entry_formset is not None:
             from app_raw_material.models import RawMaterial
             stock_totals = RawMaterial.unrestricted_stock_totals(
@@ -482,8 +486,14 @@ class ProjectColorView(ColorCenterAccessMixin, _ColorProjectContextMixin, View):
         elif readonly and not compare_mode and bom_entries is not None:
             bom_entries = list(bom_entries)
             from app_raw_material.models import RawMaterial
+            from app_color_center.units import percentage_to_grams
+            from common_utils.formatting import bom_lines_clipboard
             stock_totals = RawMaterial.unrestricted_stock_totals(
                 entry.raw_material_id for entry in bom_entries
+            )
+            bom_clipboard_text = bom_lines_clipboard(
+                bom_entries,
+                lambda value: format(percentage_to_grams(value), 'f'),
             )
 
         context = {
@@ -503,6 +513,7 @@ class ProjectColorView(ColorCenterAccessMixin, _ColorProjectContextMixin, View):
             'bom_form': bom_form,
             'entry_formset': entry_formset,
             'bom_entries': bom_entries,
+            'bom_clipboard_text': bom_clipboard_text,
             'stock_totals': stock_totals,
             'readonly': readonly,
             'can_write': can_write,
@@ -662,3 +673,32 @@ class ProjectColorSaveView(ColorCenterWriteMixin, _ColorProjectContextMixin, Vie
             'color_formula_ids': ctx['color_formula_ids'],
             'confirmed_color_formula_ids': ctx['confirmed_color_formula_ids'],
         })
+
+
+_MAX_PASTE_TEXT = 100_000
+
+
+class ColorBomPasteRecognizeView(ColorCenterWriteMixin, View):
+    """识别粘贴的 SAP / 名称 / G/25KG。只读，不写库。
+
+    配色人员没有配方新增/编辑权限，不能走 formula_bom_paste。
+    第三列按本页单位原样返回，换算仍由保存时的 clean_percentage 完成。
+    """
+
+    permission_required = 'app_color_center.change_colormatchingtask'
+
+    def post(self, request, *args, **kwargs):
+        try:
+            payload = json.loads(request.body.decode() or '{}')
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return JsonResponse({'error': '请求格式不正确'}, status=400)
+        text = payload.get('text', '')
+        if not isinstance(text, str):
+            return JsonResponse({'error': '请求格式不正确'}, status=400)
+        if len(text) > _MAX_PASTE_TEXT:
+            return JsonResponse({'error': '内容过长'}, status=400)
+        try:
+            result = recognize_bom_paste(text, request.user)
+        except PermissionDenied:
+            return JsonResponse({'error': '没有原材料查询权限'}, status=403)
+        return JsonResponse(result, status=400 if result.get('error') else 200)

@@ -12,6 +12,12 @@
             <h3 class="card-title text-orange mb-0">
                 <i class="ti ti-palette me-2"></i>色粉配比BOM
             </h3>
+            <div class="card-actions">
+                <button type="button" class="btn btn-sm btn-orange"
+                        data-bs-toggle="modal" data-bs-target="#modal-bom-paste">
+                    <i class="ti ti-clipboard me-1"></i>导入粘贴板
+                </button>
+            </div>
         </div>
         <div class="formula-table-scroll">
             <table class="table table-vcenter table-bordered card-table text-nowrap table-sm text-center" style="font-size: 13px; table-layout: auto;">
@@ -190,3 +196,48 @@ function submitBatch(mode) {
         </td>
     </tr>
 </script>
+
+<div class="modal modal-blur fade" id="modal-bom-paste" tabindex="-1" aria-hidden="true"
+     data-bs-focus="false" data-url="{% url 'color_center:bom_paste' %}"
+     data-row-selector="#entries-formset > tr"
+     data-add-selector="#add-entry-row"
+     data-pct-selector="input[name$='-percentage']"
+     data-max-decimals="3">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="ti ti-clipboard me-2"></i>导入粘贴板</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-2">
+                    从 Excel 复制三列后粘贴：SAP编码、原材料名称、G/25KG，以 Tab 分隔。
+                    只填还没选颜料的空行，不够再追加，不会覆盖已有颜料行。G/25KG 按本页单位原样写入。
+                </p>
+                <textarea class="form-control font-monospace" id="bom-paste-text" rows="6"
+                          placeholder="10001234&#9;炭黑&#9;1.25"></textarea>
+                <button type="button" class="btn btn-orange mt-2" id="bom-paste-recognize">识别</button>
+                <div id="bom-paste-alert" class="alert alert-danger mt-3 d-none" role="alert"></div>
+                <div class="formula-table-scroll mt-3">
+                    <table class="table table-vcenter table-bordered card-table text-nowrap table-sm text-center" id="bom-paste-table">
+                        <thead>
+                        <tr>
+                            <th style="width: 120px;">SAP编码</th>
+                            <th>粘贴名称</th>
+                            <th style="width: 230px;">匹配原材料</th>
+                            <th style="width: 90px;">G/25KG</th>
+                            <th style="width: 90px;">状态</th>
+                            <th style="width: 50px;"></th>
+                        </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="bom-paste-import" disabled>导入</button>
+            </div>
+        </div>
+    </div>
+</div>

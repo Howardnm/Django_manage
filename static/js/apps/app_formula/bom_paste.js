@@ -3,6 +3,16 @@ document.addEventListener('DOMContentLoaded', function () {
     var modalEl = document.getElementById('modal-bom-paste');
     if (!modalEl) return;
 
+    // 缺省是配方 BOM。色粉页用 data-* 改写入目标和小数位，不改这里的默认值。
+    var rowSelector = modalEl.getAttribute('data-row-selector') || '#bom-formset tr.bom-form';
+    var addSelector = modalEl.getAttribute('data-add-selector') || '#add-bom';
+    var pctSelector = modalEl.getAttribute('data-pct-selector') || '.percentage-col[data-col="0"] input';
+    var maxDecimals = parseInt(modalEl.getAttribute('data-max-decimals') || '6', 10);
+    if (!maxDecimals || maxDecimals < 0) maxDecimals = 6;
+    var materialApi = modalEl.getAttribute('data-material-api')
+        || window.FORMULA_MATERIAL_API_URL
+        || window.MATERIAL_API_URL;
+
     var textarea = document.getElementById('bom-paste-text');
     var recognizeBtn = document.getElementById('bom-paste-recognize');
     var importBtn = document.getElementById('bom-paste-import');
@@ -86,7 +96,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!/^\d+(\.\d+)?$/.test(text)) return false;
         var parts = text.split('.');
         if (parts[0].length > 12) return false;
-        if (parts[1] && parts[1].length > 6) return false;
+        if (parts[1] && parts[1].length > maxDecimals) return false;
         return true;
     }
 
@@ -161,7 +171,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
         }
         initRemoteTomSelect(select, {
-            apiUrl: window.FORMULA_MATERIAL_API_URL,
+            apiUrl: materialApi,
             dropdownParent: 'body',
             rankedSuggestions: ranked,
             showMatchScore: true
@@ -297,7 +307,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function emptyBomRows() {
         return Array.prototype.filter.call(
-            document.querySelectorAll('#bom-formset tr.bom-form'),
+            document.querySelectorAll(rowSelector),
             function (row) {
                 if (row.style.display === 'none') return false;
                 var deleted = row.querySelector('input[name$="-DELETE"]');
@@ -318,7 +328,7 @@ document.addEventListener('DOMContentLoaded', function () {
             stock_qty: Object.prototype.hasOwnProperty.call(item.match, 'stock_qty') ? item.match.stock_qty : null
         });
         select.tomselect.addItem(String(item.match.value));
-        var pct = row.querySelector('.percentage-col[data-col="0"] input');
+        var pct = row.querySelector(pctSelector);
         if (pct) {
             // 模型允许 6 位小数，输入框原来的 step=0.01 会让多出来的小数过不了提交校验。
             pct.step = 'any';
@@ -402,12 +412,12 @@ document.addEventListener('DOMContentLoaded', function () {
             written += 1;
             index += 1;
         }
-        var addBtn = document.getElementById('add-bom');
+        var addBtn = document.querySelector(addSelector);
         while (index < items.length) {
             if (!addBtn) break;
-            var before = document.querySelectorAll('#bom-formset tr.bom-form').length;
+            var before = document.querySelectorAll(rowSelector).length;
             addBtn.click();
-            var rows = document.querySelectorAll('#bom-formset tr.bom-form');
+            var rows = document.querySelectorAll(rowSelector);
             if (rows.length <= before) break;
             writeBomRow(rows[rows.length - 1], items[index]);
             written += 1;

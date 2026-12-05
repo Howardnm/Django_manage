@@ -33,6 +33,15 @@ class BomPasteParseTests(TestCase):
         parsed = parse_bom_paste('RM100\t聚丙烯\t1,234.50')
         self.assertEqual(parsed['rows'][0]['percentage'], '1234.5')
 
+    def test_grams_per_25kg_header_is_skipped(self):
+        text = 'SAP编码\t原材料名称\tG/25KG\nRM100\t炭黑\t1.5\n'
+        parsed = parse_bom_paste(text)
+        self.assertIsNone(parsed['error'])
+        self.assertEqual(
+            [(row['sap'], row['name'], row['percentage']) for row in parsed['rows']],
+            [('RM100', '炭黑', '1.5')],
+        )
+
     def test_blank_name_and_sap_is_skipped(self):
         parsed = parse_bom_paste('\t\t60\nRM100\t聚丙烯\t10')
         self.assertEqual(len(parsed['rows']), 1)

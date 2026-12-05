@@ -57,3 +57,55 @@ def exact_decimal(value):
     if '.' in text:
         text = text.rstrip('0').rstrip('.')
     return text or '0'
+
+
+def clipboard_tsv(rows):
+    """把 (sap, name, number) 拼成粘贴板文本。不加表头。
+
+    单元格里的 Tab 和换行换成空格，避免一行被拆成多列。空值留空。
+    """
+    return '\n'.join(
+        '\t'.join(_clipboard_cell(part) for part in row)
+        for row in rows
+    )
+
+
+def bom_lines_clipboard(entries, number_of):
+    """BOM 行 → SAP、名称加型号、调用方格式化后的数字。没有行时返回空串。"""
+    rows = []
+    for entry in entries:
+        material = entry.raw_material
+        number = ''
+        if entry.percentage is not None:
+            number = number_of(entry.percentage)
+            if number is None or number == '-':
+                number = ''
+        rows.append((
+            (material.warehouse_code or '') if material is not None else '',
+            _material_label(material),
+            number,
+        ))
+    return clipboard_tsv(rows)
+
+
+def _material_label(material):
+    """名称和型号用空格拼在一起。缺一边时不留多余空格。"""
+    if material is None:
+        return ''
+    parts = []
+    for value in (getattr(material, 'name', None), getattr(material, 'model_name', None)):
+        text = (value or '').strip()
+        if text:
+            parts.append(text)
+    return ' '.join(parts)
+
+
+def _clipboard_cell(value):
+    if value is None:
+        return ''
+    return (
+        str(value)
+        .replace('\t', ' ')
+        .replace('\r', ' ')
+        .replace('\n', ' ')
+    )

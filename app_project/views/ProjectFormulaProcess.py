@@ -344,18 +344,23 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
                 }
 
         stock_totals = {}
+        bom_clipboard_main = ''
+        bom_clipboard_powder = ''
         if selected_formula and not compare_mode:
-            material_ids = [
-                line.raw_material_id for line in selected_formula.bom_lines.all()
-            ]
+            from common_utils.formatting import (
+                bom_lines_clipboard, exact_decimal, smart_decimal,
+            )
+            lines = list(selected_formula.bom_lines.all())
+            material_ids = [line.raw_material_id for line in lines]
+            bom_clipboard_main = bom_lines_clipboard(lines, smart_decimal)
             try:
                 powder = selected_formula.color_powder_bom
             except ObjectDoesNotExist:
                 powder = None
             if powder is not None:
-                material_ids.extend(
-                    entry.raw_material_id for entry in powder.entries.all()
-                )
+                powder_entries = list(powder.entries.all())
+                material_ids.extend(entry.raw_material_id for entry in powder_entries)
+                bom_clipboard_powder = bom_lines_clipboard(powder_entries, exact_decimal)
             stock_totals = RawMaterial.unrestricted_stock_totals(material_ids)
 
         context.update({
@@ -376,6 +381,8 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
             'selected_competitor_info': selected_competitor_info,
             'avg_months': PriceAvgConfig.get().months,
             'stock_totals': stock_totals,
+            'bom_clipboard_main': bom_clipboard_main,
+            'bom_clipboard_powder': bom_clipboard_powder,
         })
         return context
 

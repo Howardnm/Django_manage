@@ -28,8 +28,9 @@
         <div class="col-lg-8">
             <!-- BOM 明细 -->
             <div class="card mb-3">
-                <div class="card-header bg-orange-lt">
-                    <h3 class="card-title text-orange"><i class="ti ti-list me-2"></i>BOM 明细</h3>
+                <div class="card-header bg-orange-lt d-flex justify-content-between align-items-center">
+                    <h3 class="card-title text-orange mb-0"><i class="ti ti-list me-2"></i>BOM 明细</h3>
+                    {% include 'includes/bom_clipboard_button.html' with clipboard_id='bom-clipboard-main' clipboard_text=bom_clipboard_text %}
                 </div>
                 <div class="table-responsive">
                     <table class="table table-vcenter card-table table-sm small">
@@ -376,6 +377,7 @@
 
 {% block extra_js %}
 {% load static %}
+<script src="{% static 'js/common/bom_clipboard.js' %}?v=1"></script>
 {% if has_trend or plant_costs %}
 <script src="{% static 'highcharts/core-12.5.0/highstock.js' %}"></script>
 <script>

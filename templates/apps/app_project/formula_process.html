@@ -303,8 +303,8 @@
 
             <!-- BOM 表 -->
             <div class="card card-sm mb-2">
-                <div class="card-header bg-orange-lt py-1">
-                    <h3 class="card-title text-orange">
+                <div class="card-header bg-orange-lt py-1 d-flex justify-content-between align-items-center">
+                    <h3 class="card-title text-orange mb-0">
                         <i class="ti ti-list me-2"></i>BOM 明细
                         {% if selected_formula.cost is not None %}
                         <span class="badge bg-green-lt text-green ms-2">
@@ -312,6 +312,7 @@
                         </span>
                         {% endif %}
                     </h3>
+                    {% include 'includes/bom_clipboard_button.html' with clipboard_id='bom-clipboard-main' clipboard_text=bom_clipboard_main %}
                 </div>
                 <div class="table-responsive">
                     <table class="table table-vcenter card-table table-sm small">
@@ -378,6 +379,7 @@
                         <span class="badge bg-yellow-lt ms-1">¥{{ selected_formula.color_powder_bom.cost }}/kg</span>
                         {% endif %}
                     </h3>
+                    {% include 'includes/bom_clipboard_button.html' with clipboard_id='bom-clipboard-powder' clipboard_text=bom_clipboard_powder %}
                 </div>
                 <div class="table-responsive">
                     <table class="table table-vcenter card-table table-sm small">
@@ -476,6 +478,7 @@
 {% endblock %}
 
 {% block extra_js %}
+    <script src="{% static 'js/common/bom_clipboard.js' %}?v=1"></script>
     <script src="{% static 'js/common/compare_table.js' %}?v=1"></script>
     <script src="{% static 'js/apps/app_project/test_result_return.js' %}"></script>
 {% endblock %}

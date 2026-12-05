@@ -4,7 +4,7 @@
 {% block title %}色粉配比BOM - {{ project.name }}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/apps/app_color_center/color.css' %}">
+<link rel="stylesheet" href="{% static 'css/apps/app_color_center/color.css' %}?v=2">
 {% endblock %}
 
 {% block content %}
@@ -125,11 +125,14 @@
                             <span class="badge bg-yellow-lt ms-1">¥{{ selected_formula.color_powder_bom.cost }}/kg</span>
                             {% endif %}
                         </h3>
-                        {% if can_write %}
-                        <a href="?stage={{ active_stage }}&round={{ active_round }}&formula_id={{ selected_formula.pk }}&edit=1" class="btn btn-sm btn-outline-orange">
-                            <i class="ti ti-edit me-1"></i>修改
-                        </a>
-                        {% endif %}
+                        <div class="d-flex align-items-center gap-2">
+                            {% include 'includes/bom_clipboard_button.html' with clipboard_id='bom-clipboard-powder' clipboard_text=bom_clipboard_text %}
+                            {% if can_write %}
+                            <a href="?stage={{ active_stage }}&round={{ active_round }}&formula_id={{ selected_formula.pk }}&edit=1" class="btn btn-sm btn-outline-orange">
+                                <i class="ti ti-edit me-1"></i>修改
+                            </a>
+                            {% endif %}
+                        </div>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-vcenter card-table table-sm small">
@@ -227,5 +230,7 @@
 {% block extra_js %}
 <script>var MATERIAL_API_URL = "{% url 'material_api_search' %}";</script>
 <script src="{% static 'js/common/card_table_scroll.js' %}"></script>
+<script src="{% static 'js/common/bom_clipboard.js' %}?v=1"></script>
 <script src="{% static 'js/apps/app_color_center/bom.js' %}?v=3"></script>
+<script src="{% static 'js/apps/app_formula/bom_paste.js' %}?v=10"></script>
 {% endblock %}
