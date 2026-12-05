@@ -6,9 +6,13 @@
 
 锁定目标：页面总查询数不随行数增长。这也连带守住视图侧的 prefetch
 （价格 / 物性 / 适用体系）—— 它们一旦丢失，同样是每行一查。
+库存列走 `unrestricted_stock_totals`，同样是整页一条，不随行数增长。
 """
 
-from datetime import date
+import re
+import uuid
+from datetime import date, timedelta
+from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
@@ -17,12 +21,13 @@ from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from app_attachment.models import Attachment
 from app_material.models import MaterialType, MetricCategory, TestConfig
 from app_raw_material.models import (Plant, RawMaterial, RawMaterialPriceRecord,
-                                     RawMaterialProperty, RawMaterialType,
-                                     Supplier)
+                                     RawMaterialProperty, RawMaterialStockSnapshot,
+                                     RawMaterialType, Supplier)
 from app_user.models import ModuleAccessConfig, RoleGroup, UserRole
 from app_user.services.identity_service import IdentityService
 
@@ -134,6 +139,57 @@ class RawMaterialListQueryCountTests(RawMaterialPageQueryCountBase):
         self.assertIn(
             reverse('attachment:download', kwargs={'token': tds.download_token}),
             resp.content.decode())
+
+    def test_stock_column_shows_current_unrestricted_total(self):
+        """成本右侧的库存列：最新批次 CLABS 跨工厂合计，四舍五入到整数。
+
+        旧批次和安全库存不算。没有快照是 -，合计为 0 仍显示 0。
+        """
+        self._make_rows(3)
+        stocked = RawMaterial.objects.get(name='RM-0')
+        zeroed = RawMaterial.objects.get(name='RM-1')
+        missing = RawMaterial.objects.get(name='RM-2')
+        plant_b = Plant.objects.create(code='3020', name='昆山')
+        now = timezone.now()
+        current = uuid.uuid4()
+
+        def snap(rm, plant, *, batch, loc='0001', clabs='0', eisbe='0', synced_at=None):
+            row = RawMaterialStockSnapshot.objects.create(
+                sync_batch_id=batch, raw_material=rm, plant=plant,
+                storage_location=loc, batch='B1',
+                unrestricted_stock=Decimal(clabs), safety_stock=Decimal(eisbe),
+            )
+            if synced_at is not None:
+                RawMaterialStockSnapshot.objects.filter(pk=row.pk).update(synced_at=synced_at)
+
+        snap(stocked, self.plant, batch=uuid.uuid4(), clabs='999.000',
+             synced_at=now - timedelta(days=3))
+        snap(stocked, self.plant, batch=current, loc='0001', clabs='5.250', eisbe='80.000')
+        snap(stocked, self.plant, batch=current, loc='0002', clabs='4.250', eisbe='80.000')
+        snap(stocked, plant_b, batch=uuid.uuid4(), clabs='1.000', synced_at=now)
+        snap(zeroed, self.plant, batch=uuid.uuid4(), clabs='0.000', eisbe='5.000')
+
+        resp, _ = self._render()
+        html = resp.content.decode()
+
+        self.assertRegex(html, r'成本</a></th>\s*<th>库存</th>')
+        self.assertEqual(resp.context['stock_totals'][stocked.pk], Decimal('10.500'))
+        self.assertEqual(resp.context['stock_totals'][zeroed.pk], Decimal('0.000'))
+        self.assertNotIn(missing.pk, resp.context['stock_totals'])
+        self._assert_stock_cell(html, 'RM-0', '11')
+        self._assert_stock_cell(html, 'RM-1', '0')
+        self._assert_stock_cell(html, 'RM-2', '-')
+        self.assertNotIn('999', html)
+
+    def _assert_stock_cell(self, html, name, expected):
+        """成本单元格紧后面的那个 td 才是库存。"""
+        pattern = (
+            rf'{re.escape(name)}</a>[\s\S]{{0,2500}}?'
+            rf'class="text-orange fw-bold">[\s\S]*?</td>\s*<td>\s*'
+            rf'(?:<div class="fw-bold">\s*{re.escape(expected)}\s*</div>|{re.escape(expected)})'
+            rf'\s*</td>'
+        )
+        self.assertRegex(html, pattern, f'{name} 的库存应显示 {expected}')
 
 
 class SupplierDetailQueryCountTests(RawMaterialPageQueryCountBase):

@@ -91,6 +91,12 @@ class RawMaterialListView(RawMaterialAccessMixin, ListView):
             if not hasattr(mat, 'val_impact'): mat.val_impact = find_val_in_memory("冲击")
             if not hasattr(mat, 'val_hdt'): mat.val_hdt = find_val_in_memory("热变形")
 
+        # 库存总量跟 BOM「库存」列同一口径：最新批次的非限制库存，跨工厂相加。
+        # 当前页一次取完；上面的循环已经把本页 queryset 装进缓存，这里不再查列表本身。
+        context['stock_totals'] = RawMaterial.unrestricted_stock_totals(
+            m.pk for m in context['materials']
+        )
+
         context.update({
             'cart_raw_material_ids': self.request.session.get('cart_raw_materials_v2', []),
             'filter': self.filterset,
