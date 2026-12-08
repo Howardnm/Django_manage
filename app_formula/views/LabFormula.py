@@ -50,16 +50,24 @@ def _return_url(request):
     return request.GET.get('next') or request.META.get('HTTP_REFERER', '')
 
 
-def _formula_after_save_url(formula):
-    """保存成功后的去向。有关联项目则打开该配方所在的阶段/轮次，否则回列表。"""
+def formula_process_url(formula):
+    """配方过程页地址，带上阶段、轮次和配方，落到该配方所在的位置。
+
+    竞品、以及有项目但没有节点的配方，过程页都归在「客户竞品」。
+    没有关联项目时返回空串，调用方据此不显示返回按钮。
+    """
     if not formula.project_id:
-        return reverse('formula_list')
+        return ''
     base = reverse('project_formula_process', kwargs={'pk': formula.project_id})
-    # 竞品、以及有项目但没有节点的配方，过程页都归在「客户竞品」
     if formula.is_competitor or not formula.project_node_id:
         return f'{base}?stage=COMPETITOR&formula_id={formula.pk}'
     node = formula.project_node
     return f'{base}?stage={node.stage}&round={node.round}&formula_id={formula.pk}'
+
+
+def _formula_after_save_url(formula):
+    """保存成功后的去向。有关联项目则打开该配方所在的阶段/轮次，否则回列表。"""
+    return formula_process_url(formula) or reverse('formula_list')
 
 
 def _alt_kwargs(cleaned):
@@ -318,8 +326,6 @@ class LabFormulaDetailView(FormulaAccessMixin, DetailView):
         )
 
     def get_context_data(self, **kwargs):
-        import json
-
         context = super().get_context_data(**kwargs)
         sorted_results = self.object.test_results.filter(production_order__isnull=True).select_related('test_config', 'test_config__category').order_by(
             'test_config__category__order', 'test_config__order'
@@ -329,31 +335,14 @@ class LabFormulaDetailView(FormulaAccessMixin, DetailView):
         from app_formula.services import FormulaCostCalculator
         from app_raw_material.models import Plant, PriceAvgConfig, RawMaterial
 
-        # 一个计算器覆盖「全局趋势 + 各工厂趋势 + 各工厂成本」，
-        # 三者共享同一份价格数据（原先每个工厂各重查一遍 BOM 行价格）
+        # 一个计算器覆盖「走势图 + 各工厂成本」，共享同一份价格数据
         formula = self.object
         calculator = FormulaCostCalculator.for_formulas([formula])
-
-        # 全局趋势（向后兼容）
-        trend = calculator.trend(formula)
-        context['has_trend'] = len(trend) >= 2
-        context['price_trend_json'] = json.dumps(trend)
         context['avg_months'] = PriceAvgConfig.get().months
 
-        # 按工厂的趋势（多线图表），全局趋势线放在最前面（用数组保证 JS 顺序）
         active_plants = list(Plant.objects.filter(is_active=True))
-        trend_by_plant = {
-            str(plant): data
-            for plant in active_plants
-            if len(data := calculator.trend(formula, plant)) >= 2
-        }
-        trend_list = []
-        if len(trend) >= 2:
-            trend_list.append({'name': '全局均值', 'data': trend})
-        for plant_name, data in trend_by_plant.items():
-            trend_list.append({'name': plant_name, 'data': data})
-        context['has_plant_trend'] = len(trend_by_plant) > 0
-        context['price_trend_by_plant_json'] = json.dumps(trend_list)
+        chart = calculator.price_trend_chart(formula, active_plants)
+        context['price_trend_series'] = chart['series']
 
         # 各工厂成本（仅纳入全部BOM材料都有价格的工厂）
         plant_costs = []
@@ -361,7 +350,7 @@ class LabFormulaDetailView(FormulaAccessMixin, DetailView):
             cost = calculator.predicted_cost(formula, plant)
             if cost is None:
                 continue  # 该工厂缺少某原材料价格，跳过
-            trend_data = trend_by_plant.get(str(plant), [])
+            trend_data = chart['by_plant'].get(str(plant), [])
             plant_costs.append({
                 'plant': plant,
                 'predicted': cost,
@@ -971,6 +960,7 @@ class LabFormulaUpdateView(FormulaAccessMixin, UpdateView):
         context['can_be_mature'] = self.object.project_node.can_be_mature if self.object.project_node else True
         context['project_name'] = self.object.project.name if self.object.project else None
         context['project_node_display'] = str(self.object.project_node) if self.object.project_node else None
+        context['formula_process_url'] = formula_process_url(self.object)
         context['group_mode'] = self._group_mode()
         context['group_locked'] = self._experiment_has_group()
         context['formula_versions'] = self.experiment_formulas()

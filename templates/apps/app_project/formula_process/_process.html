@@ -1,0 +1,21 @@
+<div class="card card-sm mb-2">
+    <div class="card-header bg-cyan-lt py-1">
+        <h3 class="card-title text-cyan"><i class="ti ti-settings-cog me-2"></i>关联工艺方案</h3>
+    </div>
+    <div class="card-body py-2">
+        {% if selected_formula.process %}
+            <a href="{% url 'process_profile_detail' selected_formula.process.pk %}"
+               class="btn btn-outline-cyan" target="_blank">
+                <i class="ti ti-external-link me-1"></i>
+                {{ selected_formula.process.name }}
+            </a>
+            {% if selected_formula.process.machine_summary %}
+                <span class="ms-2 text-muted small">
+                    机台: {{ selected_formula.process.machine_summary }}
+                </span>
+            {% endif %}
+        {% else %}
+            <span class="text-muted">未关联工艺方案</span>
+        {% endif %}
+    </div>
+</div>

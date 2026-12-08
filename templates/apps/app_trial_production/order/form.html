@@ -28,6 +28,13 @@
             <h2 class="page-title">{% if page_mode == 'edit' %}编辑工单 {{ object.code }}{% else %}创建生产工单{% endif %}</h2>
             <div class="text-muted mt-1">实验单号: <strong>{% if page_mode == 'edit' %}{{ object.trial_code }}{% else %}{{ trial_code }}{% endif %}</strong></div>
         </div>
+        {% if page_mode == 'create' and formula_process_url %}
+        <div class="col-auto ms-auto d-print-none">
+            <a href="{{ formula_process_url }}" class="btn btn-outline-secondary">
+                <i class="ti ti-arrow-left me-1"></i>返回配方过程
+            </a>
+        </div>
+        {% endif %}
     </div>
 </div>
 

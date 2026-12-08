@@ -1,0 +1,45 @@
+<div class="card mt-3">
+    <div class="card-header bg-green-lt d-flex align-items-center py-2 px-3">
+        <i class="ti ti-factory text-green me-2"></i>
+        <span class="fw-semibold text-green" style="font-size: 14px;">关联排产工单</span>
+        <span class="badge bg-green text-white ms-auto" style="font-size: 10px;">{{ related_orders|length }}</span>
+        <a href="{% url 'project_competitor_order_create' project.pk %}"
+           class="btn btn-sm btn-green py-0 ms-2" style="font-size: 12px;"
+           target="_blank" rel="noopener">
+            <i class="ti ti-plus me-1"></i>新增客样
+        </a>
+    </div>
+    <div class="list-group list-group-flush" style="max-height: 30vh; overflow-y: auto;">
+        {% for order in related_orders %}
+        <a href="{% url 'trial_order_detail' order.pk %}" target="_blank"
+           class="list-group-item list-group-item-action py-2 px-3">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge badge-dot {{ order.status_dot }} me-1"></span>
+                <span class="text-truncate flex-fill fw-medium" style="font-size: 13px;">{{ order.code }}</span>
+                <span class="badge {{ order.status_css }} flex-shrink-0" style="font-size: 10px;">{{ order.status }}</span>
+            </div>
+            <div class="d-flex justify-content-between text-muted mt-1" style="font-size: 11px;">
+                <span class="text-truncate me-2">
+                    <i class="ti ti-user me-1"></i>{{ order.creator }}{% if order.trial_code %} | {{ order.trial_code }}{% endif %}
+                </span>
+                <span class="flex-shrink-0">{{ order.created_at|date:"m-d" }}</span>
+            </div>
+            {% if order.scheduled_date %}
+            <div class="mt-1" style="font-size: 11px;">
+                <i class="ti ti-calendar-event text-blue me-1"></i>
+                <span class="badge bg-blue-lt text-blue">{{ order.scheduled_date|date:"m-d H:i" }}</span>
+                {% if order.scheduled_end %}
+                <span class="text-muted mx-1">~</span>
+                <span class="badge bg-blue-lt text-blue">{{ order.scheduled_end|date:"m-d H:i" }}</span>
+                {% endif %}
+            </div>
+            {% endif %}
+        </a>
+        {% empty %}
+        <div class="list-group-item text-center text-muted py-5">
+            <i class="ti ti-mood-empty fs-2 d-block mb-2"></i>
+            暂无关联排产工单
+        </div>
+        {% endfor %}
+    </div>
+</div>

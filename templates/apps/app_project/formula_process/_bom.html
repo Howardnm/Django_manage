@@ -1,0 +1,66 @@
+{% load project_extras %}
+<div class="card card-sm mb-2">
+    <div class="card-header bg-orange-lt py-1 d-flex justify-content-between align-items-center">
+        <h3 class="card-title text-orange mb-0">
+            <i class="ti ti-list me-2"></i>BOM 明细
+            {% if selected_formula.cost is not None %}
+            <span class="badge bg-green-lt text-green ms-2">
+                <i class="ti ti-currency-yen me-1"></i>成本 {{ selected_formula.cost }}/kg
+            </span>
+            {% endif %}
+        </h3>
+        {% include 'includes/bom_clipboard_button.html' with clipboard_id='bom-clipboard-main' clipboard_text=bom_clipboard_main %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table table-sm small">
+            <thead>
+            <tr>
+                <th>喂料口</th>
+                <th>原材料类型</th>
+                <th>原材料</th>
+                <th>比例/份数</th>
+                <th>库存</th>
+                <th>共混信息</th>
+                <th>分秤</th>
+                <th>备注</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for item in bom_lines %}
+                <tr>
+                    <td><span class="badge bg-secondary-lt">{{ item.get_feeding_port_display }}</span></td>
+                    <td><span class="badge bg-blue-lt">{{ item.raw_material.category.name }}</span></td>
+                    <td class="fw-bold">
+                        <a href="{% url 'raw_material_detail' item.raw_material.pk %}" target="_blank" class="text-reset">
+                            {{ item.raw_material.name }}
+                        </a>
+                        <span class="text-muted small">({{ item.raw_material.model_name }})</span>
+                        {% if item.alt_label %}<span class="badge bg-orange-lt ms-1">{{ item.alt_label }}</span>{% endif %}
+                    </td>
+                    <td class="fs-3">{{ item.percentage|smart_decimal }}</td>
+                    <td class="fs-3">
+                        {% with qty=stock_totals|get_item:item.raw_material_id %}
+                            {% if qty is None %}-{% else %}{{ qty|floatformat:0 }}{% endif %}
+                        {% endwith %}
+                    </td>
+                    <td>
+                        {% if item.is_pre_mix %}
+                            <span class="badge bg-purple-lt">{{ item.pre_mix_order }}. 共混({{ item.pre_mix_time }}s)</span>
+                        {% else %}-{% endif %}
+                    </td>
+                    <td>
+                        {% if item.weighing_scale %}
+                            <span class="badge bg-azure-lt">{{ item.get_weighing_scale_display }}</span>
+                        {% else %}-{% endif %}
+                    </td>
+                    <td>
+                        {% if item.is_tail %}<span class="badge bg-orange-lt">尾料回掺</span>{% endif %}
+                    </td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="8" class="text-center text-muted py-3">暂无BOM数据</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -212,6 +212,24 @@ class CostIntegrationTests(TestCase):
         self.assertEqual(Decimal(avg_value), self.formula.unit_cost)
         self.assertEqual(Decimal(cp_value), self.powder.cost)
 
+    def test_price_trend_chart_puts_global_mean_first(self):
+        plants = list(Plant.objects.filter(is_active=True))
+        chart = FormulaCostCalculator.for_formulas([self.formula]).price_trend_chart(
+            self.formula, plants)
+        names = [item['name'] for item in chart['series']]
+
+        self.assertTrue(chart['has_trend'])
+        self.assertEqual(names[0], '全局均值')
+        self.assertGreaterEqual(len(chart['series'][0]['data']), 2)
+        self.assertIn(str(self.plant_a), names)
+        self.assertNotIn(str(self.plant_b), names)
+        self.assertIn(str(self.plant_a), chart['by_plant'])
+
+        broken = FormulaCostCalculator.for_formulas(
+            [self.broken_formula]).price_trend_chart(self.broken_formula, plants)
+        self.assertEqual(broken['series'], [])
+        self.assertFalse(broken['has_trend'])
+
     def test_serialize_compare_total_cost_row(self):
         """最新总成本 = 主BOM预测成本 + 色粉预测成本，缺价时按严格模式留空。
 

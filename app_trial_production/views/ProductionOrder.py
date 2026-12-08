@@ -12,6 +12,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 
 from app_formula.models import LabFormula
+from app_formula.views.LabFormula import formula_process_url
 from app_formula.services.alt_groups import dose_index, dose_shares
 from app_material.models import TestConfig
 from app_mold_injection.models import MoldRequirement, MoldRequirementFormulaDetail, MoldType
@@ -513,6 +514,7 @@ class ProductionOrderCreateView(RndAccessMixin, CreateView):
                 project_id=initiate_data.get('project_id'),
             ).prefetch_related('bom_lines__raw_material__category').order_by('version'))
             context['trial_formulas'] = formulas
+            context['formula_process_url'] = formula_process_url(formulas[0]) if formulas else ''
 
             # BOM 合并展示 + JS 计算数据
             context['merged_bom_rows'] = _build_merged_bom(formulas)[0]

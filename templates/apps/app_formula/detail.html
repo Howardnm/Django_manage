@@ -144,15 +144,7 @@
                 </div>
             </div>
 
-            <!-- 配方价格走势 -->
-            {% if has_trend or plant_costs %}
-            <div class="card">
-                <div class="card-header bg-green-lt">
-                    <h3 class="card-title text-green mb-0"><i class="ti ti-chart-line me-2"></i>配方价格走势</h3>
-                </div>
-                <div id="formula-price-trend-chart" style="height: 400px; width: 100%;"></div>
-            </div>
-            {% endif %}
+            {% include 'apps/app_formula/include/_price_trend_card.html' %}
         </div>
 
         <!-- 右侧：基础信息 -->
@@ -280,8 +272,8 @@
                 <div class="card-body">
                     {% if formula.project %}
                         <div class="mb-2">
-                            <a href="{% url 'project_detail' formula.project.pk %}" target="_blank" class="fw-bold text-reset">
-                                <i class="ti ti-external-link me-1"></i>{{ formula.project.name }}
+                            <a href="{% url 'project_detail' formula.project.pk %}" class="fw-bold text-reset">
+                                {{ formula.project.name }}
                             </a>
                             <span class="badge bg-cyan-lt ms-1">{{ formula.project.code }}</span>
                         </div>
@@ -300,8 +292,8 @@
                         {% endif %}
                     {% elif formula.project_node and formula.project_node.project %}
                         <div class="mb-2">
-                            <a href="{% url 'project_detail' formula.project_node.project.pk %}" target="_blank" class="fw-bold text-reset">
-                                <i class="ti ti-external-link me-1"></i>{{ formula.project_node.project.name }}
+                            <a href="{% url 'project_detail' formula.project_node.project.pk %}" class="fw-bold text-reset">
+                                {{ formula.project_node.project.name }}
                             </a>
                             <span class="badge bg-cyan-lt ms-1">{{ formula.project_node.project.code }}</span>
                         </div>
@@ -378,86 +370,4 @@
 {% block extra_js %}
 {% load static %}
 <script src="{% static 'js/common/bom_clipboard.js' %}?v=1"></script>
-{% if has_trend or plant_costs %}
-<script src="{% static 'highcharts/core-12.5.0/highstock.js' %}"></script>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-    var trendList = {{ price_trend_by_plant_json|safe }};
-    var series = [];
-    for (var i = 0; i < trendList.length; i++) {
-        series.push({
-            name: trendList[i].name,
-            data: trendList[i].data,
-            type: 'spline',
-            // step: 'left',
-            tooltip: { valueDecimals: 2, pointFormat: '<b>¥{point.y:.2f}/kg</b>' }
-        });
-    }
-
-    if (series.length > 0) {
-        Highcharts.stockChart('formula-price-trend-chart', {
-
-            rangeSelector: {
-                selected: 4,
-                buttons: [{
-                    type: 'month',
-                    count: 1,
-                    text: '1月'
-                }, {
-                    type: 'month',
-                    count: 3,
-                    text: '3月'
-                }, {
-                    type: 'month',
-                    count: 6,
-                    text: '6月'
-                }, {
-                    type: 'year',
-                    count: 1,
-                    text: '1年'
-                }, {
-                    type: 'all',
-                    text: '全部'
-                }]
-            },
-
-            title: {
-                text: null
-            },
-
-            legend: {
-                enabled: true,
-                align: 'right',
-                verticalAlign: 'top',
-                layout: 'vertical'
-            },
-
-            xAxis: {
-                max: new Date().getTime(),
-                ordinal: false
-            },
-
-            plotOptions: {
-                spline: {
-                    // step: 'left',
-                    marker: {
-                        enabled: true,
-                        radius: 4,
-                        fillColor: '#ffffff',
-                        lineWidth: 2,
-                        lineColor: null
-                    },
-                    dataLabels: {
-                        enabled: true,
-                        allowOverlap: false
-                    }
-                }
-            },
-
-            series: series,
-        });
-    }
-});
-</script>
-{% endif %}
 {% endblock %}

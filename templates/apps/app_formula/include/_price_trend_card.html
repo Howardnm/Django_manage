@@ -1,0 +1,12 @@
+{% load static %}
+{% if price_trend_series %}
+<div class="card mb-3">
+    <div class="card-header bg-green-lt">
+        <h3 class="card-title text-green mb-0"><i class="ti ti-chart-line me-2"></i>配方价格走势</h3>
+    </div>
+    <div id="formula-price-trend-chart" style="height: 400px; width: 100%;"></div>
+</div>
+{{ price_trend_series|json_script:"formula-price-trend-data" }}
+<script src="{% static 'highcharts/core-12.5.0/highstock.js' %}"></script>
+<script src="{% static 'js/apps/app_formula/price_trend_chart.js' %}"></script>
+{% endif %}

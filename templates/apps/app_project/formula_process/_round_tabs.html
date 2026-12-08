@@ -1,0 +1,32 @@
+<div class="card mb-3">
+    <div class="card-body p-0">
+        <ul class="nav nav-tabs nav-tabs-alt px-3 pt-2" role="tablist">
+            {% for item in stage_round_items %}
+                <li class="nav-item" role="presentation">
+                    <a class="nav-link {% if not global_compare and active_stage == item.stage and active_round == item.round %}active{% endif %}"
+                       href="?stage={{ item.stage }}&round={{ item.round }}{% if compare_mode %}&compare=1{% endif %}">
+                        <i class="ti ti-flask me-1"></i>
+                        {{ item.stage_display }} 第{{ item.round }}轮
+                        <span class="badge {% if not global_compare and active_stage == item.stage and active_round == item.round %}bg-white text-primary{% else %}bg-primary-lt{% endif %} ms-1">{{ item.formulas|length }}</span>
+                    </a>
+                </li>
+            {% endfor %}
+            {% if global_compare %}
+                <li class="nav-item" role="presentation">
+                    <span class="nav-link active">
+                        <i class="ti ti-columns me-1"></i>
+                        全部阶段对比
+                        <span class="badge bg-white text-primary ms-1">{{ total_formula_count }}</span>
+                    </span>
+                </li>
+            {% endif %}
+            {% if not stage_round_items %}
+                <li class="nav-item">
+                    <span class="nav-link disabled">
+                        <i class="ti ti-flask me-1"></i>暂无配方数据
+                    </span>
+                </li>
+            {% endif %}
+        </ul>
+    </div>
+</div>

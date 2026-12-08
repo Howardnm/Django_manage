@@ -1,0 +1,64 @@
+<div class="card mb-3">
+    <div class="card-body">
+        <div class="d-flex align-items-center">
+            <div class="flex-fill">
+                <h4 class="mb-1">{{ selected_formula.code }} {{ selected_formula.name }} <small class="text-muted">v{{ selected_formula.version }}</small></h4>
+                <div class="text-muted small">
+                    <i class="ti ti-user me-1"></i>{{ selected_formula.creator.username }}
+                    <span class="mx-2">|</span>
+                    <i class="ti ti-calendar me-1"></i>{{ selected_formula.created_at|date:"Y-m-d" }}
+                    <span class="mx-2">|</span>
+                    <span class="badge bg-purple-lt">{{ selected_formula.material_type.name }}</span>
+                    {% if selected_formula.is_mature %}
+                        <span class="badge bg-green-lt ms-1">成熟配方</span>
+                    {% endif %}
+                    {% if selected_formula.project_id != project.pk %}
+                        <span class="badge bg-yellow-lt ms-1">
+                            <i class="ti ti-building me-1"></i>来源: {{ selected_formula.project.name }}
+                        </span>
+                    {% endif %}
+                    {# 合计成本 = 主BOM预测成本 + 色粉预测成本；任一部分缺价则不显示 #}
+                    {% if selected_formula.total_cost is not None %}
+                        <span class="badge bg-cyan-lt text-cyan ms-1" title="主BOM预测成本 + 色粉预测成本">
+                            <i class="ti ti-calculator me-1"></i>合计成本 {{ selected_formula.total_cost }}/kg
+                        </span>
+                    {% endif %}
+                </div>
+                {% if selected_formula.material_color_name or selected_formula.pantone_code or selected_formula.rgb_value %}
+                <div class="text-muted small">
+                    <i class="ti ti-palette me-1"></i>
+                    <span class="fw-medium text-body">{{ selected_formula.material_color_name|default:"-" }}</span>
+                    <span class="mx-2">|</span>
+                    {{ selected_formula.pantone_code|default:"-" }}
+                    <span class="mx-2">|</span>
+                    {% if selected_formula.rgb_value %}
+                    <span class="d-inline-block rounded me-1" style="width:12px;height:12px;background-color:{{ selected_formula.rgb_value }};vertical-align:middle;border:1px solid var(--tblr-border-color);"></span>
+                    {% endif %}
+                    {{ selected_formula.rgb_value|default:"-" }}
+                </div>
+                {% endif %}
+            </div>
+            <div class="btn-list">
+                <a href="{% url 'formula_edit' selected_formula.pk %}" class="btn btn-primary btn-sm">
+                    <i class="ti ti-edit me-1"></i> 编辑配方
+                </a>
+                <a href="{% url 'formula_detail' selected_formula.pk %}" class="btn btn-outline-primary btn-sm" target="_blank">
+                    <i class="ti ti-external-link me-1"></i> 打开详情
+                </a>
+                {% if active_stage != 'COMPETITOR' %}
+                <form method="post" action="{% url 'trial_order_initiate' %}" class="d-inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="trial_code" value="{{ selected_formula.code }}">
+                    <input type="hidden" name="project_id" value="{{ project.pk }}">
+                    {% if selected_formula.project_node %}
+                    <input type="hidden" name="project_node_id" value="{{ selected_formula.project_node.pk }}">
+                    {% endif %}
+                    <button type="submit" class="btn btn-outline-success btn-sm">
+                        <i class="ti ti-factory me-1"></i> 试验排产
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>

@@ -436,6 +436,24 @@ class VersionEditViewTests(TestCase):
         self.assertEqual(resp.status_code, 200, '被拒后重渲染而非报错')
         self.assertEqual(self._versions(), [1, 2, 3], '被拒时不得改动数据')
 
+    def test_back_link_keeps_stage_round_and_formula(self):
+        """返回配方过程要带上阶段、轮次和当前配方，否则落到别的标签。"""
+        project = Project.objects.create(name='项目回跳', manager=self.user)
+        node = ProjectNode.objects.create(
+            project=project, stage=ProjectStage.MID_TEST, round=1)
+        self.v1.project = project
+        self.v1.project_node = node
+        self.v1.save()
+
+        resp = self.client.get(reverse('formula_edit', kwargs={'pk': self.v1.pk}))
+        self.assertEqual(resp.status_code, 200)
+        expected = (
+            f"{reverse('project_formula_process', kwargs={'pk': project.pk})}"
+            f"?stage=MID_TEST&amp;round=1&amp;formula_id={self.v1.pk}"
+        )
+        self.assertContains(resp, expected)
+        self.assertContains(resp, '返回配方过程')
+
     def test_new_version_inherits_project_and_node(self):
         """新增版本必须带上实验单的项目/项目节点。
 

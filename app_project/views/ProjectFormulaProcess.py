@@ -311,6 +311,7 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
         # 对比矩阵 (全局对比用全阶段配方，单tab对比用当前tab) → DRF 序列化为 JSON 数据契约
         compare_formulas = all_stage_formulas if global_compare else active_formulas
         compare_data = None
+        price_trend_series = []
         if compare_mode and compare_formulas:
             from common_utils.serializers.compare import serialize_compare
             columns, bom_matrix, test_matrix, cpbom_matrix = self._build_comparison_matrices(compare_formulas, material=material)
@@ -319,10 +320,16 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
                 PriceAvgConfig.get().months, project,
             )
         elif active_formulas:
-            # 单配方模式：侧边栏成本徽章、BOM 卡片、色粉卡片、信息卡片的合计成本
-            # 共用一次价格装载（对比模式上面已经预热过了）
+            # 单配方模式：侧边栏成本徽章、BOM 卡片、色粉卡片、信息卡片的合计成本、
+            # 价格走势图共用一次价格装载（对比模式上面已经预热过了）
             from app_formula.services import FormulaCostCalculator
-            FormulaCostCalculator.for_formulas(active_formulas)
+            from app_raw_material.models import Plant
+            calculator = FormulaCostCalculator.for_formulas(active_formulas)
+            if selected_formula:
+                price_trend_series = calculator.price_trend_chart(
+                    selected_formula,
+                    list(Plant.objects.filter(is_active=True)),
+                )['series']
 
         # 客户竞品详细卡片 — 选中竞品配方时展示其关联工单的竞品信息
         selected_competitor_info = None
@@ -393,6 +400,7 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
             'bom_lines': bom_lines,
             'bom_clipboard_main': bom_clipboard_main,
             'bom_clipboard_powder': bom_clipboard_powder,
+            'price_trend_series': price_trend_series,
         })
         return context
 

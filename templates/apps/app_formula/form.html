@@ -42,7 +42,12 @@
                     <!-- 顶部操作按钮 -->
                     <div class="col-auto ms-auto d-print-none">
                         <div class="btn-list">
-                            {% if page_title != '编辑实验配方' %}
+                            {% if page_title == '编辑实验配方' and formula_process_url %}
+                            <a href="{{ formula_process_url }}" class="btn btn-outline-secondary">
+                                <i class="ti ti-arrow-left me-2"></i>
+                                返回配方过程
+                            </a>
+                            {% elif page_title != '编辑实验配方' %}
                             <a href="javascript:history.back()" class="btn btn-outline-secondary">
                                 <i class="ti ti-arrow-left me-2"></i>
                                 返回上页

@@ -327,6 +327,26 @@ class FormulaCostCalculator:
                 trends[str(plant)] = series
         return trends
 
+    def price_trend_chart(self, formula, plants):
+        """配方价格走势图的序列。
+
+        ``series`` 喂给 Highcharts：全局均值在最前，其后是至少 2 个点的工厂，
+        顺序与 ``plants`` 一致。``by_plant`` 留给各工厂成本卡片复用，避免再算一遍。
+        """
+        trend = self.trend(formula)
+        by_plant = self.trend_by_plant(formula, plants)
+        series = []
+        if len(trend) >= 2:
+            series.append({'name': '全局均值', 'data': trend})
+        series.extend(
+            {'name': name, 'data': data} for name, data in by_plant.items()
+        )
+        return {
+            'series': series,
+            'by_plant': by_plant,
+            'has_trend': len(trend) >= 2,
+        }
+
 
 # ==========================================
 # 无状态门面

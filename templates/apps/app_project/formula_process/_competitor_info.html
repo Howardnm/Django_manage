@@ -1,0 +1,47 @@
+{% if selected_competitor_info %}
+<div class="card mb-3">
+    <div class="card-header bg-purple-lt d-flex align-items-center py-2 px-3">
+        <i class="ti ti-target text-purple me-2"></i>
+        <span class="fw-semibold text-purple" style="font-size: 14px;">客户竞品信息</span>
+    </div>
+    <div class="card-body">
+        <div class="row g-3 small">
+            <div class="col-md-4">
+                <span class="text-muted">竞品公司：</span>
+                <strong>{{ selected_competitor_info.company|default:"-" }}</strong>
+            </div>
+            <div class="col-md-4">
+                <span class="text-muted">竞品品牌：</span>
+                <strong>{{ selected_competitor_info.brand|default:"-" }}</strong>
+            </div>
+            <div class="col-md-4">
+                <span class="text-muted">竞品型号/牌号：</span>
+                <strong>{{ selected_competitor_info.model|default:"-" }}</strong>
+            </div>
+            <div class="col-md-4">
+                <span class="text-muted">关联客户：</span>
+                <strong>
+                    {% if selected_competitor_info.customer %}
+                    <a href="{% url 'repo_customer_detail' selected_competitor_info.customer.pk %}" target="_blank" class="text-reset">{{ selected_competitor_info.customer.company_name }}</a>
+                    {% else %}-{% endif %}
+                </strong>
+            </div>
+            <div class="col-md-4">
+                <span class="text-muted">关联工单：</span>
+                <strong>
+                    <a href="{% url 'trial_order_detail' selected_competitor_info.order_pk %}" target="_blank" class="text-reset">{{ selected_competitor_info.order_code }}</a>
+                    <span class="badge ms-1" style="font-size: 10px;">{{ selected_competitor_info.order_status }}</span>
+                </strong>
+            </div>
+            <div class="col-md-4">
+                <span class="text-muted">注塑温度：</span>
+                <strong>{% if selected_competitor_info.injection_temperature %}{{ selected_competitor_info.injection_temperature }}℃{% else %}-{% endif %}</strong>
+            </div>
+            <div class="col-12">
+                <span class="text-muted">注塑前处理：</span>
+                <span>{{ selected_competitor_info.injection_pretreatment|default:"-" }}</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
