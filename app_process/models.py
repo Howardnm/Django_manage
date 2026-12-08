@@ -7,7 +7,7 @@ from app_material.models import MaterialType
 # 【新增】机台型号库
 class MachineModel(models.Model):
     brand = models.CharField("品牌", max_length=50, help_text="如：科倍隆, 南京科亚, 瑞亚")
-    model_name = models.CharField("型号", max_length=50, unique=True, help_text="如：ZSK-26, TE-35")
+    model_name = models.CharField("型号", max_length=50, help_text="如：ZSK-26, TE-35")
     machine_code = models.CharField("机台号", max_length=20, null=True, blank=True)
     equipment_code = models.CharField("设备编号", max_length=50, blank=True)
     voltage_standard = models.CharField("电压标准", max_length=50, blank=True, help_text="如：380V/50Hz")

@@ -27,18 +27,18 @@ def run(ctx: FakeContext) -> None:
     for i in range(COUNT_MACHINES):
         brand = machine_brands[i]
         model_name = f"{brand}-{random.randint(35, 95)}"
-        obj, created = MachineModel.objects.get_or_create(
-            model_name=model_name,
-            defaults={
-                'brand': brand,
-                'machine_code': str(100 + i),
-                'screw_diameter': random.choice([35, 50, 65, 75, 95]),
-                'ld_ratio': random.choice([32, 40, 44, 48, 52]),
-                'motor_power': random.choice([55, 90, 160, 250, 400]),
-                'max_speed': random.choice([600, 800, 1000, 1200]),
-            },
-        )
+        obj = MachineModel.objects.filter(model_name=model_name).first()
+        created = obj is None
         if created:
+            obj = MachineModel.objects.create(
+                model_name=model_name,
+                brand=brand,
+                machine_code=str(100 + i),
+                screw_diameter=random.choice([35, 50, 65, 75, 95]),
+                ld_ratio=random.choice([32, 40, 44, 48, 52]),
+                motor_power=random.choice([55, 90, 160, 250, 400]),
+                max_speed=random.choice([600, 800, 1000, 1200]),
+            )
             obj.suitable_materials.set(pick(ctx.material_types, random.randint(3, 8)))
         machines.append(obj)
     ctx.machines = machines
