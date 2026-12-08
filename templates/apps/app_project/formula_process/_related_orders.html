@@ -11,7 +11,7 @@
     </div>
     <div class="list-group list-group-flush" style="max-height: 30vh; overflow-y: auto;">
         {% for order in related_orders %}
-        <a href="{% url 'trial_order_detail' order.pk %}" target="_blank"
+        <a href="{% url 'trial_order_detail' order.pk %}"
            class="list-group-item list-group-item-action py-2 px-3">
             <div class="d-flex align-items-center gap-2">
                 <span class="badge badge-dot {{ order.status_dot }} me-1"></span>
