@@ -136,10 +136,10 @@
     <table class="table table-bordered table-sm print-sheet-table mb-3">
         <colgroup>
             <col style="width:1%;">
-            <col style="width:8%;">
-            <col style="width:11%;">
             <col style="width:3.5%;">
             <col style="width:4.5%;">
+            <col style="width:8%;">
+            <col style="width:11%;">
             {% for formula in page.formulas %}<col style="width:3%;"><col style="width:3.5%;">{% endfor %}
         </colgroup>
 
@@ -156,10 +156,10 @@
         {# ── BOM 表头 ── #}
         <tr>
             <td class="print-label-bg fw-bold text-nowrap text-center">#</td>
-            <td class="print-label-bg fw-bold text-nowrap text-center">SAP编码</td>
-            <td class="print-label-bg fw-bold text-nowrap text-center">原料名称</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">喂料口</td>
             <td class="print-label-bg fw-bold text-nowrap text-center">分秤</td>
+            <td class="print-label-bg fw-bold text-nowrap text-center">SAP编码</td>
+            <td class="print-label-bg fw-bold text-nowrap text-center">原料名称</td>
             {% for formula in page.formulas %}
             <td class="bg-blue-lt fw-bold text-center">比例%</td>
             <td class="text-center fw-bold">重量Kg</td>
@@ -170,10 +170,10 @@
         {% for row in page.bom_rows %}
         <tr>
             <td class="text-center small fw-bold">{{ row.row_index }}</td>
-            <td class="text-start ps-1 fw-bold">{{ row.sap_code|default:'' }}</td>
-            <td class="text-start ps-1 fw-bold">{{ row.material_name }}{% if row.material_name and row.material_model %} {% endif %}{{ row.material_model|default:'' }}</td>
             <td class="text-start ps-1 small">{{ row.feeding_port_label }}</td>
             <td class="text-start ps-1 small">{{ row.weighing_scale }}</td>
+            <td class="text-start ps-1 fw-bold">{{ row.sap_code|default:'' }}</td>
+            <td class="text-start ps-1 fw-bold">{{ row.material_name }}{% if row.material_name and row.material_model %} {% endif %}{{ row.material_model|default:'' }}</td>
             {% for fd in row.formula_data %}
             <td class="bg-blue-lt fw-bold text-end pe-1">{{ fd.pct|default:'' }}</td>
             <td class="text-end fw-bold pe-1">{{ fd.qty|floatformat:3 }}</td>
