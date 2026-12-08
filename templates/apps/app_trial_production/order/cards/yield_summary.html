@@ -12,32 +12,29 @@
     <div class="card-body p-2">
         {% for fd in formula_details %}
         {% with total=fd.finished_pellet_kg|add:fd.specimen_pellet_kg %}
-        <div class="border rounded p-2 mb-2 {% if forloop.last %}mb-0{% endif %}"
+        <div class="border rounded px-2 py-1 mb-1 {% if forloop.last %}mb-0{% endif %}"
              data-yield-summary="{{ fd.pk }}" data-planned="{{ fd.planned_quantity }}">
-            <div class="d-flex align-items-center gap-2 mb-1">
+            <div class="d-flex align-items-center gap-1 small" style="line-height: 1.1;">
                 <span class="badge bg-azure-lt">v{{ fd.formula.version }}</span>
-                <span class="small fw-bold">{{ fd.formula.name|truncatechars:20 }}</span>
-            </div>
-            <div class="d-flex gap-2 text-center small">
-                <div class="flex-fill bg-light rounded p-1">
-                    <div class="text-muted">计划</div>
-                    <div class="fw-bold">{{ fd.planned_quantity|floatformat:1 }}</div>
+                <div class="flex-fill bg-purple-lt rounded px-1 d-flex justify-content-between">
+                    <span class="fw-bold text-dark">计划</span>
+                    <span class="fw-bold">{{ fd.planned_quantity|floatformat:1 }}</span>
                 </div>
-                <div class="flex-fill bg-blue-lt rounded p-1">
-                    <div class="text-muted">成品</div>
-                    <div class="fw-bold text-green" data-yield-finished>{{ fd.finished_pellet_kg|floatformat:1 }}</div>
+                <div class="flex-fill bg-blue-lt rounded px-1 d-flex justify-content-between">
+                    <span class="fw-bold text-dark">成品</span>
+                    <span class="fw-bold text-green" data-yield-finished>{{ fd.finished_pellet_kg|floatformat:1 }}</span>
                 </div>
-                <div class="flex-fill bg-orange-lt rounded p-1">
-                    <div class="text-muted">样条</div>
-                    <div class="fw-bold text-orange" data-yield-specimen>{{ fd.specimen_pellet_kg|floatformat:1 }}</div>
+                <div class="flex-fill bg-orange-lt rounded px-1 d-flex justify-content-between">
+                    <span class="fw-bold text-dark">样条</span>
+                    <span class="fw-bold text-orange" data-yield-specimen>{{ fd.specimen_pellet_kg|floatformat:1 }}</span>
                 </div>
-                <div class="flex-fill bg-light rounded p-1">
-                    <div class="text-muted">合计</div>
-                    <div class="fw-bold" data-yield-total>{{ total|floatformat:1 }}</div>
+                <div class="flex-fill bg-green-lt rounded px-1 d-flex justify-content-between">
+                    <span class="fw-bold text-dark">合计</span>
+                    <span class="fw-bold" data-yield-total>{{ total|floatformat:1 }}</span>
                 </div>
             </div>
             {% if fd.planned_quantity > 0 %}
-            <div class="progress progress-sm mt-1" style="height: 3px;">
+            <div class="progress progress-sm" style="height: 3px;">
                 <div class="progress-bar {% if total > fd.planned_quantity %}bg-danger{% elif total == fd.planned_quantity %}bg-green{% else %}bg-primary{% endif %}"
                      data-yield-bar
                      style="width: {% widthratio total|floatformat:0 fd.planned_quantity|floatformat:0 100 %}%"></div>
