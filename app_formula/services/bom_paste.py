@@ -1,7 +1,7 @@
-"""把 Excel 粘贴的三列文本识别成配方 BOM 行。
+"""把 Excel 粘贴的文本识别成配方 BOM 行。
 
-列顺序：SAP 编码、原材料名称、比例。只读匹配，不写库。
-SAP 编码是 RawMaterial.warehouse_code。名称不是唯一字段，
+列顺序：SAP 编码、原材料名称、比例。组合料再加替代组、策略、优先级、使用可能性。
+只读匹配，不写库。SAP 编码是 RawMaterial.warehouse_code。名称不是唯一字段，
 低于阈值不自动选中，交给页面手选。
 """
 
@@ -21,15 +21,24 @@ _HEADER_LABELS = {
     '名称', '原材料', '原材料名称', '物料名称', '物料',
     '比例', '比例/份数', '份数', '百分比',
     'g/25kg', '克/25kg',
+    '替代组', '策略', '优先级', '使用可能性', '使用可能性%',
 }
+_STRATEGY_VALUES = {
+    '1': '1',
+    '2': '2',
+    '按用途可能性': '1',
+    '100%检查': '2',
+}
+_GROUP = re.compile(r'^[0-9A-Z]{1,2}$')
 _PERCENT_QUANT = Decimal('0.000001')
 
 
-def parse_bom_paste(text):
+def parse_bom_paste(text, *, group_mode=False):
     """把粘贴文本拆成行。不查库。
 
     返回 {'rows': [...], 'skipped': int, 'error': str | None}。
     超过 MAX_ROWS 时不返回行，只给 error。
+    group_mode 时第 4 到 7 列是替代组、策略、优先级、使用可能性；否则多出来的列丢掉。
     """
     if not isinstance(text, str):
         return {'rows': [], 'skipped': 0, 'error': '请求格式不正确'}
@@ -43,10 +52,11 @@ def parse_bom_paste(text):
     for raw_line in normalized.split('\n'):
         if not raw_line.strip():
             continue
-        sap, name, percentage_raw = _split_columns(raw_line, use_tab)
+        parts = _split_columns(raw_line, use_tab, group_mode)
+        sap, name, percentage_raw = parts[:3]
         if header_pending:
             header_pending = False
-            if _is_header(sap, name, percentage_raw):
+            if _is_header(sap, name, percentage_raw, parts[3:]):
                 continue
         if not sap and not name:
             skipped += 1
@@ -54,22 +64,25 @@ def parse_bom_paste(text):
         if len(rows) >= MAX_ROWS:
             return {'rows': [], 'skipped': skipped, 'error': f'一次最多识别 {MAX_ROWS} 行'}
         percentage = _parse_percentage(percentage_raw)
-        rows.append({
+        row = {
             'sap': sap,
             'name': name,
             'percentage': percentage,
             'percentage_raw': percentage_raw,
             'percentage_valid': percentage is not None,
-        })
+        }
+        if group_mode:
+            row.update(_alt_fields(parts[3:]))
+        rows.append(row)
 
     if not rows:
         return {'rows': [], 'skipped': skipped, 'error': '没有可识别的行'}
     return {'rows': rows, 'skipped': skipped, 'error': None}
 
 
-def recognize_bom_paste(text, user):
+def recognize_bom_paste(text, user, *, group_mode=False):
     """解析并匹配原材料。user 用于套用原材料搜索选择器的权限过滤。"""
-    parsed = parse_bom_paste(text)
+    parsed = parse_bom_paste(text, group_mode=group_mode)
     if parsed['error']:
         return parsed
 
@@ -121,7 +134,7 @@ def recognize_bom_paste(text, user):
             if payload is None:
                 continue
             suggestions.append({**payload, 'score': round(score, 2)})
-        result_rows.append({
+        result = {
             'sap': row['sap'],
             'name': row['name'],
             'percentage': row['percentage'],
@@ -132,36 +145,120 @@ def recognize_bom_paste(text, user):
             'method': row['method'],
             'score': row['score'],
             'name_mismatch': row['name_mismatch'],
-        })
+        }
+        if group_mode:
+            for key in (
+                'alt_group', 'alt_group_raw', 'alt_group_valid',
+                'alt_strategy', 'alt_strategy_raw', 'alt_strategy_valid',
+                'alt_priority', 'alt_priority_raw', 'alt_priority_valid',
+                'usage_percent', 'usage_percent_raw', 'usage_percent_valid',
+            ):
+                result[key] = row[key]
+        result_rows.append(result)
     return {'rows': result_rows, 'skipped': parsed['skipped'], 'error': None}
 
 
-def _split_columns(line, use_tab):
+def _split_columns(line, use_tab, group_mode=False):
+    width = 7 if group_mode else 3
     if use_tab or '\t' in line:
         parts = [part.strip() for part in line.split('\t')]
-        while len(parts) < 3:
+        while len(parts) < width:
             parts.append('')
-        return parts[0], parts[1], parts[2]
+        return tuple(parts[:width])
 
     parts = [part.strip() for part in re.split(r'\s{2,}', line.strip()) if part.strip()]
     if len(parts) >= 3:
-        return parts[0], parts[1], parts[2]
-    if len(parts) == 2:
-        return parts[0], parts[1], ''
+        found = (parts[0], parts[1], parts[2])
+    elif len(parts) == 2:
+        found = (parts[0], parts[1], '')
+    else:
+        tokens = line.split()
+        if len(tokens) >= 2 and _parse_percentage(tokens[-1]) is not None:
+            found = (tokens[0].strip(), ' '.join(tokens[1:-1]).strip(), tokens[-1].strip())
+        elif len(tokens) == 1:
+            found = (tokens[0].strip(), '', '')
+        else:
+            found = ('', '', '')
+    if group_mode:
+        return found + ('', '', '', '')
+    return found
 
-    tokens = line.split()
-    if len(tokens) >= 2 and _parse_percentage(tokens[-1]) is not None:
-        return tokens[0].strip(), ' '.join(tokens[1:-1]).strip(), tokens[-1].strip()
-    if len(tokens) == 1:
-        return tokens[0].strip(), '', ''
-    return '', '', ''
+
+def _alt_fields(parts):
+    """四列都读得出来才算这行的替代信息有效。空着算有效。"""
+    group_raw, strategy_raw, priority_raw, usage_raw = (list(parts) + ['', '', '', ''])[:4]
+    group, group_valid = _parse_group(group_raw)
+    strategy, strategy_valid = _parse_strategy(strategy_raw)
+    priority, priority_valid = _parse_priority(priority_raw)
+    usage, usage_valid = _parse_usage(usage_raw)
+    return {
+        'alt_group': group,
+        'alt_group_raw': group_raw,
+        'alt_group_valid': group_valid,
+        'alt_strategy': strategy,
+        'alt_strategy_raw': strategy_raw,
+        'alt_strategy_valid': strategy_valid,
+        'alt_priority': priority,
+        'alt_priority_raw': priority_raw,
+        'alt_priority_valid': priority_valid,
+        'usage_percent': usage,
+        'usage_percent_raw': usage_raw,
+        'usage_percent_valid': usage_valid,
+    }
 
 
-def _is_header(sap, name, percentage_raw):
+def _parse_group(raw):
+    text = _to_halfwidth(raw or '').strip().upper()
+    if not text:
+        return '', True
+    if _GROUP.match(text):
+        return text, True
+    return '', False
+
+
+def _parse_strategy(raw):
+    text = _fold(raw)
+    if not text:
+        return '', True
+    value = _STRATEGY_VALUES.get(text)
+    if value is None:
+        return '', False
+    return value, True
+
+
+def _parse_priority(raw):
+    text = _to_halfwidth(raw or '').strip()
+    if not text:
+        return '', True
+    if not re.fullmatch(r'\d+', text):
+        return '', False
+    number = int(text)
+    if not 1 <= number <= 99:
+        return '', False
+    return str(number), True
+
+
+def _parse_usage(raw):
+    text = (raw or '').strip()
+    if not text:
+        return None, True
+    parsed = _parse_percentage(text)
+    if parsed is None:
+        return None, False
+    if Decimal(parsed) > Decimal('100'):
+        return None, False
+    decimals = parsed.split('.')[1] if '.' in parsed else ''
+    if len(decimals) > 2:
+        return None, False
+    return parsed, True
+
+
+def _is_header(sap, name, percentage_raw, extras=()):
     """只认表头措辞。SAP 编码里出现 SAP 两个字母不算表头。"""
     if _parse_percentage(percentage_raw) is not None:
         return False
     cells = [_fold(sap), _fold(name), _fold(percentage_raw)]
+    cells.extend(_fold(cell) for cell in extras)
     return any(cell in _HEADER_LABELS for cell in cells if cell)
 
 

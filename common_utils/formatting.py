@@ -59,8 +59,14 @@ def exact_decimal(value):
     return text or '0'
 
 
+_ALT_STRATEGY_LABELS = {
+    '1': '按用途可能性',
+    '2': '100%检查',
+}
+
+
 def clipboard_tsv(rows):
-    """把 (sap, name, number) 拼成粘贴板文本。不加表头。
+    """把一行的格子拼成粘贴板文本。不加表头。
 
     单元格里的 Tab 和换行换成空格，避免一行被拆成多列。空值留空。
     """
@@ -70,22 +76,48 @@ def clipboard_tsv(rows):
     )
 
 
-def bom_lines_clipboard(entries, number_of):
-    """BOM 行 → SAP、名称加型号、调用方格式化后的数字。没有行时返回空串。"""
+def bom_lines_clipboard(entries, number_of, *, group_mode=False):
+    """BOM 行 → SAP、名称加型号、调用方格式化后的数字。没有行时返回空串。
+
+    group_mode 时在后面再加替代组、策略中文、优先级、使用可能性。
+    空值留空。色粉行没有这四列，调用时不要开。
+    """
     rows = []
     for entry in entries:
         material = entry.raw_material
-        number = ''
-        if entry.percentage is not None:
-            number = number_of(entry.percentage)
-            if number is None or number == '-':
-                number = ''
-        rows.append((
+        row = (
             (material.warehouse_code or '') if material is not None else '',
             _material_label(material),
-            number,
-        ))
+            _clipboard_number(entry.percentage, number_of),
+        )
+        if group_mode:
+            row += _alt_cells(entry, number_of)
+        rows.append(row)
     return clipboard_tsv(rows)
+
+
+def _clipboard_number(value, number_of):
+    if value is None:
+        return ''
+    number = number_of(value)
+    if number is None or number == '-':
+        return ''
+    return number
+
+
+def _alt_cells(entry, number_of):
+    strategy = (getattr(entry, 'alt_strategy', None) or '').strip()
+    priority = getattr(entry, 'alt_priority', None)
+    try:
+        priority_text = '' if priority in (None, '') else str(int(priority))
+    except (TypeError, ValueError):
+        priority_text = ''
+    return (
+        (getattr(entry, 'alt_group', None) or '').strip(),
+        _ALT_STRATEGY_LABELS.get(strategy, ''),
+        priority_text,
+        _clipboard_number(getattr(entry, 'usage_percent', None), number_of),
+    )
 
 
 def _material_label(material):

@@ -523,7 +523,7 @@
 {% endif %}
 {% if edit_policy.can_edit_content %}
 <div class="modal modal-blur fade" id="modal-bom-paste" tabindex="-1" aria-hidden="true"
-     data-bs-focus="false" data-url="{% url 'formula_bom_paste' %}">
+     data-bs-focus="false" data-url="{% url 'formula_bom_paste' %}"{% if group_mode %} data-group-mode="1"{% endif %}>
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
@@ -532,7 +532,11 @@
             </div>
             <div class="modal-body">
                 <p class="text-muted small mb-2">
+                    {% if group_mode %}
+                    从 Excel 复制七列后粘贴：SAP编码、原材料名称、比例、替代组、策略、优先级、使用可能性%，以 Tab 分隔。
+                    {% else %}
                     从 Excel 复制三列后粘贴：SAP编码、原材料名称、比例，以 Tab 分隔。
+                    {% endif %}
                     只填还没选原材料的空行，不够再追加，不会覆盖已有原料行。比例写入第 1 列。
                 </p>
                 <textarea class="form-control font-monospace" id="bom-paste-text" rows="6"
@@ -547,6 +551,12 @@
                             <th>粘贴名称</th>
                             <th style="width: 230px;">匹配原材料</th>
                             <th style="width: 70px;">比例</th>
+                            {% if group_mode %}
+                            <th style="width: 70px;">替代组</th>
+                            <th style="width: 120px;">策略</th>
+                            <th style="width: 70px;">优先级</th>
+                            <th style="width: 90px;">使用可能性%</th>
+                            {% endif %}
                             <th style="width: 90px;">状态</th>
                             <th style="width: 50px;"></th>
                         </tr>
@@ -570,6 +580,6 @@
 <script src="{% static 'js/common/card_table_scroll.js' %}"></script>
 <script src="{% static 'js/apps/app_formula/form.js' %}?v=4"></script>
 {% if edit_policy.can_edit_content %}
-<script src="{% static 'js/apps/app_formula/bom_paste.js' %}?v=10"></script>
+<script src="{% static 'js/apps/app_formula/bom_paste.js' %}?v=11"></script>
 {% endif %}
 {% endblock %}

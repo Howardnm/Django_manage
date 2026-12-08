@@ -379,7 +379,9 @@ class LabFormulaDetailView(FormulaAccessMixin, DetailView):
         context['stock_totals'] = RawMaterial.unrestricted_stock_totals(
             line.raw_material_id for line in bom_lines
         )
-        context['bom_clipboard_text'] = bom_lines_clipboard(bom_lines, smart_decimal)
+        context['bom_clipboard_text'] = bom_lines_clipboard(
+            bom_lines, smart_decimal, group_mode=formula.is_group_mode,
+        )
 
         return context
 

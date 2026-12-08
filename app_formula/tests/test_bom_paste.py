@@ -67,6 +67,52 @@ class BomPasteParseTests(TestCase):
     def test_extra_column_is_ignored(self):
         parsed = parse_bom_paste('RM100\t聚丙烯\t60\t备注')
         self.assertEqual(parsed['rows'][0]['percentage'], '60')
+        self.assertNotIn('alt_group', parsed['rows'][0])
+
+    def test_group_mode_reads_strategy_code_and_label(self):
+        text = (
+            'RM100\t聚丙烯\t60\ta\t1\t2\t70%\n'
+            'RM200\t玻纤\t40\tB\t100%检查\t1\t\n'
+            'RM300\t滑石粉\t20\tC\t按用途可能性\t\t30\n'
+        )
+        parsed = parse_bom_paste(text, group_mode=True)
+        self.assertIsNone(parsed['error'])
+        first, second, third = parsed['rows']
+        self.assertEqual(first['alt_group'], 'A')
+        self.assertEqual(first['alt_strategy'], '1')
+        self.assertEqual(first['alt_priority'], '2')
+        self.assertEqual(first['usage_percent'], '70')
+        self.assertTrue(first['alt_strategy_valid'])
+        self.assertEqual(second['alt_strategy'], '2')
+        self.assertEqual(second['alt_priority'], '1')
+        self.assertIsNone(second['usage_percent'])
+        self.assertTrue(second['usage_percent_valid'])
+        self.assertEqual(third['alt_strategy'], '1')
+        self.assertEqual(third['alt_priority'], '')
+        self.assertTrue(third['alt_priority_valid'])
+        self.assertEqual(third['usage_percent'], '30')
+
+    def test_group_mode_skips_header_and_marks_unreadable_strategy(self):
+        text = (
+            'SAP编码\t原材料名称\t比例\t替代组\t策略\t优先级\t使用可能性%\n'
+            'RM100\t聚丙烯\t60\tA\t随便\t1\t\n'
+        )
+        parsed = parse_bom_paste(text, group_mode=True)
+        self.assertEqual(len(parsed['rows']), 1)
+        row = parsed['rows'][0]
+        self.assertEqual(row['sap'], 'RM100')
+        self.assertFalse(row['alt_strategy_valid'])
+        self.assertEqual(row['alt_strategy'], '')
+        self.assertEqual(row['alt_strategy_raw'], '随便')
+
+    def test_group_mode_without_tabs_leaves_alt_columns_empty(self):
+        parsed = parse_bom_paste('RM100 聚丙烯 101L 60', group_mode=True)
+        row = parsed['rows'][0]
+        self.assertEqual(row['percentage'], '60')
+        self.assertEqual(row['alt_group'], '')
+        self.assertTrue(row['alt_strategy_valid'])
+        self.assertEqual(row['alt_priority'], '')
+        self.assertIsNone(row['usage_percent'])
 
     def test_over_two_hundred_rows_is_rejected(self):
         text = '\n'.join(f'C{i}\t料{i}\t1' for i in range(201))

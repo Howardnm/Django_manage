@@ -39,7 +39,9 @@ class BomPasteRecognizeView(FormulaAccessMixin, View):
         if len(text) > _MAX_TEXT:
             return JsonResponse({'error': '内容过长'}, status=400)
         try:
-            result = recognize_bom_paste(text, request.user)
+            result = recognize_bom_paste(
+                text, request.user, group_mode=payload.get('group_mode') is True,
+            )
         except PermissionDenied:
             return JsonResponse({'error': '没有原材料查询权限'}, status=403)
         return JsonResponse(result, status=400 if result.get('error') else 200)

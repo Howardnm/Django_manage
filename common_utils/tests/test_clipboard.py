@@ -39,3 +39,26 @@ class ClipboardTsvTests(SimpleTestCase):
 
     def test_empty_entries_copy_nothing(self):
         self.assertEqual(bom_lines_clipboard([], smart_decimal), '')
+
+    def test_group_mode_appends_alt_columns_and_leaves_blanks_empty(self):
+        material = SimpleNamespace(warehouse_code='SAP-1', name='炭黑', model_name='CB-01')
+        entries = [
+            SimpleNamespace(
+                raw_material=material, percentage=Decimal('2.5'),
+                alt_group='A', alt_strategy='2', alt_priority=1, usage_percent=None,
+            ),
+            SimpleNamespace(
+                raw_material=material, percentage=Decimal('70'),
+                alt_group=' b ', alt_strategy='1', alt_priority=None, usage_percent=Decimal('70'),
+            ),
+            SimpleNamespace(
+                raw_material=material, percentage=Decimal('1'),
+                alt_group='', alt_strategy='', alt_priority=None, usage_percent=None,
+            ),
+        ]
+        text = bom_lines_clipboard(entries, smart_decimal, group_mode=True)
+        self.assertEqual(text.splitlines(), [
+            'SAP-1\t炭黑 CB-01\t2.50\tA\t100%检查\t1\t',
+            'SAP-1\t炭黑 CB-01\t70.00\tb\t按用途可能性\t\t70.00',
+            'SAP-1\t炭黑 CB-01\t1.00\t\t\t\t',
+        ])

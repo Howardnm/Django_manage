@@ -359,7 +359,9 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
             )
             bom_lines = lines
             material_ids = [line.raw_material_id for line in lines]
-            bom_clipboard_main = bom_lines_clipboard(lines, smart_decimal)
+            bom_clipboard_main = bom_lines_clipboard(
+                lines, smart_decimal, group_mode=selected_formula.is_group_mode,
+            )
             try:
                 powder = selected_formula.color_powder_bom
             except ObjectDoesNotExist:

@@ -1,4 +1,5 @@
-/* 配方 BOM 粘贴板：识别 Excel 三列，确认后写入当前页的空行。不提交配方表单。 */
+/* 配方 BOM 粘贴板：识别 Excel 列，确认后写入当前页的空行。不提交配方表单。
+   组合物料模式（data-group-mode）再认替代组、策略、优先级、使用可能性。 */
 document.addEventListener('DOMContentLoaded', function () {
     var modalEl = document.getElementById('modal-bom-paste');
     if (!modalEl) return;
@@ -9,6 +10,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var pctSelector = modalEl.getAttribute('data-pct-selector') || '.percentage-col[data-col="0"] input';
     var maxDecimals = parseInt(modalEl.getAttribute('data-max-decimals') || '6', 10);
     if (!maxDecimals || maxDecimals < 0) maxDecimals = 6;
+    var groupMode = modalEl.getAttribute('data-group-mode') === '1';
     var materialApi = modalEl.getAttribute('data-material-api')
         || window.FORMULA_MATERIAL_API_URL
         || window.MATERIAL_API_URL;
@@ -100,6 +102,45 @@ document.addEventListener('DOMContentLoaded', function () {
         return true;
     }
 
+    function isBlank(raw) {
+        return String(raw == null ? '' : raw).trim() === '';
+    }
+
+    function isValidGroup(raw) {
+        if (isBlank(raw)) return true;
+        return /^[0-9A-Z]{1,2}$/.test(String(raw).trim().toUpperCase());
+    }
+
+    function isValidPriority(raw) {
+        if (isBlank(raw)) return true;
+        var text = normalizePct(raw);
+        if (!/^\d+$/.test(text)) return false;
+        var number = Number(text);
+        return number >= 1 && number <= 99;
+    }
+
+    function isValidUsage(raw) {
+        if (isBlank(raw)) return true;
+        var text = normalizePct(raw);
+        if (!isValidPct(text)) return false;
+        if (Number(text) > 100) return false;
+        var decimals = text.split('.')[1] || '';
+        return decimals.length <= 2;
+    }
+
+    function groupCellsOk(row) {
+        if (!groupMode) return true;
+        var group = row.querySelector('.bom-paste-group');
+        var strategy = row.querySelector('.bom-paste-strategy');
+        var priority = row.querySelector('.bom-paste-priority');
+        var usage = row.querySelector('.bom-paste-usage');
+        return isValidGroup(group.value)
+            && (strategy.value === '' || strategy.value === '1' || strategy.value === '2')
+            && !strategy.classList.contains('is-invalid')
+            && isValidPriority(priority.value)
+            && isValidUsage(usage.value);
+    }
+
     function badge(text, className) {
         var span = document.createElement('span');
         span.className = 'badge ' + className;
@@ -140,7 +181,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         var ready = Array.prototype.every.call(rows, function (row) {
             var pct = row.querySelector('.bom-paste-pct');
-            return row._match && row._match.value && isValidPct(pct.value);
+            return row._match && row._match.value && isValidPct(pct.value) && groupCellsOk(row);
         });
         importBtn.disabled = !ready;
     }
@@ -275,6 +316,8 @@ document.addEventListener('DOMContentLoaded', function () {
             pctCell.appendChild(pct);
             row.appendChild(pctCell);
 
+            if (groupMode) appendGroupCells(row, item);
+
             var statusCell = document.createElement('td');
             statusCell.className = 'bom-paste-status';
             row.appendChild(statusCell);
@@ -297,6 +340,63 @@ document.addEventListener('DOMContentLoaded', function () {
             bindPreviewSelect(row, select, item.match, item.suggestions);
         });
         refreshImport();
+    }
+
+    function watchGroupInput(input, valid) {
+        input.classList.add('form-control', 'form-control-sm');
+        input.classList.toggle('is-invalid', !valid(input.value));
+        input.addEventListener('input', function () {
+            input.classList.toggle('is-invalid', !valid(input.value));
+            refreshImport();
+        });
+    }
+
+    function appendGroupCells(row, item) {
+        var group = document.createElement('input');
+        group.type = 'text';
+        group.className = 'bom-paste-group';
+        group.maxLength = 2;
+        group.value = item.alt_group_valid ? (item.alt_group || '') : (item.alt_group_raw || '');
+        watchGroupInput(group, isValidGroup);
+
+        var strategy = document.createElement('select');
+        strategy.className = 'form-select form-select-sm bom-paste-strategy';
+        [
+            ['', ''],
+            ['1', '按用途可能性'],
+            ['2', '100%检查']
+        ].forEach(function (pair) {
+            var option = document.createElement('option');
+            option.value = pair[0];
+            option.textContent = pair[1];
+            strategy.appendChild(option);
+        });
+        strategy.value = item.alt_strategy_valid ? (item.alt_strategy || '') : '';
+        strategy.classList.toggle('is-invalid', !item.alt_strategy_valid);
+        strategy.addEventListener('change', function () {
+            strategy.classList.remove('is-invalid');
+            refreshImport();
+        });
+
+        var priority = document.createElement('input');
+        priority.type = 'text';
+        priority.className = 'bom-paste-priority';
+        priority.value = item.alt_priority_valid ? (item.alt_priority || '') : (item.alt_priority_raw || '');
+        watchGroupInput(priority, isValidPriority);
+
+        var usage = document.createElement('input');
+        usage.type = 'text';
+        usage.className = 'bom-paste-usage';
+        usage.value = item.usage_percent_valid
+            ? (item.usage_percent || '')
+            : (item.usage_percent_raw || '');
+        watchGroupInput(usage, isValidUsage);
+
+        [group, strategy, priority, usage].forEach(function (control) {
+            var td = document.createElement('td');
+            td.appendChild(control);
+            row.appendChild(td);
+        });
     }
 
     function cell(text) {
@@ -335,12 +435,35 @@ document.addEventListener('DOMContentLoaded', function () {
             pct.value = normalizePct(item.percentage);
             pct.dispatchEvent(new Event('input', {bubbles: true}));
         }
+        if (!groupMode) return;
+        setNamed(row, 'alt_group', item.alt_group);
+        setNamed(row, 'alt_strategy', item.alt_strategy);
+        setNamed(row, 'alt_priority', item.alt_priority);
+        setNamed(row, 'usage_percent', item.usage_percent);
+    }
+
+    function setNamed(row, suffix, value) {
+        var input = row.querySelector('[name$="-' + suffix + '"]');
+        if (!input) return;
+        input.value = value == null ? '' : value;
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+        input.dispatchEvent(new Event('change', {bubbles: true}));
     }
 
     function previewItems() {
         return Array.prototype.map.call(tbody.querySelectorAll('tr'), function (row) {
             var pct = row.querySelector('.bom-paste-pct');
-            return {match: row._match, percentage: pct.value};
+            var item = {match: row._match, percentage: pct.value};
+            if (!groupMode) return item;
+            var group = row.querySelector('.bom-paste-group');
+            var strategy = row.querySelector('.bom-paste-strategy');
+            var priority = row.querySelector('.bom-paste-priority');
+            var usage = row.querySelector('.bom-paste-usage');
+            item.alt_group = group.value.trim().toUpperCase();
+            item.alt_strategy = strategy.value;
+            item.alt_priority = isBlank(priority.value) ? '' : normalizePct(priority.value);
+            item.usage_percent = isBlank(usage.value) ? '' : normalizePct(usage.value);
+            return item;
         });
     }
 
@@ -355,7 +478,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 'X-Requested-With': 'XMLHttpRequest',
                 'Accept': 'application/json'
             },
-            body: JSON.stringify({text: textarea.value})
+            body: JSON.stringify(groupMode ? {text: textarea.value, group_mode: true} : {text: textarea.value})
         }).then(function (response) {
             return response.json().then(function (data) {
                 return {ok: response.ok, data: data || {}};
@@ -400,7 +523,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     importBtn.addEventListener('click', function () {
         var items = previewItems().filter(function (item) {
-            return item.match && item.match.value && isValidPct(item.percentage);
+            if (!(item.match && item.match.value && isValidPct(item.percentage))) return false;
+            if (!groupMode) return true;
+            return isValidGroup(item.alt_group)
+                && (item.alt_strategy === '' || item.alt_strategy === '1' || item.alt_strategy === '2')
+                && isValidPriority(item.alt_priority)
+                && isValidUsage(item.usage_percent);
         });
         if (!items.length) return;
         var imported = items.length;

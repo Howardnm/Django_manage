@@ -2,6 +2,7 @@
 
 from django.urls import reverse
 
+from app_formula.models import FormulaBOM
 from app_raw_material.tests.test_bom_stock_pages import BomStockPageTests
 
 
@@ -35,3 +36,18 @@ class BomClipboardPageTests(BomStockPageTests):
         self.assertTrue(powder)
         self.assertTrue(all(line.split('\t')[2] == '2.5' for line in powder))
         self.assertIn('A01005000021\tSTK-ROUND STK-ROUND\t2.5', page.context['bom_clipboard_powder'])
+
+    def test_group_mode_detail_copies_alt_columns(self):
+        self.formula.is_group_mode = True
+        self.formula.save(update_fields=['is_group_mode'])
+        FormulaBOM.objects.filter(formula=self.formula, raw_material=self.down).update(
+            alt_group='A', alt_strategy='2', alt_priority=2,
+        )
+        FormulaBOM.objects.filter(formula=self.formula, raw_material=self.rounded).update(
+            alt_group='A', alt_strategy='2', alt_priority=1,
+        )
+        page = self.client.get(reverse('formula_detail', kwargs={'pk': self.formula.pk}))
+        lines = [line.split('\t') for line in page.context['bom_clipboard_text'].splitlines()]
+        self.assertEqual(lines[0], ['A01005000021', 'STK-ROUND STK-ROUND', '2.50', 'A', '100%检查', '1', ''])
+        self.assertEqual(lines[1][3:], ['', '', '', ''])
+        self.assertEqual(lines[2], ['A01005000022', 'STK-DOWN STK-DOWN', '2.50', 'A', '100%检查', '2', ''])
