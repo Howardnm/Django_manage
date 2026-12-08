@@ -49,6 +49,79 @@ def _priority_rank(value):
         return (1, 0)
 
 
+def _group_name(value):
+    return '' if value is None else str(value).strip().upper()
+
+
+def bom_line_sort_key(line):
+    """明细表的排序键：类别排序号、原料名称、喂料口、分秤。没选原料时返回 None。"""
+    raw = getattr(line, 'raw_material', None)
+    if raw is None:
+        return None
+    category = getattr(raw, 'category', None)
+    return (
+        category.order if category is not None else 0,
+        raw.name or '',
+        getattr(line, 'feeding_port', None) or '',
+        getattr(line, 'weighing_scale', None) or '',
+    )
+
+
+def cluster_alt_groups(rows, *, group_of, priority_of, sort_key_of):
+    """组合料明细：同一替代组贴成一块，块的位置跟代表行。
+
+    组内先按优先级从小到大，没填的在后；优先级相同再按排序键。
+    代表行是组内排完的第一行。块与块按代表行的排序键排，键相同保持原来的先后。
+    排序键为 None 的行不参与，按原顺序留在表尾。
+    """
+    placed = []
+    tail = []
+    for index, row in enumerate(rows):
+        key = sort_key_of(row)
+        if key is None:
+            tail.append(row)
+            continue
+        placed.append((index, row, key))
+
+    singles = []
+    blocks = {}
+    for index, row, key in placed:
+        group = _group_name(group_of(row))
+        if not group:
+            singles.append((index, row, key))
+            continue
+        blocks.setdefault(group, []).append((index, row, key))
+
+    chunks = [(key, index, [row]) for index, row, key in singles]
+    for members in blocks.values():
+        members.sort(key=lambda item: (
+            _priority_rank(priority_of(item[1])),
+            item[2],
+            item[0],
+        ))
+        head_index, _head, head_key = members[0]
+        chunks.append((head_key, head_index, [item[1] for item in members]))
+    chunks.sort(key=lambda item: (item[0], item[1]))
+    ordered = [row for _key, _index, members in chunks for row in members]
+    ordered.extend(tail)
+    return ordered
+
+
+def ordered_bom_lines(formula):
+    """明细表和剪贴板用的行序。只有组合料把替代组收成块。"""
+    lines = list(formula.bom_lines.all())
+    group_of = lambda line: line.alt_group
+    priority_of = lambda line: line.alt_priority
+    if not getattr(formula, 'is_group_mode', False):
+        return order_alt_members(lines, group_of=group_of, priority_of=priority_of)
+    return cluster_alt_groups(
+        lines,
+        group_of=group_of,
+        priority_of=priority_of,
+        sort_key_of=bom_line_sort_key,
+    )
+
+
 def order_alt_members(rows, *, group_of, priority_of):
     """同一替代组占住的位置按优先级正序重填，其它行留在原位。
 

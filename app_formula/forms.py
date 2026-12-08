@@ -1,7 +1,10 @@
+from types import SimpleNamespace
+
 from django import forms
 from django.forms import inlineformset_factory, BaseInlineFormSet
 from app_formula.services.alt_groups import (
-    MAX_ALT_MEMBERS, AltGroupError, order_alt_members, validate_alt_rows,
+    MAX_ALT_MEMBERS, AltGroupError, bom_line_sort_key, cluster_alt_groups,
+    order_alt_members, validate_alt_rows,
 )
 from common_utils.filters import TablerFormMixin
 from common_utils.forms import RgbColorWidget
@@ -11,6 +14,17 @@ from app_material.models import TestConfig
 from app_raw_material.models import RawMaterial
 from app_basic_research.models import ResearchProject
 from app_project.models import Project, ProjectNode
+
+
+def _form_sort_key(form, materials):
+    raw = materials.get(_coerce_pk(form['raw_material'].value()))
+    if raw is None:
+        return None
+    return bom_line_sort_key(SimpleNamespace(
+        raw_material=raw,
+        feeding_port=form['feeding_port'].value(),
+        weighing_scale=form['weighing_scale'].value(),
+    ))
 
 
 def _coerce_pk(value):
@@ -377,13 +391,43 @@ class BaseFormulaTestResultFormSet(BaseInlineFormSet):
                         )
 
 class BaseFormulaBOMFormSet(BaseInlineFormSet):
+    group_mode = False
+
     def display_forms(self):
-        """模板展示用。同一替代组占住的行按优先级正序，保存仍用原来的下标。"""
-        return order_alt_members(
+        """模板展示用。保存仍用原来的下标。
+
+        组合料把同一替代组收成一块，块跟代表行走。普通配方只在组内换位。
+        """
+        group_of = lambda form: form['alt_group'].value()
+        priority_of = lambda form: form['alt_priority'].value()
+        if not self._display_group_mode():
+            return order_alt_members(self.forms, group_of=group_of, priority_of=priority_of)
+        materials = self._display_materials()
+        return cluster_alt_groups(
             self.forms,
-            group_of=lambda form: form['alt_group'].value(),
-            priority_of=lambda form: form['alt_priority'].value(),
+            group_of=group_of,
+            priority_of=priority_of,
+            sort_key_of=lambda form: _form_sort_key(form, materials),
         )
+
+    def _display_group_mode(self):
+        instance = getattr(self, 'instance', None)
+        if getattr(instance, 'pk', None) and getattr(instance, 'is_group_mode', False):
+            return True
+        return bool(self.group_mode)
+
+    def _display_materials(self):
+        ids = []
+        for form in self.forms:
+            raw = _coerce_pk(form['raw_material'].value())
+            if raw is not None:
+                ids.append(raw)
+        if not ids:
+            return {}
+        return {
+            material.pk: material
+            for material in RawMaterial.objects.filter(pk__in=ids).select_related('category')
+        }
 
     def clean(self):
         super().clean()

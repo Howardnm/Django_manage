@@ -35,10 +35,10 @@ class PublishMappingTests(TestCase):
             code="P-PUB", name="发布映射项目", manager=cls.user, material=cls.finished,
         )
 
-    def _formula(self, code="L-PUB"):
+    def _formula(self, code="L-PUB", *, group_mode=False):
         return LabFormula.objects.create(
             name="映射配方", code=code, material_type=self.material_type,
-            project=self.project, creator=self.user,
+            project=self.project, creator=self.user, is_group_mode=group_mode,
         )
 
     def _raw(self, name, code, category):
@@ -399,6 +399,33 @@ class PublishMappingTests(TestCase):
         plain = next(row for row in same if row["menge"] == "400000.000")
         self.assertEqual(grouped["ai_group"], "A")
         self.assertNotIn("ai_group", plain)
+
+    def test_group_mode_puts_the_block_with_the_priority_one_row(self):
+        formula = self._formula("L-ALT-ORDER", group_mode=True)
+        self._group(
+            self._line(
+                formula, self._raw("A-EARLY", "A-EARLY", self.resin), "60", "2_SIDE_1",
+            ),
+            "A", "2", priority=2,
+        )
+        self._line(formula, self._raw("M-PLAIN", "A-PLAIN", self.filler), "40")
+        self._group(
+            self._line(formula, self._raw("Z-LATE", "A-LATE", self.filler), "60"),
+            "A", "2", priority=1,
+        )
+
+        lines = build_sap_lines(
+            formula, bmeng=Decimal("1000"), datuv="2026-10-26",
+            stlst="", stktx="", ztext="", merge_color=False,
+        )
+
+        self.assertEqual(
+            [row["idnrk"] for row in lines],
+            ["A-PLAIN", "A-LATE", "A-EARLY"],
+        )
+        self.assertEqual([row["posnr"] for row in lines], ["0010", "0020", "0030"])
+        self.assertEqual(lines[1]["ai_prio"], "1")
+        self.assertEqual(lines[2]["ai_prio"], "2")
 
     def test_fractional_usage_is_refused(self):
         formula = self._formula("L-ALT-FRAC")

@@ -7,6 +7,7 @@ from django.db.models import Prefetch, Q
 from common_utils.formatting import exact_decimal
 
 from app_formula.models import ColorPowderBOM, ColorPowderBOMEntry, FormulaBOM, LabFormula
+from app_formula.services.alt_groups import ordered_bom_lines
 from app_material.models import MaterialLibrary
 from app_raw_material.models import Plant, RawMaterial
 
@@ -161,6 +162,13 @@ def _group_formulas(formulas) -> list[dict]:
     return [groups[code] for code in order]
 
 
+def _ordered_main(formula):
+    """组合料跟明细表同一套。普通配方用查询时已经排好的喂料口顺序。"""
+    if formula.is_group_mode:
+        return ordered_bom_lines(formula)
+    return formula.bom_lines.all()
+
+
 def _version_payload(formula) -> dict:
     color_lines = _color_lines(formula)
     return {
@@ -169,7 +177,9 @@ def _version_payload(formula) -> dict:
         "name": formula.name,
         "is_mature": formula.is_mature,
         "has_color_bom": color_lines is not None,
-        "main_lines": [_entry_payload(entry) for entry in formula.bom_lines.all()],
+        "main_lines": [
+            _entry_payload(entry) for entry in _ordered_main(formula)
+        ],
         "color_lines": color_lines or [],
     }
 

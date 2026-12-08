@@ -148,6 +148,37 @@ class FinishedBomApiTests(TestCase):
         self.assertIsNone(blended["alt_priority"])
         self.assertEqual(blended["usage_percent"], "70")
 
+    def test_group_mode_tree_clusters_by_the_priority_one_row(self):
+        filler = RawMaterialType.objects.create(name="接口-填充", order=2)
+        late = RawMaterial.objects.create(
+            name="晚料", warehouse_code="A-API-LATE", category=filler,
+        )
+        early = RawMaterial.objects.create(
+            name="早料", warehouse_code="A-API-EARLY", category=self.raw_type,
+        )
+        formula = LabFormula.objects.create(
+            name="组合料版", code="L-GROUP-API", material_type=self.material_type,
+            project=self.project, project_node=self.node, version=1,
+            is_group_mode=True, creator=self.user,
+        )
+        FormulaBOM.objects.create(
+            formula=formula, raw_material=early, percentage=Decimal("60"),
+            feeding_port="2_SIDE_1", alt_group="A", alt_strategy="2", alt_priority=2,
+        )
+        FormulaBOM.objects.create(
+            formula=formula, raw_material=self.raw, percentage=Decimal("40"),
+        )
+        FormulaBOM.objects.create(
+            formula=formula, raw_material=late, percentage=Decimal("60"),
+            alt_group="A", alt_strategy="2", alt_priority=1,
+        )
+
+        response = self.client.get(reverse("finished-bom-list"), {"sap_code": "A-API-01"})
+        stage = response.json()["projects"][0]["nodes"][0]
+        experiment = next(item for item in stage["formulas"] if item["code"] == "L-GROUP-API")
+        codes = [row["warehouse_code"] for row in experiment["versions"][0]["main_lines"]]
+        self.assertEqual(codes, ["A-API-RAW", "A-API-LATE", "A-API-EARLY"])
+
     def test_plants_skip_inactive(self):
         response = self.client.get(reverse("finished-bom-plants"))
         codes = [row["code"] for row in response.json()["results"]]

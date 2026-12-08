@@ -7,6 +7,7 @@ from django.test import SimpleTestCase
 
 from app_formula.services.alt_groups import (
     AltGroupError,
+    cluster_alt_groups,
     dose_shares,
     order_alt_members,
     validate_alt_rows,
@@ -186,3 +187,46 @@ class AltGroupOrderTests(SimpleTestCase):
             _line(raw_material_id=3, alt_group='A', alt_priority='  '),
         ]
         self.assertEqual(_ids(_by_priority(rows)), [1, 2, 3])
+
+
+def _clustered(rows):
+    return cluster_alt_groups(
+        rows,
+        group_of=lambda row: row.alt_group,
+        priority_of=lambda row: row.alt_priority,
+        sort_key_of=lambda row: row.sort_key,
+    )
+
+
+class AltGroupClusterTests(SimpleTestCase):
+
+    def test_group_follows_the_priority_one_row_not_the_substitute(self):
+        rows = [
+            _line(raw_material_id=1, alt_group='A', alt_priority=2, sort_key=(0, '早', '1_MAIN', 'A')),
+            _line(raw_material_id=9, sort_key=(1, '中', '1_MAIN', 'A')),
+            _line(raw_material_id=2, alt_group='a', alt_priority=1, sort_key=(2, '晚', '2_SIDE', 'B')),
+        ]
+        self.assertEqual(_ids(_clustered(rows)), [9, 2, 1])
+
+    def test_blank_group_uses_the_smallest_sort_key(self):
+        rows = [
+            _line(raw_material_id=1, alt_group='A', alt_priority=None, sort_key=(2, '乙', '1', 'A')),
+            _line(raw_material_id=9, sort_key=(1, '甲', '1', 'A')),
+            _line(raw_material_id=2, alt_group='A', alt_priority='', sort_key=(0, '丙', '9', 'Z')),
+        ]
+        self.assertEqual(_ids(_clustered(rows)), [2, 1, 9])
+
+    def test_rows_without_a_sort_key_stay_at_the_tail(self):
+        rows = [
+            _line(raw_material_id=1, sort_key=None),
+            _line(raw_material_id=2, sort_key=(1, '甲', '1', 'A')),
+            _line(raw_material_id=3, sort_key=None),
+        ]
+        self.assertEqual(_ids(_clustered(rows)), [2, 1, 3])
+
+    def test_equal_keys_keep_original_order(self):
+        rows = [
+            _line(raw_material_id=1, sort_key=(1, '甲', '1', 'A')),
+            _line(raw_material_id=2, sort_key=(1, '甲', '1', 'A')),
+        ]
+        self.assertEqual(_ids(_clustered(rows)), [1, 2])

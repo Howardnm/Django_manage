@@ -12,7 +12,7 @@ from common_utils.state_machine import InvalidStateTransition
 from app_project.mixins import ProjectAccessMixin
 from app_project.models import Project, ProjectStage, ProjectNode
 from app_formula.models import LabFormula, FormulaTestResult
-from app_formula.services.alt_groups import order_alt_members
+from app_formula.services.alt_groups import ordered_bom_lines
 from app_material.models import TestConfig
 from app_trial_production.models.production_order import ProductionOrderFormulaDetail
 
@@ -359,11 +359,7 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
             from common_utils.formatting import (
                 bom_lines_clipboard, exact_decimal, smart_decimal,
             )
-            lines = order_alt_members(
-                selected_formula.bom_lines.all(),
-                group_of=lambda line: line.alt_group,
-                priority_of=lambda line: line.alt_priority,
-            )
+            lines = ordered_bom_lines(selected_formula)
             bom_lines = lines
             material_ids = [line.raw_material_id for line in lines]
             bom_clipboard_main = bom_lines_clipboard(

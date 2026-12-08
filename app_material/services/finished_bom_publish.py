@@ -12,6 +12,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from app_formula.models import ColorPowderBOM, LabFormula
+from app_formula.services.alt_groups import ordered_bom_lines
 from app_raw_material.models import RawMaterial
 from app_sap_services.services.bom import create_bom, update_bom
 
@@ -107,7 +108,7 @@ def build_sap_lines(
     packaging_qty: Decimal | None = None,
 ) -> list[dict]:
     """本地行 → ``create_bom`` / ``update_bom`` 的 ``lines``。"""
-    entries = _ordered(formula.bom_lines.all())
+    entries = _ordered_main(formula)
     if merge_color:
         color = _color_bom(formula)
         if color is not None:
@@ -186,7 +187,10 @@ def _append_packaging(rows, *, code, qty, base, datuv, stlst, stktx, ztext, ausc
 def _load_formula(formula_id: int) -> LabFormula:
     return (
         LabFormula.objects.select_related("project__material")
-        .prefetch_related("bom_lines__raw_material", "color_powder_bom__entries__raw_material")
+        .prefetch_related(
+            "bom_lines__raw_material__category",
+            "color_powder_bom__entries__raw_material",
+        )
         .get(pk=formula_id)
     )
 
@@ -196,6 +200,16 @@ def _color_bom(formula):
         return formula.color_powder_bom
     except ColorPowderBOM.DoesNotExist:
         return None
+
+
+def _ordered_main(formula) -> list:
+    """组合料跟明细表同一套：替代组贴成一块，块跟优先级最高的那一行。
+
+    普通配方仍按喂料口、分秤、类别、名称、主键。色粉没有替代组，继续走这套。
+    """
+    if formula.is_group_mode:
+        return ordered_bom_lines(formula)
+    return _ordered(formula.bom_lines.all())
 
 
 def _ordered(entries) -> list:

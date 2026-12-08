@@ -48,6 +48,10 @@ class BomClipboardPageTests(BomStockPageTests):
         )
         page = self.client.get(reverse('formula_detail', kwargs={'pk': self.formula.pk}))
         lines = [line.split('\t') for line in page.context['bom_clipboard_text'].splitlines()]
-        self.assertEqual(lines[0], ['A01005000021', 'STK-ROUND STK-ROUND', '2.50', 'A', '100%检查', '1', ''])
-        self.assertEqual(lines[1][3:], ['', '', '', ''])
-        self.assertEqual(lines[2], ['A01005000022', 'STK-DOWN STK-DOWN', '2.50', 'A', '100%检查', '2', ''])
+        # 组跟优先级 1 的 STK-ROUND 走，STK-DOWN 贴在它后面，不按自己的名称排到最前。
+        self.assertEqual(lines, [
+            ['A01005000024', 'STK-NONE STK-NONE', '2.50', '', '', '', ''],
+            ['A01005000021', 'STK-ROUND STK-ROUND', '2.50', 'A', '100%检查', '1', ''],
+            ['A01005000022', 'STK-DOWN STK-DOWN', '2.50', 'A', '100%检查', '2', ''],
+            ['A01005000023', 'STK-ZERO STK-ZERO', '2.50', '', '', '', ''],
+        ])
