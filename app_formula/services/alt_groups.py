@@ -39,6 +39,41 @@ def _blank(value):
     return value is None or value == ''
 
 
+def _priority_rank(value):
+    """有数字的在前，从小到大。空的和读不出来的排在后面。"""
+    if value is None or (isinstance(value, str) and not str(value).strip()):
+        return (1, 0)
+    try:
+        return (0, int(value))
+    except (TypeError, ValueError):
+        return (1, 0)
+
+
+def order_alt_members(rows, *, group_of, priority_of):
+    """同一替代组占住的位置按优先级正序重填，其它行留在原位。
+
+    组名去空格并转大写。空优先级靠后；优先级相同或都为空时，保持原来的相对顺序。
+    返回新列表，不改传入的顺序。
+    """
+    rows = list(rows)
+    slots = {}
+    for index, row in enumerate(rows):
+        group = group_of(row)
+        group = '' if group is None else str(group).strip().upper()
+        if not group:
+            continue
+        slots.setdefault(group, []).append(index)
+    ordered = list(rows)
+    for indexes in slots.values():
+        members = sorted(
+            (rows[index] for index in indexes),
+            key=lambda row: _priority_rank(priority_of(row)),
+        )
+        for index, member in zip(indexes, members):
+            ordered[index] = member
+    return ordered
+
+
 def validate_alt_rows(rows):
     """同一替代组至少两行，份数相同、策略相同。
 

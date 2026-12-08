@@ -10,6 +10,7 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Subquery, OuterRef, DecimalField, Q
 
 from app_formula.models import LabFormula, FormulaBOM, FormulaTestResult
+from app_formula.services.alt_groups import order_alt_members
 from app_formula.forms import LabFormulaForm, FormulaBOMFormSet, FormulaTestResultFormSet
 from app_formula.utils.filters import LabFormulaFilter
 from app_formula.mixins import FormulaAccessMixin
@@ -369,7 +370,12 @@ class LabFormulaDetailView(FormulaAccessMixin, DetailView):
             })
         context['plant_costs'] = plant_costs
         from common_utils.formatting import bom_lines_clipboard, smart_decimal
-        bom_lines = list(formula.bom_lines.all())
+        bom_lines = order_alt_members(
+            formula.bom_lines.all(),
+            group_of=lambda line: line.alt_group,
+            priority_of=lambda line: line.alt_priority,
+        )
+        context['bom_lines'] = bom_lines
         context['stock_totals'] = RawMaterial.unrestricted_stock_totals(
             line.raw_material_id for line in bom_lines
         )

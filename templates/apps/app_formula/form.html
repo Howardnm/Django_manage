@@ -283,7 +283,7 @@
                             </thead>
                             <tbody id="bom-formset">
                             {{ bom_formset.management_form }}
-                            {% for form in bom_formset %}
+                            {% for form in bom_formset.display_forms %}
                                 <tr class="bom-form {% if form.errors %}table-danger{% endif %}">
                                     {{ form.id }}
                                     <td>

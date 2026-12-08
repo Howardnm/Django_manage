@@ -47,7 +47,7 @@
                         </tr>
                         </thead>
                         <tbody>
-                        {% for item in formula.bom_lines.all %}
+                        {% for item in bom_lines %}
                             <tr>
                                 <td><span class="badge bg-secondary-lt">{{ item.get_feeding_port_display }}</span></td>
                                 <td><span class="badge bg-blue-lt">{{ item.raw_material.category.name }}</span></td>

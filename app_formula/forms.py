@@ -1,6 +1,8 @@
 from django import forms
 from django.forms import inlineformset_factory, BaseInlineFormSet
-from app_formula.services.alt_groups import MAX_ALT_MEMBERS, AltGroupError, validate_alt_rows
+from app_formula.services.alt_groups import (
+    MAX_ALT_MEMBERS, AltGroupError, order_alt_members, validate_alt_rows,
+)
 from common_utils.filters import TablerFormMixin
 from common_utils.forms import RgbColorWidget
 from .models import LabFormula, FormulaBOM, FormulaTestResult
@@ -375,6 +377,14 @@ class BaseFormulaTestResultFormSet(BaseInlineFormSet):
                         )
 
 class BaseFormulaBOMFormSet(BaseInlineFormSet):
+    def display_forms(self):
+        """模板展示用。同一替代组占住的行按优先级正序，保存仍用原来的下标。"""
+        return order_alt_members(
+            self.forms,
+            group_of=lambda form: form['alt_group'].value(),
+            priority_of=lambda form: form['alt_priority'].value(),
+        )
+
     def clean(self):
         super().clean()
         if any(self.errors):

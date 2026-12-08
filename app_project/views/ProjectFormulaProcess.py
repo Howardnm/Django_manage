@@ -12,6 +12,7 @@ from common_utils.state_machine import InvalidStateTransition
 from app_project.mixins import ProjectAccessMixin
 from app_project.models import Project, ProjectStage, ProjectNode
 from app_formula.models import LabFormula, FormulaTestResult
+from app_formula.services.alt_groups import order_alt_members
 from app_material.models import TestConfig
 from app_trial_production.models.production_order import ProductionOrderFormulaDetail
 
@@ -346,11 +347,17 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
         stock_totals = {}
         bom_clipboard_main = ''
         bom_clipboard_powder = ''
+        bom_lines = []
         if selected_formula and not compare_mode:
             from common_utils.formatting import (
                 bom_lines_clipboard, exact_decimal, smart_decimal,
             )
-            lines = list(selected_formula.bom_lines.all())
+            lines = order_alt_members(
+                selected_formula.bom_lines.all(),
+                group_of=lambda line: line.alt_group,
+                priority_of=lambda line: line.alt_priority,
+            )
+            bom_lines = lines
             material_ids = [line.raw_material_id for line in lines]
             bom_clipboard_main = bom_lines_clipboard(lines, smart_decimal)
             try:
@@ -381,6 +388,7 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
             'selected_competitor_info': selected_competitor_info,
             'avg_months': PriceAvgConfig.get().months,
             'stock_totals': stock_totals,
+            'bom_lines': bom_lines,
             'bom_clipboard_main': bom_clipboard_main,
             'bom_clipboard_powder': bom_clipboard_powder,
         })

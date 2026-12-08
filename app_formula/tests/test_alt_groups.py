@@ -8,6 +8,7 @@ from django.test import SimpleTestCase
 from app_formula.services.alt_groups import (
     AltGroupError,
     dose_shares,
+    order_alt_members,
     validate_alt_rows,
 )
 from app_formula.services.cost_service import weighted_unit_cost
@@ -148,3 +149,40 @@ class AltGroupDoseTests(SimpleTestCase):
         shares = [share for _line, share in doses]
         self.assertEqual(shares, [Decimal('42'), Decimal('18')])
         self.assertEqual(sum(shares, Decimal('0')), Decimal('60'))
+
+
+def _ids(rows):
+    return [row.raw_material_id for row in rows]
+
+
+def _by_priority(rows):
+    return order_alt_members(
+        rows,
+        group_of=lambda row: row.alt_group,
+        priority_of=lambda row: row.alt_priority,
+    )
+
+
+class AltGroupOrderTests(SimpleTestCase):
+
+    def test_members_fill_their_own_slots_by_priority(self):
+        rows = [
+            _line(raw_material_id=1, alt_group='A', alt_priority=3),
+            _line(raw_material_id=9),
+            _line(raw_material_id=2, alt_group='a', alt_priority=None),
+            _line(raw_material_id=3, alt_group='B', alt_priority=2),
+            _line(raw_material_id=4, alt_group='A', alt_priority=1),
+            _line(raw_material_id=5, alt_group='B', alt_priority=1),
+            _line(raw_material_id=6, alt_group='A', alt_priority='2'),
+        ]
+        ordered = _by_priority(rows)
+        self.assertEqual(_ids(ordered), [4, 9, 6, 5, 1, 3, 2])
+        self.assertEqual(_ids(rows), [1, 9, 2, 3, 4, 5, 6])
+
+    def test_blank_priorities_keep_their_order(self):
+        rows = [
+            _line(raw_material_id=1, alt_group='A', alt_priority=''),
+            _line(raw_material_id=2, alt_group='A', alt_priority=None),
+            _line(raw_material_id=3, alt_group='A', alt_priority='  '),
+        ]
+        self.assertEqual(_ids(_by_priority(rows)), [1, 2, 3])

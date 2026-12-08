@@ -12,6 +12,16 @@
 """
 
 
+def _listed_priority(value):
+    """能读成整数的优先级。空的和读不出来的返回 None，排序时靠后。"""
+    if value is None or value == '':
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def build_compare_matrices(columns):
     """构建配方对比矩阵。
 
@@ -27,9 +37,10 @@ def build_compare_matrices(columns):
     formula_columns = [c for c in columns if c['type'] == 'formula']
 
     # ---- BOM 对比矩阵（仅配方有 BOM） ----
-    # 一行一个原料。替代组不合并格子，只在格子上带标记，并把同一组排在一起。
+    # 一行一个原料。替代组不合并格子，只在格子上带标记。
+    # 有组的原料仍排在前面，按组号分块。块内按优先级正序，空优先级靠后，再按类别和名称。
     all_raw_materials = set()
-    bom_map = {}  # {formula_id: {raw_material_id: {percentage, alt_mark, alt_group}}}
+    bom_map = {}  # {formula_id: {raw_material_id: {percentage, alt_mark, alt_group, alt_priority}}}
     for c in formula_columns:
         f = c['obj']
         bom_map[f.id] = {}
@@ -39,17 +50,27 @@ def build_compare_matrices(columns):
                 'percentage': line.percentage,
                 'alt_mark': line.alt_label,
                 'alt_group': (line.alt_group or '').strip().upper(),
+                'alt_priority': line.alt_priority,
             }
     group_of = {}
+    priority_of = {}
     for per_formula in bom_map.values():
         for raw_id, cell in per_formula.items():
             if cell['alt_group'] and not group_of.get(raw_id):
                 group_of[raw_id] = cell['alt_group']
+            number = _listed_priority(cell['alt_priority'])
+            if number is None:
+                continue
+            current = priority_of.get(raw_id)
+            if current is None or number < current:
+                priority_of[raw_id] = number
     sorted_raw_materials = sorted(
         all_raw_materials,
         key=lambda x: (
             0 if group_of.get(x.id) else 1,
             group_of.get(x.id, ''),
+            0 if x.id in priority_of else 1,
+            priority_of.get(x.id, 0),
             x.category.order,
             x.name,
         ),
