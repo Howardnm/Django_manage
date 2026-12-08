@@ -445,7 +445,13 @@ document.addEventListener('DOMContentLoaded', function () {
     function setNamed(row, suffix, value) {
         var input = row.querySelector('[name$="-' + suffix + '"]');
         if (!input) return;
-        input.value = value == null ? '' : value;
+        var text = value == null ? '' : String(value);
+        // 策略是本地搜索下拉。只改原生 select，TomSelect 的显示和提交值都不变。
+        if (input.tomselect) {
+            input.tomselect.setValue(text);
+            return;
+        }
+        input.value = text;
         input.dispatchEvent(new Event('input', {bubbles: true}));
         input.dispatchEvent(new Event('change', {bubbles: true}));
     }
