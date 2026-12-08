@@ -171,7 +171,7 @@
         <tr>
             <td class="text-center small fw-bold">{{ row.row_index }}</td>
             <td class="text-start ps-1 fw-bold">{{ row.sap_code|default:'' }}</td>
-            <td class="text-start ps-1">{{ row.material_name }}{% if row.material_name and row.material_model %} {% endif %}{{ row.material_model|default:'' }}</td>
+            <td class="text-start ps-1 fw-bold">{{ row.material_name }}{% if row.material_name and row.material_model %} {% endif %}{{ row.material_model|default:'' }}</td>
             <td class="text-start ps-1 small">{{ row.feeding_port_label }}</td>
             <td class="text-start ps-1 small">{{ row.weighing_scale }}</td>
             {% for fd in row.formula_data %}
@@ -329,9 +329,9 @@
         </tr>
     </table>
     {% if mold_matrix and mold_matrix.mold_rows %}
-    <table class="table table-bordered table-sm mb-2" style="font-size:10px;margin-top:-1px;">
+    <table class="table table-bordered table-sm mb-2" style="table-layout:fixed;font-size:10px;margin-top:-1px;">
         <tr class="print-label-bg">
-            <td class="fw-bold text-start" style="width:12%;">模具</td>
+            <td class="fw-bold text-start" style="width:25%;">模具</td>
             <td class="fw-bold text-start" style="width:8%;">标准</td>
             <td class="fw-bold text-center" style="width:5%;">穴数</td>
             {% for f in formulas %}
