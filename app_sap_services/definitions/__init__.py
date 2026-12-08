@@ -9,6 +9,7 @@ app_sap_services.definitions — RFC 函数声明式定义。
     price.py     — 物料价格历史 (ZRFC_GET_MBEWH)
     vendor.py    — 供应商 (ZFG_CHECK_VENDOR)
     bom.py       — 成品材料 BOM (ZRFC_GET_MATERIAL_BOM, ZRFC_BOM_CREATE_FOR_PLM, ZFG_GET_MAST, ZRFC_DELETE_MATERIAL_BOM)
+    requirements.py — 需求清单 (ZRFC_GET_REQUIREMENTS_LIST)
     # customer.py  — 客户主数据 (待添加)
     # sales.py     — 销售订单 (待添加)
     # ... 按需扩展
@@ -24,6 +25,7 @@ from .bom import (
     MaterialBomLinkQuery,
     MaterialBomDelete,
 )
+from .requirements import RequirementsListQuery
 
 __all__ = [
     "MaterialQuery",
@@ -34,4 +36,5 @@ __all__ = [
     "MaterialBomMaintain",
     "MaterialBomLinkQuery",
     "MaterialBomDelete",
+    "RequirementsListQuery",
 ]

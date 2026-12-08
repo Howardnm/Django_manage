@@ -1,12 +1,13 @@
 """定义文件结构回归测试。
 
-验证 RFC 定义（material/price/stock/vendor/bom）的静态结构：
+验证 RFC 定义（material/price/stock/vendor/bom/requirements）的静态结构：
 - function_name 正确
 - describe() 不报错且含关键信息
 - VendorCheckQuery 的输出字段子集符合预期
 - MaterialBomQuery 的 GT_STB 列序与类型符合实测接口
 """
 
+from datetime import date
 from decimal import Decimal
 
 from django.test import SimpleTestCase
@@ -23,6 +24,7 @@ from app_sap_services.definitions.bom import (
     MaterialBomLinkQuery,
     MaterialBomDelete,
 )
+from app_sap_services.definitions.requirements import RequirementsListQuery
 
 
 class FunctionNameTest(SimpleTestCase):
@@ -35,6 +37,9 @@ class FunctionNameTest(SimpleTestCase):
         self.assertEqual(MaterialBomMaintain.function_name, "ZRFC_BOM_CREATE_FOR_PLM")
         self.assertEqual(MaterialBomLinkQuery.function_name, "ZFG_GET_MAST")
         self.assertEqual(MaterialBomDelete.function_name, "ZRFC_DELETE_MATERIAL_BOM")
+        self.assertEqual(
+            RequirementsListQuery.function_name, "ZRFC_GET_REQUIREMENTS_LIST"
+        )
 
 
 class MaterialPriceQueryStructureTest(SimpleTestCase):
@@ -97,7 +102,7 @@ class DescribeTest(SimpleTestCase):
     def test_describe_contains_function_name(self):
         for cls in (MaterialQuery, MaterialPriceQuery, MaterialStockQuery,
                     VendorCheckQuery, MaterialBomQuery, MaterialBomMaintain,
-                    MaterialBomLinkQuery, MaterialBomDelete):
+                    MaterialBomLinkQuery, MaterialBomDelete, RequirementsListQuery):
             desc = cls.describe()
             self.assertIn(cls.function_name, desc)
 
@@ -456,4 +461,120 @@ class MaterialBomDeleteStructureTest(SimpleTestCase):
             MaterialBomDelete.parse_response({
                 "E_RTYPE": "E",
                 "E_RTMSG": "BOM 不存在",
+            })
+
+
+class RequirementsListQueryStructureTest(SimpleTestCase):
+    """ZRFC_GET_REQUIREMENTS_LIST 定义结构回归。不连 SAP。"""
+
+    def test_import_params(self):
+        params = RequirementsListQuery._import_params
+        self.assertEqual(
+            [params[name].rfc_name for name in ("iv_matnr", "iv_werks", "iv_berid")],
+            ["IV_MATNR", "IV_WERKS", "IV_BERID"],
+        )
+        self.assertEqual(RequirementsListQuery._structures, {})
+        self.assertEqual(RequirementsListQuery._range_params, {})
+        self.assertEqual(RequirementsListQuery._table_inputs, {})
+
+    def test_message_fields(self):
+        self.assertEqual(RequirementsListQuery.msg_type_field, "E_RTYPE")
+        self.assertEqual(RequirementsListQuery.msg_text_field, "E_RTMSG")
+        self.assertEqual(RequirementsListQuery.msg_empty_texts, ())
+
+    def test_only_output_table_is_gt_mdezx(self):
+        self.assertEqual(list(RequirementsListQuery._output_tables), ["GT_MDEZX"])
+        self.assertEqual(
+            list(RequirementsListQuery.GT_MDEZX._fields),
+            ["DAT00", "DELB0", "SORT0", "AUSKT", "MNG01", "MNG02", "VERID", "LGORT"],
+        )
+
+    def test_field_types(self):
+        fields = RequirementsListQuery.GT_MDEZX._fields
+        self.assertEqual(type(fields["DAT00"]).__name__, "DateField")
+        self.assertEqual(type(fields["SORT0"]).__name__, "DateField")
+        self.assertEqual(type(fields["DELB0"]).__name__, "CharField")
+        self.assertEqual(type(fields["AUSKT"]).__name__, "CharField")
+        self.assertEqual(type(fields["VERID"]).__name__, "CharField")
+        self.assertEqual(type(fields["LGORT"]).__name__, "CharField")
+        self.assertEqual(type(fields["MNG01"]).__name__, "DecimalField")
+        self.assertEqual(fields["MNG01"].decimals, 3)
+        self.assertEqual(type(fields["MNG02"]).__name__, "DecimalField")
+        self.assertEqual(fields["MNG02"].decimals, 3)
+        for name in fields:
+            self.assertIsNone(fields[name].converter)
+
+    def test_build_params_omits_optional_berid(self):
+        params = RequirementsListQuery.build_params(
+            iv_matnr="A02006000027",
+            iv_werks="3011",
+        )
+        self.assertEqual(params, {"IV_MATNR": "A02006000027", "IV_WERKS": "3011"})
+        self.assertNotIn("IV_BERID", params)
+
+    def test_build_params_includes_berid_when_given(self):
+        params = RequirementsListQuery.build_params(
+            iv_matnr="A02006000027",
+            iv_werks="3011",
+            iv_berid="3011MRP",
+        )
+        self.assertEqual(params["IV_BERID"], "3011MRP")
+
+    def test_describe_lists_import_and_table(self):
+        desc = RequirementsListQuery.describe()
+        for token in (
+            "ZRFC_GET_REQUIREMENTS_LIST", "IV_MATNR", "IV_WERKS", "IV_BERID", "GT_MDEZX",
+        ):
+            self.assertIn(token, desc)
+
+    def test_map_record_conversions(self):
+        record = RequirementsListQuery.GT_MDEZX.map_record({
+            "DAT00": "20261205",
+            "DELB0": "  Ord  ",
+            "SORT0": "00000000",
+            "AUSKT": "10",
+            "MNG01": Decimal("12.3456"),
+            "MNG02": "7.100",
+            "VERID": "0001",
+            "LGORT": "0001",
+        })
+        self.assertEqual(record.DAT00, date(2026, 12, 5))
+        self.assertEqual(record.DELB0, "Ord")
+        self.assertIsNone(record.SORT0)
+        self.assertEqual(record.AUSKT, "10")
+        self.assertEqual(record.MNG01, 12.346)
+        self.assertEqual(record.MNG02, 7.1)
+        self.assertEqual(record.VERID, "0001")
+        self.assertEqual(record.LGORT, "0001")
+
+    def test_success_parses_rows(self):
+        parsed = RequirementsListQuery.parse_response({
+            "E_RTYPE": "S",
+            "E_RTMSG": "查询成功",
+            "GT_MDEZX": [
+                {
+                    "DAT00": "20261205",
+                    "DELB0": "Stock",
+                    "SORT0": "",
+                    "AUSKT": "",
+                    "MNG01": "100.000",
+                    "MNG02": "80.500",
+                    "VERID": "0001",
+                    "LGORT": "0001",
+                },
+            ],
+        })
+        row = parsed["GT_MDEZX"][0]
+        self.assertEqual(row.DAT00, date(2026, 12, 5))
+        self.assertIsNone(row.SORT0)
+        self.assertEqual(row.MNG01, 100.0)
+        self.assertEqual(row.MNG02, 80.5)
+        self.assertEqual(parsed["E_RTYPE"], "S")
+
+    def test_error_raises(self):
+        with self.assertRaises(SAPBusinessError):
+            RequirementsListQuery.parse_response({
+                "E_RTYPE": "E",
+                "E_RTMSG": "物料不存在",
+                "GT_MDEZX": [],
             })
