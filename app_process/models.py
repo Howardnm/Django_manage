@@ -8,7 +8,12 @@ from app_material.models import MaterialType
 class MachineModel(models.Model):
     brand = models.CharField("品牌", max_length=50, help_text="如：科倍隆, 南京科亚, 瑞亚")
     model_name = models.CharField("型号", max_length=50, unique=True, help_text="如：ZSK-26, TE-35")
-    machine_code = models.IntegerField("机台号", null=True, blank=True)
+    machine_code = models.CharField("机台号", max_length=20, null=True, blank=True)
+    equipment_code = models.CharField("设备编号", max_length=50, blank=True)
+    voltage_standard = models.CharField("电压标准", max_length=50, blank=True, help_text="如：380V/50Hz")
+    main_weight = models.FloatField("主机重量 (kg)", null=True, blank=True)
+    manufacture_date = models.DateField("出厂日期", null=True, blank=True)
+    overall_dimension = models.CharField("外形尺寸", max_length=50, blank=True, help_text="如：4200×1200×1800 mm")
     suitable_materials = models.ManyToManyField(MaterialType, blank=True, verbose_name="适用材料类型", related_name="machines")
     screw_diameter = models.FloatField("螺杆直径 (mm)", default=0)
     ld_ratio = models.FloatField("长径比 (L/D)", default=40, help_text="如：40, 44, 48")
@@ -20,6 +25,12 @@ class MachineModel(models.Model):
     def __str__(self):
         code_str = f"[{self.machine_code}] " if self.machine_code else ""
         return f"{code_str}{self.brand} - {self.model_name} (D{self.screw_diameter})"
+
+    def save(self, *args, **kwargs):
+        # CharField 默认把空输入存成 ''；无机台号沿用 NULL，展示侧的真值判断才继续成立。
+        if self.machine_code == '':
+            self.machine_code = None
+        super().save(*args, **kwargs)
 
     class Meta:
         verbose_name = "机台型号"

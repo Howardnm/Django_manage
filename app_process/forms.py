@@ -13,6 +13,7 @@ class MachineModelForm(TablerFormMixin, forms.ModelForm):
         widgets = {
             'suitable_materials': forms.SelectMultiple(attrs={'class': 'form-select'}),
             'description': forms.Textarea(attrs={'rows': 3}),
+            'manufacture_date': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
         }
 
 

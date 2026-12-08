@@ -71,7 +71,21 @@
                                         {% if form.machine_code.errors %}
                                             <div class="invalid-feedback d-block">{{ form.machine_code.errors.0 }}</div>
                                         {% endif %}
-                                        <div class="form-text text-muted">数字编号，如：1</div>
+                                        <div class="form-text text-muted">机台编号，如：1、A1</div>
+                                    </div>
+                                    <div class="col-md-4 mb-3">
+                                        <label class="form-label">设备编号</label>
+                                        {{ form.equipment_code }}
+                                        {% if form.equipment_code.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.equipment_code.errors.0 }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="col-md-4 mb-3">
+                                        <label class="form-label">出厂日期</label>
+                                        {{ form.manufacture_date }}
+                                        {% if form.manufacture_date.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.manufacture_date.errors.0 }}</div>
+                                        {% endif %}
                                     </div>
                                 </div>
                             </div>
@@ -133,6 +147,32 @@
                                         {% if form.max_torque.errors %}
                                             <div class="invalid-feedback d-block">{{ form.max_torque.errors.0 }}</div>
                                         {% endif %}
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">电压标准</label>
+                                        {{ form.voltage_standard }}
+                                        {% if form.voltage_standard.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.voltage_standard.errors.0 }}</div>
+                                        {% endif %}
+                                        <div class="form-text text-muted">{{ form.voltage_standard.help_text }}</div>
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label">主机重量 (kg)</label>
+                                        <div class="input-group">
+                                            {{ form.main_weight }}
+                                            <span class="input-group-text">kg</span>
+                                        </div>
+                                        {% if form.main_weight.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.main_weight.errors.0 }}</div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="col-md-12 mb-3">
+                                        <label class="form-label">外形尺寸</label>
+                                        {{ form.overall_dimension }}
+                                        {% if form.overall_dimension.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.overall_dimension.errors.0 }}</div>
+                                        {% endif %}
+                                        <div class="form-text text-muted">{{ form.overall_dimension.help_text }}</div>
                                     </div>
                                 </div>
                             </div>

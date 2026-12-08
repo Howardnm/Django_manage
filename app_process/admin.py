@@ -4,9 +4,9 @@ from .models import MachineModel, ScrewCombination, ProcessProfile, ProcessProfi
 # 1. 机台型号 Admin
 @admin.register(MachineModel)
 class MachineModelAdmin(admin.ModelAdmin):
-    list_display = ('machine_code', 'brand', 'model_name', 'screw_diameter', 'ld_ratio', 'max_speed')
+    list_display = ('machine_code', 'equipment_code', 'brand', 'model_name', 'manufacture_date', 'screw_diameter', 'ld_ratio', 'max_speed')
     list_filter = ('brand', 'screw_diameter')
-    search_fields = ('brand', 'model_name', 'machine_code')
+    search_fields = ('brand', 'model_name', 'machine_code', 'equipment_code')
     filter_horizontal = ('suitable_materials',)
 
 # 2. 螺杆组合 Admin

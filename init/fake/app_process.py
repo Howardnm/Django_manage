@@ -31,7 +31,7 @@ def run(ctx: FakeContext) -> None:
             model_name=model_name,
             defaults={
                 'brand': brand,
-                'machine_code': 100 + i,
+                'machine_code': str(100 + i),
                 'screw_diameter': random.choice([35, 50, 65, 75, 95]),
                 'ld_ratio': random.choice([32, 40, 44, 48, 52]),
                 'motor_power': random.choice([55, 90, 160, 250, 400]),
