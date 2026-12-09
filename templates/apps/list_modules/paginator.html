@@ -2,19 +2,28 @@
 {% load project_extras %}
 {% if page_obj.has_other_pages %}
     {% if hx_url %}
-    <div class="card-footer d-flex align-items-center"
+    <div class="card-footer d-flex align-items-center flex-wrap gap-2"
          hx-boost="true"
          hx-get="{{ hx_url }}"
          hx-target="{{ hx_target|default:'#pending-orders-card' }}"
          hx-swap="outerHTML">
     {% else %}
-    <div class="card-footer d-flex align-items-center">
+    <div class="card-footer d-flex align-items-center flex-wrap gap-2">
     {% endif %}
         <p class="m-0 text-muted">
             显示 <span>{{ page_obj.start_index }}</span> 到 <span>{{ page_obj.end_index }}</span> 条，
             共 <span>{{ page_obj.paginator.count }}</span> 条
         </p>
         <ul class="pagination m-0 ms-auto">
+
+            <!-- 首页 -->
+            <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                <a class="page-link" href="{% if page_obj.has_previous %}?{% url_replace page=1 %}{% else %}#{% endif %}"
+                   aria-label="首页"
+                   {% if not page_obj.has_previous %}aria-disabled="true" tabindex="-1"{% endif %}>
+                    首页
+                </a>
+            </li>
 
             <!-- 上一页 -->
             <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
@@ -38,6 +47,15 @@
                 <a class="page-link" href="{% if page_obj.has_next %}?{% url_replace page=page_obj.next_page_number %}{% else %}#{% endif %}">
                     下一页
                     <i class="ti ti-chevron-right"></i>
+                </a>
+            </li>
+
+            <!-- 末页 -->
+            <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                <a class="page-link" href="{% if page_obj.has_next %}?{% url_replace page=page_obj.paginator.num_pages %}{% else %}#{% endif %}"
+                   aria-label="末页"
+                   {% if not page_obj.has_next %}aria-disabled="true" tabindex="-1"{% endif %}>
+                    末页
                 </a>
             </li>
         </ul>
