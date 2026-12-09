@@ -8,7 +8,7 @@
             <span class="me-2"><i class="ti ti-package"></i></span>
             <h3 class="card-title m-0 text-danger">我司的成品材料（目标性能）</h3>
             <div class="ms-auto">
-                <a href="{% url 'material_detail' material.pk %}" class="btn btn-icon btn-danger" title="查看材料详情" target="_blank" rel="noopener">
+                <a href="{% url 'material_detail' material.pk %}" class="btn btn-icon btn-danger" title="查看材料详情">
                     <i class="ti ti-arrow-right"></i>
                 </a>
             </div>
@@ -20,7 +20,7 @@
         <div class="card-body border-bottom p-2">
             <div class="row g-2">
                 <div class="col-6">
-                    <div class="card card-sm"><div class="card-body p-2 d-flex align-items-center gap-2"><span class="small fw-bold">材料牌号</span><a href="{% url 'material_detail' material.pk %}" target="_blank" class="fw-bold text-truncate" title="点击查看详情">{{ material.grade_name }}</a></div></div>
+                    <div class="card card-sm"><div class="card-body p-2 d-flex align-items-center gap-2"><span class="small fw-bold">材料牌号</span><a href="{% url 'material_detail' material.pk %}" class="fw-bold text-truncate" title="点击查看详情">{{ material.grade_name }}</a></div></div>
                 </div>
                 <div class="col-6">
                     <div class="card card-sm"><div class="card-body p-2 d-flex align-items-center gap-2"><span class="small fw-bold">SAP编码</span><span class="fw-bold text-truncate text-blue">{{ material.sap_material_code|default:"—" }}</span></div></div>
