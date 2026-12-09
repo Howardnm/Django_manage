@@ -77,7 +77,7 @@ class MaterialListView(MaterialAccessMixin, ListView):
 
     def get_queryset(self):
         # 基类 super().get_queryset() 已处理 identity_required 和 enforce_dept_isolation=False
-        qs = super().get_queryset().select_related('category').prefetch_related(
+        qs = super().get_queryset().select_related('category', 'creator').prefetch_related(
             'scenarios', 'properties', 'properties__test_config'
         )
 

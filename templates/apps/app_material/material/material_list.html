@@ -73,11 +73,12 @@
                         <td><input class="form-check-input m-0 align-middle compare-checkbox" type="checkbox" value="{{ mat.pk }}" data-type="material"></td>
                         <td>
                             <a href="{% url 'material_detail' mat.pk %}" class="fw-bold text-primary text-reset">{{ mat.grade_name }}</a>
-                            {% if mat.sap_material_code or mat.manufacturer %}
+                            {% if mat.sap_material_code or mat.manufacturer or mat.creator %}
                                 <div class="small text-muted">
                                     {% if mat.sap_material_code %}<span class="font-monospace">{{ mat.sap_material_code }}</span>{% endif %}
                                     {% if mat.sap_material_code and mat.manufacturer %} | {% endif %}
                                     {{ mat.manufacturer }}
+                                    {% if mat.creator %}{% if mat.sap_material_code or mat.manufacturer %} | {% endif %}{{ mat.creator.first_name|default:mat.creator.username }}{% endif %}
                                 </div>
                             {% endif %}
                         </td>

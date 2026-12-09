@@ -4,6 +4,7 @@ from django.db.models import Q, Subquery, OuterRef, DecimalField
 
 from ..models import ApplicationScenario, MaterialType, MaterialLibrary, MaterialDataPoint, MetricCategory
 from common_utils.filters import TablerFilterMixin, DateRangeFilterMixin
+from common_utils.forms import UserPickerWidget
 
 
 class MaterialFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.FilterSet):
@@ -26,6 +27,16 @@ class MaterialFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Fil
     category = django_filters.ModelChoiceFilter(
         queryset=MaterialType.objects.all(),
         widget=forms.Select(attrs={'class': 'form-select', 'placeholder': '材料类别'})
+    )
+
+    creator = django_filters.CharFilter(
+        method='filter_creator',
+        label='创建人',
+        widget=UserPickerWidget(
+            attrs={'placeholder': '点击选择创建人'},
+            title='选择创建人',
+            multi=False,
+        ),
     )
 
     melt_min = django_filters.NumberFilter(method='filter_metric', label='熔融指数', widget=forms.NumberInput(attrs={'placeholder': 'Min', 'class': 'form-control form-control-sm'}))
@@ -60,7 +71,15 @@ class MaterialFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Fil
 
     class Meta:
         model = MaterialLibrary
-        fields = ['q', 'category', 'scenarios', 'start_date', 'end_date']
+        fields = ['q', 'category', 'creator', 'scenarios', 'start_date', 'end_date']
+
+    def filter_creator(self, queryset, name, value):
+        if not value:
+            return queryset
+        try:
+            return queryset.filter(creator_id=int(value))
+        except (ValueError, TypeError):
+            return queryset
 
     def filter_search(self, queryset, name, value):
         return queryset.filter(
