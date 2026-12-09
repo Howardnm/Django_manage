@@ -118,6 +118,17 @@ def sort_url_multi(context, field):
     return query.urlencode()
 
 
+@register.simple_tag(takes_context=True)
+def document_title(context):
+    """浏览器标签标题。见 common_utils.page_titles。"""
+    from common_utils.page_titles import resolve_title
+
+    request = context.get('request')
+    match = getattr(request, 'resolver_match', None)
+    view_name = getattr(match, 'view_name', None)
+    return resolve_title(view_name, context)
+
+
 @register.inclusion_tag('apps/list_modules/url_tabs.html', takes_context=True)
 def url_tabs(context, tabs, param='status', active=None, style='tabs', reset_page=True, bs_tabs=False):
     """通用 URL 参数 Tab / 按钮组组件。
