@@ -486,7 +486,10 @@ class RequirementsListQueryStructureTest(SimpleTestCase):
         self.assertEqual(list(RequirementsListQuery._output_tables), ["GT_MDEZX"])
         self.assertEqual(
             list(RequirementsListQuery.GT_MDEZX._fields),
-            ["DAT00", "DELB0", "SORT0", "AUSKT", "MNG01", "MNG02", "VERID", "LGORT"],
+            [
+                "DAT00", "DELB0", "SORT0", "AUSKT", "MNG01", "MNG02", "VERID", "LGORT",
+                "LIFNR", "KUNNR", "MD4KD", "MD4LI", "PLANR", "EXTRA",
+            ],
         )
 
     def test_field_types(self):
@@ -497,6 +500,8 @@ class RequirementsListQueryStructureTest(SimpleTestCase):
         self.assertEqual(type(fields["AUSKT"]).__name__, "CharField")
         self.assertEqual(type(fields["VERID"]).__name__, "CharField")
         self.assertEqual(type(fields["LGORT"]).__name__, "CharField")
+        for name in ("LIFNR", "KUNNR", "MD4KD", "MD4LI", "PLANR", "EXTRA"):
+            self.assertEqual(type(fields[name]).__name__, "CharField")
         self.assertEqual(type(fields["MNG01"]).__name__, "DecimalField")
         self.assertEqual(fields["MNG01"].decimals, 3)
         self.assertEqual(type(fields["MNG02"]).__name__, "DecimalField")
@@ -537,6 +542,11 @@ class RequirementsListQueryStructureTest(SimpleTestCase):
             "MNG02": "7.100",
             "VERID": "0001",
             "LGORT": "0001",
+            "LIFNR": " 0000100234 ",
+            "KUNNR": "0000200567",
+            "MD4KD": " 张三 ",
+            "MD4LI": "某供应商",
+            "PLANR": "0001",
         })
         self.assertEqual(record.DAT00, date(2026, 12, 5))
         self.assertEqual(record.DELB0, "Ord")
@@ -546,6 +556,11 @@ class RequirementsListQueryStructureTest(SimpleTestCase):
         self.assertEqual(record.MNG02, 7.1)
         self.assertEqual(record.VERID, "0001")
         self.assertEqual(record.LGORT, "0001")
+        self.assertEqual(record.LIFNR, "0000100234")
+        self.assertEqual(record.KUNNR, "0000200567")
+        self.assertEqual(record.MD4KD, "张三")
+        self.assertEqual(record.MD4LI, "某供应商")
+        self.assertEqual(record.PLANR, "0001")
 
     def test_success_parses_rows(self):
         parsed = RequirementsListQuery.parse_response({

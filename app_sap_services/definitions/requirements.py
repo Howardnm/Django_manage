@@ -32,6 +32,7 @@ class RequirementsListQuery(RfcSchema):
     空表是否是 E 级、文案是什么，未实测前不设 msg_empty_texts。
     SORT0 文档标注为再计划日期（NUMC 8）。按 YYYYMMDD 解析；
     空串和 "00000000" 得到 None。若实测不是日期，改成 CharField。
+    LIFNR / KUNNR / MD4KD / MD4LI / PLANR / EXTRA 文档均为 CHAR，原样保留，不去前导零。
 
     .call() 只返回 GT_MDEZX 行。要看 E_RTYPE / E_RTMSG 用 sap.call_structured。
 
@@ -69,3 +70,9 @@ class RequirementsListQuery(RfcSchema):
         MNG02 = DecimalField("可用量", decimals=3)
         VERID = CharField("生产版本")
         LGORT = CharField("库存地点")
+        LIFNR = CharField("供应商或债权人的帐号")
+        KUNNR = CharField("客户编号")
+        MD4KD = CharField("用户名")
+        MD4LI = CharField("供应商姓名")
+        PLANR = CharField("计划段数")
+        EXTRA = CharField("MRP元素数据")
