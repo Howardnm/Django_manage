@@ -14,11 +14,15 @@
 2. prime_attachment_tokens / attachment_tokens_for —— 父对象的
    「分类 → download_token」映射装载。单条按需装载（模板标签 attachment_url 用），
    批量预载（列表页在行循环前调一次），两者共用同一份挂载点。
+
+3. annotate_has_category —— 列表 queryset 上标「是否有该分类的未删除附件」，
+   用 Exists 写进主查询，避免按行再查。
 """
 from collections import defaultdict
 
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, OuterRef
 
 from .models import Attachment
 
@@ -72,6 +76,21 @@ def attachment_tokens_for(parent_obj):
         prime_attachment_tokens([parent_obj])
         tokens = getattr(parent_obj, TOKENS_ATTR, {})
     return tokens
+
+
+def annotate_has_category(queryset, category, attr='has_attachment'):
+    """给 queryset 标上「是否有该分类的未删除附件」。
+
+    Exists 写进主查询，列表分页后不会按行再查附件表。软删除的附件不算。
+    """
+    content_type = ContentType.objects.get_for_model(queryset.model)
+    attached = Attachment.objects.filter(
+        content_type=content_type,
+        object_id=OuterRef('pk'),
+        category=category,
+        is_deleted=False,
+    )
+    return queryset.annotate(**{attr: Exists(attached)})
 
 
 class PermissionAdapter:

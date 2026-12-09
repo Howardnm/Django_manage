@@ -2,6 +2,7 @@ from django.db.models import Count
 from django.urls import reverse, reverse_lazy
 from django.views.generic import ListView, CreateView, UpdateView
 
+from app_attachment.utils import annotate_has_category
 from app_material.forms import MaterialTypeForm
 from app_material.models.material import MaterialType
 from app_material.utils.filters import MaterialTypeFilter
@@ -21,8 +22,10 @@ class MaterialTypeListView(MaterialAccessMixin, ListView):
     paginate_by = 10
 
     def get_queryset(self):
-        qs = super().get_queryset().annotate(
-            material_count=Count('materiallibrary')
+        qs = annotate_has_category(
+            super().get_queryset(), 'BACKGROUND', attr='has_background',
+        ).annotate(
+            material_count=Count('materiallibrary'),
         ).order_by('name')
         self.filterset = MaterialTypeFilter(self.request.GET, queryset=qs)
         return self.filterset.qs

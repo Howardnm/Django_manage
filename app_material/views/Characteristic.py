@@ -2,6 +2,7 @@ from django.db.models import Count
 from django.urls import reverse, reverse_lazy
 from django.views.generic import ListView, CreateView, UpdateView
 
+from app_attachment.utils import annotate_has_category
 from app_material.forms import MaterialCharacteristicForm
 from app_material.models.material import MaterialCharacteristic
 from common_utils.filters import TablerFilterMixin
@@ -25,8 +26,10 @@ class CharacteristicListView(MaterialAccessMixin, ListView):
     paginate_by = 15
 
     def get_queryset(self):
-        qs = super().get_queryset().annotate(
-            material_count=Count('materials')
+        qs = annotate_has_category(
+            super().get_queryset(), 'BACKGROUND', attr='has_background',
+        ).annotate(
+            material_count=Count('materials'),
         ).order_by('name')
         self.filterset = CharacteristicFilter(self.request.GET, queryset=qs)
         return self.filterset.qs

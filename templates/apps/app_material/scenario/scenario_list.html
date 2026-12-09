@@ -42,6 +42,7 @@
                     </th>
                     <th class="text-center">材料数量</th>
                     <th>技术要求</th>
+                    <th class="text-center">背景图</th>
                     <th class="w-1">操作</th>
                 </tr>
             </thead>
@@ -71,6 +72,13 @@
                             <span class="text-muted small">无特殊要求</span>
                         {% endif %}
                     </td>
+                    <td class="text-center">
+                        {% if item.has_background %}
+                            <span class="badge bg-green-lt">已上传</span>
+                        {% else %}
+                            <span class="badge bg-secondary-lt">未上传</span>
+                        {% endif %}
+                    </td>
                     <td>
                         <a href="{% url 'scenario_edit' item.pk %}" class="btn btn-sm btn-icon btn-ghost-primary" title="编辑">
                             <i class="ti ti-edit"></i>
@@ -79,7 +87,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="5" class="text-center py-5">
+                    <td colspan="6" class="text-center py-5">
                         <div class="empty">
                             <div class="empty-icon"><i class="ti ti-layout-off fs-1 opacity-50"></i></div>
                             <p class="text-muted">暂无场景数据</p>
