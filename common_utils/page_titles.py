@@ -19,12 +19,22 @@ PAGE_TITLES = {
     # 项目
     'project_list': '项目进度管理',
     'project_detail': '{project.name}',
+    'project_edit': '编辑项目: {form.instance.name}',
+    'project_create': '新建项目',
     'project_formula_process': '{project.name}',
     'project_form_list': '{project.name}',
     'business_segment_list': '业务板块管理',
+    'business_segment_edit': '编辑业务板块',
+    'business_segment_create': '新增业务板块',
     'failure_reason_list': '不合格原因管理',
+    'failure_reason_edit': '编辑不合格原因',
+    'failure_reason_create': '新增不合格原因',
     'feedback_type_list': '客户意见类型管理',
+    'feedback_type_edit': '编辑客户意见类型',
+    'feedback_type_create': '新增客户意见类型',
     'project_score_rule_list': '绩效评分规则配置',
+    'project_score_rule_edit': '编辑评分规则',
+    'project_score_rule_create': '新增评分规则',
 
     # 配方
     'formula_list': '配方数据库',
@@ -50,12 +60,16 @@ PAGE_TITLES = {
     'repo_customer_list': '客户名录库',
     'repo_oem_list': '主机厂(OEM) 名录',
     'repo_grade_factor_list': '项目等级因子设置',
+    'repo_grade_factor_edit': '编辑等级因子',
+    'repo_grade_factor_create': '新增等级因子',
     'repo_project_edit': '{project.name}',
     'repo_project_file_detail': '{project.name}',
 
     # 预研
     'basic_research_list': '预研项目管理',
     'basic_research_detail': '{project.name}',
+    'basic_research_edit': '编辑预研项目: {form.instance.name}',
+    'basic_research_create': '新建预研项目',
 
     # 工作流
     'workflow_definition_list': '流程定义管理',

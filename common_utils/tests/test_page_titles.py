@@ -74,6 +74,11 @@ class RenderedTitleTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(title_of(response), '项目进度管理')
 
+    def test_project_edit_uses_project_name(self):
+        response = self.client.get(reverse('project_edit', args=[self.project.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(title_of(response), '编辑项目: 标签项目')
+
     def test_project_detail_uses_project_name(self):
         response = self.client.get(reverse('project_detail', args=[self.project.pk]))
         self.assertEqual(response.status_code, 200)
