@@ -396,6 +396,15 @@ class RoleGroup(models.Model):
         return f"{self.name} ({self.code})"
 
 
+class EditMode(models.TextChoices):
+    """对象级编辑权的隔离模式（与可见性的 _isolation_mode() 对称）。"""
+    OWNER = 'owner', '仅数据所有者'
+    DEPT = 'dept', '所有者或同部门'
+    GROUP = 'group', '所有者或同工作组'
+    OPEN = 'open', '准入即可编辑'
+    OWNER_OR_ORPHAN = 'owner_or_orphan', '无所有者时放行，有所有者时仅本人'
+
+
 class ModuleAccessConfig(models.Model):
     """[L1~L5 配置] 模块权限配置 — 核心枢纽。
 
@@ -404,6 +413,7 @@ class ModuleAccessConfig(models.Model):
     - 最低用户等级（L2）
     - 是否启用部门隔离（L4）
     - 是否启用工作组隔离（L5）
+    - 对象级编辑权的隔离模式（edit_mode）
 
     mixin 通过 module_code 查找对应记录，动态获取全部权限配置。
     """
@@ -429,6 +439,35 @@ class ModuleAccessConfig(models.Model):
         "工作组隔离跳过等级(L5)", null=True, blank=True,
         help_text="用户等级 ≥ 该值则跳过 L5 工作组隔离。留空或 0 = 不启用。",
     )
+    enforce_owner_isolation = models.BooleanField(
+        "所有者隔离", default=False,
+        help_text="最严格：仅数据所有者本人可见/可操作。优先级高于 L4/L5，开启后 L4/L5 门控失效。"
+                  "探测不到 owner 字段时 fail-closed：列表返回空，对象级抛 PermissionDenied。"
+                  "注意：覆写了 get_queryset/check_object_permission 做并集穿透的模块"
+                  "（如 project、repository）不适用本开关。",
+    )
+    edit_mode = models.CharField(
+        "编辑隔离模式", max_length=20,
+        choices=EditMode.choices, default=EditMode.OWNER,
+        help_text="对象级编辑权。owner=仅所有者（默认）；dept=所有者或同部门；"
+                  "group=所有者或同工作组；open=通过 L1-L3 准入即可改；"
+                  "owner_or_orphan=无 owner 字段的记录放行、有 owner 的仅本人。"
+                  "与 edit_role_groups 是 OR 关系：命中任一即放行。"
+                  "探测不到 owner 时 owner/dept/group 一律拒绝（fail-closed）。"
+                  "注意：bypass_role_groups 只跳过可见性，不豁免本检查。",
+    )
+    edit_role_groups = models.ManyToManyField(
+        RoleGroup, verbose_name="可编辑的角色组", blank=True,
+        related_name='edit_module_configs',
+        help_text="命中任一组的角色，可越过「仅所有者可编辑」校验。"
+                  "用于原材料/供应商等无归属的共享参考数据。留空 = 仅所有者可编辑。",
+    )
+    bypass_role_groups = models.ManyToManyField(
+        RoleGroup, verbose_name="豁免数据隔离的角色组", blank=True,
+        related_name='bypass_module_configs',
+        help_text="命中任一组的角色，跳过全部数据隔离（L4/L5/所有者/项目视野），可见全部数据。"
+                  "用于「车间共享 / 团队共享」。留空 = 不豁免。",
+    )
     is_active = models.BooleanField("启用", default=True)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
@@ -439,13 +478,20 @@ class ModuleAccessConfig(models.Model):
         ordering = ['module_code']
 
     def clean(self):
-        """跨字段校验：L4 跳过等级 ≥ L5 跳过等级（防配置倒挂）。"""
+        """跨字段校验：L4 跳过等级 ≥ L5 跳过等级；所有者隔离与编辑放宽互斥。"""
         super().clean()
+        from django.core.exceptions import ValidationError
         if (self.l4_bypass_min_level and self.l5_bypass_min_level
                 and self.l4_bypass_min_level < self.l5_bypass_min_level):
-            from django.core.exceptions import ValidationError
             raise ValidationError({
                 'l4_bypass_min_level': '部门隔离跳过等级(L4)必须大于等于工作组隔离跳过等级(L5)。',
+            })
+        # 所有者隔离 = 最严格可见性，此时放宽编辑权会造成「看不见却能改」的绕过
+        # （部分写路径/附件适配器只调 check_edit_permission，不调 check_object_permission）。
+        if self.enforce_owner_isolation and self.edit_mode != EditMode.OWNER:
+            raise ValidationError({
+                'edit_mode': '开启所有者隔离时，编辑隔离模式只能是「仅数据所有者」——'
+                             '非所有者看不见该记录，放宽编辑权只会造成越权。',
             })
 
     def __str__(self):

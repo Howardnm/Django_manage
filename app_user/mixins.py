@@ -56,9 +56,28 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
     # —— 数据隔离（module_code 模式下从 DB 读取）——
     enforce_dept_isolation = True
     enforce_group_isolation = False
+    # —— 所有者隔离 / 角色组豁免（module_code=None 时的静态回退）——
+    enforce_owner_isolation = False
+    edit_role_codes = []
+    bypass_role_codes = []
+    edit_mode = 'owner'
 
     # —— 辅助配置 ——
     user_link_fields = ['manager', 'creator', 'user', 'owner', 'uploader', 'salesperson']
+
+    # —— 隔离模式常量（子类覆写 apply_isolation / check_object_permission 时复用）——
+    ISOLATION_SUPERUSER = 'superuser'
+    ISOLATION_BYPASS = 'bypass'
+    ISOLATION_OWNER = 'owner'      # 仅所有者，fail-closed
+    ISOLATION_LAYERED = 'layered'  # L4 部门 / L5 工作组
+    ISOLATION_OPEN = 'open'        # 不隔离
+
+    # —— 编辑模式常量（与 ISOLATION_* 对称，取值对齐 ModuleAccessConfig.EditMode）——
+    EDIT_OWNER = 'owner'
+    EDIT_DEPT = 'dept'
+    EDIT_GROUP = 'group'
+    EDIT_OPEN = 'open'
+    EDIT_OWNER_OR_ORPHAN = 'owner_or_orphan'
 
     # ══════════════════════════════════════════════════════════
     #  类方法：供模板/View 做 UI 权限判断
@@ -107,6 +126,37 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
             return False
         return True
 
+    @classmethod
+    def user_has_bypass(cls, user) -> bool:
+        """身份标识：user 是否命中本模块 bypass_role_groups（跳过全部数据隔离）。
+
+        供 View.get_context_data() / 模板 / 跨模块判断「团队共享」身份，
+        用于替换 ColorCenterTeamAccessMixin.user_has_access 这类纯身份 mixin。
+        语义与 user_has_access 对齐：未登录 False；超管 True。
+        """
+        if not user.is_authenticated:
+            return False
+        if user.is_superuser:
+            return True
+        if not cls.module_code:
+            codes = cls.bypass_role_codes
+        else:
+            codes = IdentityService.get_module_config(cls.module_code).get('bypass_role_codes') or []
+        return bool(codes) and user.user_type_id in codes
+
+    @classmethod
+    def user_has_edit_role(cls, user) -> bool:
+        """身份标识：user 是否命中本模块 edit_role_groups（豁免「仅所有者可编辑」）。"""
+        if not user.is_authenticated:
+            return False
+        if user.is_superuser:
+            return True
+        if not cls.module_code:
+            codes = cls.edit_role_codes
+        else:
+            codes = IdentityService.get_module_config(cls.module_code).get('edit_role_codes') or []
+        return bool(codes) and user.user_type_id in codes
+
     # ══════════════════════════════════════════════════════════
     #  统一配置解析入口（单请求内缓存）
     # ══════════════════════════════════════════════════════════
@@ -117,7 +167,12 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
         Returns:
             {'role_codes': [...], 'min_level': int,
              'enforce_dept_isolation': bool, 'enforce_group_isolation': bool,
-             'l4_bypass_min_level': int|None, 'l5_bypass_min_level': int|None}
+             'l4_bypass_min_level': int|None, 'l5_bypass_min_level': int|None,
+             'enforce_owner_isolation': bool,
+             'edit_role_codes': [...], 'bypass_role_codes': [...],
+             'edit_mode': str}
+
+        注意：module_code 模式下返回的是 IdentityService 的共享缓存对象，只读、禁止 mutate。
         """
         if not hasattr(self, '_cached_config'):
             if self.module_code:
@@ -130,6 +185,10 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
                     'enforce_group_isolation': self.enforce_group_isolation,
                     'l4_bypass_min_level': None,
                     'l5_bypass_min_level': None,
+                    'enforce_owner_isolation': self.enforce_owner_isolation,
+                    'edit_role_codes': self.edit_role_codes,
+                    'bypass_role_codes': self.bypass_role_codes,
+                    'edit_mode': self.edit_mode,
                 }
         return self._cached_config
 
@@ -218,13 +277,45 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
         return redirect(perm_denied_url)
 
     # ══════════════════════════════════════════════════════════
-    #  数据隔离
+    #  隔离模式判定（唯一入口 —— 子类覆写 apply_isolation /
+    #  check_object_permission 时必须先调它，不要各写一遍）
     # ══════════════════════════════════════════════════════════
 
-    def get_queryset(self):
-        """数据隔离引擎：L4 部门 → L5 工作组，开关从 _resolve_config() 动态读取。
+    def _has_bypass_role(self, cfg, user) -> bool:
+        """user 是否命中 bypass_role_groups（跳过全部数据隔离）。"""
+        codes = cfg.get('bypass_role_codes') or []
+        return bool(codes) and user.user_type_id in codes
 
-        Returns: 经 L4/L5 过滤的 QuerySet；若视图无 model/queryset 则为 None。
+    def _has_edit_role(self, cfg, user) -> bool:
+        """user 是否命中 edit_role_groups（豁免 check_edit_permission 的所有者校验）。"""
+        codes = cfg.get('edit_role_codes') or []
+        return bool(codes) and user.user_type_id in codes
+
+    def _isolation_mode(self, cfg=None):
+        """统一隔离模式判定。优先级：超管 > bypass > 所有者隔离 > L4/L5 分层 > 全开放。
+
+        Returns: self.ISOLATION_* 常量之一。
+
+        注意：分层判定只看**配置开关**，不看 l4/l5_bypass_min_level ——
+        等级跳过只影响该层是否真正过滤，不影响「模块是否声明了隔离」。
+        """
+        user = self.request.user
+        if user.is_superuser:
+            return self.ISOLATION_SUPERUSER
+        if cfg is None:
+            cfg = self._resolve_config()
+        if self._has_bypass_role(cfg, user):
+            return self.ISOLATION_BYPASS
+        if cfg.get('enforce_owner_isolation'):
+            return self.ISOLATION_OWNER
+        if cfg.get('enforce_dept_isolation') or cfg.get('enforce_group_isolation'):
+            return self.ISOLATION_LAYERED
+        return self.ISOLATION_OPEN
+
+    def get_queryset(self):
+        """数据隔离引擎：模式判定走 _isolation_mode()，开关从 _resolve_config() 动态读取。
+
+        Returns: 经隔离过滤的 QuerySet；若视图无 model/queryset 则为 None。
         """
         if hasattr(self, 'queryset') and self.queryset is not None:
             qs = self.queryset.all()
@@ -235,18 +326,37 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
         return self.apply_isolation(qs)
 
     def apply_isolation(self, qs):
-        """对任意 QuerySet 应用 L4/L5 隔离（复用 _resolve_config 读 DB 开关/等级跳过）。
+        """对任意 QuerySet 应用数据隔离（复用 _resolve_config 读 DB 开关/等级跳过）。
+
+        判定走 _isolation_mode()：
+            superuser / bypass / open → 原样返回
+            owner（最严格）          → 仅 owner 本人；探测不到 owner 字段 → qs.none()（fail-closed）
+            layered（L4/L5）         → 现有逻辑，保持「探测不到 owner 就 WARNING + 跳过」
 
         供自定义 get_queryset（未调 super().get_queryset 的视图）手动复用。
         Returns: 经隔离过滤的 QuerySet。
         """
         user = self.request.user
+        cfg = self._resolve_config()
+        mode = self._isolation_mode(cfg)
 
-        if user.is_superuser:
+        if mode in (self.ISOLATION_SUPERUSER, self.ISOLATION_BYPASS, self.ISOLATION_OPEN):
             return qs
 
-        cfg = self._resolve_config()
         user_field = self._isolation_field_name(qs.model)
+
+        # —— 所有者隔离（优先级高于 L4/L5）：fail-closed ——
+        if mode == self.ISOLATION_OWNER:
+            if not user_field:
+                logger.warning(
+                    "apply_isolation: model %s has no matching user_link_field (%s) "
+                    "but enforce_owner_isolation is ON. Returning empty queryset (fail-closed).",
+                    qs.model.__name__, self.user_link_fields,
+                )
+                return qs.none()
+            return qs.filter(**{user_field: user})
+
+        # —— LAYERED：现有 L4/L5 逻辑，行为逐字保持不变 ——
 
         # L4: 部门级数据隔离
         if cfg['enforce_dept_isolation'] and not self._bypass_level(cfg, 'l4', user):
@@ -365,27 +475,44 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
         return None
 
     def check_object_permission(self, obj):
-        """对象级权限校验：所有者 → L4 部门 → L5 工作组（任一命中即放行）。
+        """对象级权限校验。
 
-        L4/L5 开关从 _resolve_config() 动态读取。
+        判定走 _isolation_mode()：
+            superuser / bypass / open → 放行
+            owner（最严格）          → 仅 owner 本人；探测不到 owner → PermissionDenied（fail-closed）
+            layered（L4/L5）         → 现有逻辑：所有者 → L4 部门 → L5 工作组（任一命中即放行），
+                                       无 owner 且 L4/L5 开启 → PermissionDenied（现状即如此）
 
         Args: obj: 要检查权限的模型实例。
         Returns: True 若通过。
-        Raises: PermissionDenied: 若部门或工作组隔离不匹配。
+        Raises: PermissionDenied: 若不满足当前隔离模式。
         """
         user = self.request.user
-        if user.is_superuser:
+        cfg = self._resolve_config()
+        mode = self._isolation_mode(cfg)
+
+        if mode in (self.ISOLATION_SUPERUSER, self.ISOLATION_BYPASS, self.ISOLATION_OPEN):
             return True
 
-        # 1. 探测数据所有者
         owner = self._resolve_owner(obj)
+
+        # —— 所有者隔离（优先级高于 L4/L5）：fail-closed ——
+        if mode == self.ISOLATION_OWNER:
+            if not owner:
+                logger.warning(
+                    "check_object_permission: object %s (pk=%s) has no matching "
+                    "user_link_field (%s) but enforce_owner_isolation is ON. Denying access.",
+                    type(obj).__name__, obj.pk, self.user_link_fields,
+                )
+                raise PermissionDenied("无法确定数据所有者，操作被拒绝。")
+            if owner != user:
+                raise PermissionDenied("仅数据所有者可操作此记录。")
+            return True
+
+        # —— LAYERED：现有 L4/L5 逻辑，行为逐字保持不变 ——
+
+        # 1. 探测不到所有者：L4/L5 已启用 → 拒绝访问（fail-closed，修复 #8）
         if not owner:
-            # 修复 #8: 无法确定所有者时的处理
-            cfg = self._resolve_config()
-            if not cfg['enforce_dept_isolation'] and not cfg['enforce_group_isolation']:
-                # L4/L5 均未启用 → 无需所有者校验，放行
-                return True
-            # L4 或 L5 已启用但无法确定所有者 → 拒绝访问（fail-closed）
             logger.warning(
                 "check_object_permission: object %s (pk=%s) has no matching "
                 "user_link_field (%s), but L4/L5 isolation is enabled. Denying access.",
@@ -397,57 +524,112 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
         if owner == user:
             return True
 
-        cfg = self._resolve_config()
-
         # 3. L4: 部门级检查
         if cfg['enforce_dept_isolation'] and not self._bypass_level(cfg, 'l4', user):
-            is_same_dept = (
-                user.department
-                and getattr(owner, 'department', None) == user.department
-            )
-            if not is_same_dept:
+            if not self._same_department(owner, user):
                 raise PermissionDenied("您的账号无权操作其他部门的数据资产")
 
         # 4. L5: 工作组级检查
         if cfg['enforce_group_isolation'] and not self._bypass_level(cfg, 'l5', user):
-            user_wg_ids = set(
-                user.work_groups.filter(is_active=True).values_list('id', flat=True)
-            )
-            owner_wg_ids = set(
-                owner.work_groups.filter(is_active=True).values_list('id', flat=True)
-            )
-            if user_wg_ids:
-                if not user_wg_ids.intersection(owner_wg_ids):
-                    raise PermissionDenied("您的工作组无权操作该数据资产")
-            else:
-                if owner_wg_ids:
-                    raise PermissionDenied("您的工作组无权操作该数据资产")
+            if not self._shares_work_group(owner, user):
+                raise PermissionDenied("您的工作组无权操作该数据资产")
 
         return True
 
-    def check_edit_permission(self, obj):
+    def _same_department(self, owner, user) -> bool:
+        """L4 部门比对。语义与 check_object_permission 第 3 步逐字一致：
+        用户无部门 → False（不放行）。
+
+        抽成纯判定器供 check_edit_permission 复用，避免部门比对重复实现。
         """
-        对象级编辑权限（默认实现）：
-        - 超管 / 数据所有者 → 可编辑
-        - 其他所有人（含同部门、同组）→ 仅可查看，不可编辑
+        return bool(user.department) and getattr(owner, 'department', None) == user.department
+
+    def _shares_work_group(self, owner, user) -> bool:
+        """L5 工作组比对。语义与 check_object_permission 第 4 步逐字一致：
+        用户有启用组 → 必须与 owner 有交集；用户无启用组 → owner 也必须无启用组。
+
+        抽成纯判定器供 check_edit_permission 复用，避免工作组比对重复实现。
+        """
+        user_wg_ids = set(
+            user.work_groups.filter(is_active=True).values_list('id', flat=True)
+        )
+        owner_wg_ids = set(
+            owner.work_groups.filter(is_active=True).values_list('id', flat=True)
+        )
+        if user_wg_ids:
+            return bool(user_wg_ids & owner_wg_ids)
+        return not owner_wg_ids
+
+    def check_edit_permission(self, obj):
+        """对象级编辑权限。
+
+        优先级链（任一命中即放行）：
+            1. 超管
+            2. edit_role_groups 命中（角色组豁免，与数据关系无关）
+            3. edit_mode == 'open'  → 准入即可编辑
+            4. 数据所有者本人
+            5. edit_mode == 'dept'  → l4 跳过门槛命中 或 同部门
+            6. edit_mode == 'group' → l5 跳过门槛命中 或 同工作组
+            7. edit_mode == 'owner_or_orphan' 且 owner 为 None → 放行
+            其余（含探测不到 owner）→ 拒绝，fail-closed。
+
+        与 check_object_permission 的语义对齐：
+            - 部门/工作组比对复用 _same_department / _shares_work_group
+            - 等级跳过复用 _bypass_level(cfg, 'l4'|'l5', user)，
+              避免「level≥门槛 看得见却改不了」的错配（project 的门槛是 14）
+            - 探测不到 owner → 拒绝（与 LAYERED 对象级 fail-closed 一致）
+
+        故意不查 bypass_role_groups：bypass 只跳过可见性，不豁免编辑权。
 
         子类可重写以添加模块特定的编辑权限逻辑（如审批人、管理员角色等）。
         调用方：所有写操作视图（UpdateView 的 post/form_valid 方法）。
 
-        Raises: PermissionDenied 若非数据所有者。
+        Raises: PermissionDenied，message 固定为「仅数据所有者可编辑此记录。」
         """
         user = self.request.user
         if user.is_superuser:
             return
 
-        owner = None
-        for attr in self.user_link_fields:
-            if hasattr(obj, attr):
-                owner = getattr(obj, attr)
-                if owner:
-                    break
+        # 1) 可见性是编辑权的前置：看不见的记录不可能被编辑。
+        #    这让所有「只调 check_edit_permission」的调用点自动获得可见性保护，
+        #    未来新增调用点也不会再漏（当前有 3 处缺前置：quality 编辑/删除、material 编辑）。
+        #    注意：check_object_permission 抛的是「您的账号无权操作其他部门的数据资产」
+        #    等可见性文案，与本方法末尾的编辑文案不同 —— 前者表示「看不见」，
+        #    后者表示「看得见但不能改」，便于运维定位卡在哪一层。
+        self.check_object_permission(obj)
 
+        cfg = self._resolve_config()
+
+        # 2) 角色组豁免必须排在 owner 探测之前：原材料/供应商等共享参考数据
+        #    没有任何 owner 字段，先探测 owner 会拿不到人而直接拒绝整个模块。
+        if self._has_edit_role(cfg, user):
+            return
+
+        mode = cfg.get('edit_mode') or self.EDIT_OWNER
+
+        # 3) 准入即可编辑：同样必须排在 owner 探测之前（无 owner 字段的共享表）
+        if mode == self.EDIT_OPEN:
+            return
+
+        # 4) 走 _resolve_owner() 而非内联遍历：子类覆写 _resolve_owner 后编辑校验会跟着走
+        owner = self._resolve_owner(obj)
         if owner and owner == user:
             return
+
+        if owner is None:
+            if mode == self.EDIT_OWNER_OR_ORPHAN:
+                return
+            logger.warning(
+                "check_edit_permission: object %s (pk=%s) has no matching "
+                "user_link_field (%s) but edit_mode=%s. Denying edit (fail-closed).",
+                type(obj).__name__, obj.pk, self.user_link_fields, mode,
+            )
+        elif mode == self.EDIT_DEPT:
+            if self._bypass_level(cfg, 'l4', user) or self._same_department(owner, user):
+                return
+        elif mode == self.EDIT_GROUP:
+            if self._bypass_level(cfg, 'l5', user) or self._shares_work_group(owner, user):
+                return
+        # EDIT_OWNER / EDIT_OWNER_OR_ORPHAN（有 owner 时）→ 落到下面的拒绝
 
         raise PermissionDenied("仅数据所有者可编辑此记录。")

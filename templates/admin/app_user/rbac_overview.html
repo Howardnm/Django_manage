@@ -45,6 +45,7 @@
   .l3 { background: #ae3ec9; }
   .l4 { background: #d6336c; }
   .l5 { background: #e03131; }
+  .l6 { background: #0ca678; }
 
   .rbac-overview .steps { counter-reset: step; list-style: none; padding-left: 0; }
   .rbac-overview .steps li {
@@ -150,6 +151,26 @@
         <td><strong>工作组隔离</strong></td>
         <td><code>ModuleAccessConfig.enforce_group_isolation</code></td>
         <td style="color: var(--body-quiet-color);">只能看本工作组拥有的数据</td>
+      </tr>
+      <tr><td colspan="4"><hr class="divider">可见性边界 — 通过以上五层后能看到哪些数据<br>以下控制「看到之后能不能改」</td></tr>
+      <tr>
+        <td><span class="layer-tag l6">编辑</span></td>
+        <td><strong>编辑隔离模式</strong></td>
+        <td><code>ModuleAccessConfig.edit_mode</code></td>
+        <td style="color: var(--body-quiet-color);">
+          owner=仅所有者（默认）／dept=同部门可改／group=同工作组可改／
+          open=准入即可改／owner_or_orphan=无 owner 时放行<br>
+          <strong>编辑权以可见性为前置</strong>：看不见的记录不可能被编辑。
+        </td>
+      </tr>
+      <tr>
+        <td><span class="layer-tag l6">豁免</span></td>
+        <td><strong>可编辑角色组</strong></td>
+        <td><code>ModuleAccessConfig.edit_role_groups</code></td>
+        <td style="color: var(--body-quiet-color);">
+          与 edit_mode 是【或】关系，任一命中即可编辑。
+          用于原材料/供应商等无 owner 字段的共享参考数据。
+        </td>
       </tr>
     </table>
   </div>

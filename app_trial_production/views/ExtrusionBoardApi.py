@@ -45,6 +45,7 @@ class ExtrusionScheduleApiView(ExtrusionTaskAccessMixin, View):
 
         order = get_object_or_404(ProductionOrder, pk=order_pk, status='ACCEPTED')
         self.check_object_permission(order)
+        self.check_edit_permission(order)     # 写路径补编辑权
 
         try:
             datetime_str_clean = datetime_str.replace('Z', '+00:00')
@@ -101,6 +102,7 @@ class ExtrusionUnscheduleApiView(ExtrusionTaskAccessMixin, View):
     def post(self, request, pk):
         order = get_object_or_404(ProductionOrder, pk=pk, status='ACCEPTED')
         self.check_object_permission(order)
+        self.check_edit_permission(order)     # 写路径补编辑权
         ProductionOrderService.schedule_extrusion(order, None)
         return JsonResponse({
             'success': True,

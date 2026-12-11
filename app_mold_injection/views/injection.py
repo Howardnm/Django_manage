@@ -163,6 +163,7 @@ class InjectionCompleteView(InjectionTaskAccessMixin, View):
     def post(self, request, pk):
         task = get_object_or_404(InjectionTask, pk=pk)
         self.check_object_permission(task)
+        self.check_edit_permission(task)      # 写路径补编辑权
         if task.status != 'PENDING':
             messages.warning(request, '当前任务状态不允许完成')
             return redirect('mold_injection:task_detail', pk=pk)

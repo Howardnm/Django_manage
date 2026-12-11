@@ -43,7 +43,9 @@ class FailureReasonUpdateView(SharedConfigMixin, UpdateView):
     success_url = reverse_lazy('failure_reason_list')
 
     def get_object(self, queryset=None):
-        return self.get_object_or_deny()
+        obj = self.get_object_or_deny()      # 内部已做可见性检查
+        self.check_edit_permission(obj)      # 打开编辑/删除确认页也要编辑权
+        return obj
 
     def form_valid(self, form):
         messages.success(self.request, "不合格原因已更新")
@@ -57,7 +59,9 @@ class FailureReasonDeleteView(SharedConfigMixin, DeleteView):
     success_url = reverse_lazy('failure_reason_list')
 
     def get_object(self, queryset=None):
-        return self.get_object_or_deny()
+        obj = self.get_object_or_deny()      # 内部已做可见性检查
+        self.check_edit_permission(obj)      # 打开编辑/删除确认页也要编辑权
+        return obj
 
     def form_valid(self, form):
         if self.object.projectnode_set.exists():

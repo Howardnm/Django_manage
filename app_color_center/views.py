@@ -11,9 +11,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from app_color_center.mixins import (
-    ColorCenterAccessMixin, ColorCenterTeamAccessMixin, ColorCenterWriteMixin,
-)
+from app_color_center.mixins import ColorCenterAccessMixin
 from app_trial_production.models import ProductionOrder
 from app_color_center.models import ColorMatchingTask
 from app_project.models import Project, ProjectNode, ProjectStage
@@ -114,11 +112,8 @@ class _ColorProjectContextMixin:
         ).order_by('version')
 
         material_formulas = LabFormula.objects.none()
-        # 同一成品材料下其他项目的配方只给配色团队，研发只看当前项目。
-        if material and (
-            self.request.user.is_superuser
-            or ColorCenterTeamAccessMixin.user_has_access(self.request.user)
-        ):
+        # 同一成品材料下其他项目的配方只给配色团队（bypass_role_groups），研发只看当前项目。
+        if material and ColorCenterAccessMixin.user_has_bypass(self.request.user):
             material_formulas = LabFormula.objects.filter(
                 project__material=material, project_node__isnull=False,
             ).exclude(
@@ -440,8 +435,9 @@ class ProjectColorView(ColorCenterAccessMixin, _ColorProjectContextMixin, View):
             cpbom_columns, cpbom_matrix = self._build_color_powder_bom_matrix(compare_formulas)
 
         # 写权限：无 change_colormatchingtask 权限的用户不展示填写/编辑表单。
-        # 复用 WriteMixin 的 L1/L2 管控 + 写视图已声明的 L3 权限码，避免重复硬编码。
-        can_write = ColorCenterWriteMixin.user_can(
+        # 复用 AccessMixin 的 L1/L2 管控 + 写视图已声明的 L3 权限码，避免重复硬编码。
+        # （原 ColorCenterWriteMixin 已合并进 ColorCenterAccessMixin，两者配置逐字段相同）
+        can_write = ColorCenterAccessMixin.user_can(
             request.user, ProjectColorSaveView.permission_required)
 
         # BOM 表单 / 只读展示
@@ -523,7 +519,7 @@ class ProjectColorView(ColorCenterAccessMixin, _ColorProjectContextMixin, View):
         return render(request, self.template_name, context)
 
 
-class ProjectColorSaveView(ColorCenterWriteMixin, _ColorProjectContextMixin, View):
+class ProjectColorSaveView(ColorCenterAccessMixin, _ColorProjectContextMixin, View):
     """项目配色页（POST）— 保存色粉 BOM + 批量复制 + 推进配色任务"""
     permission_required = 'app_color_center.change_colormatchingtask'
     template_name = 'apps/app_color_center/fill.html'
@@ -534,6 +530,7 @@ class ProjectColorSaveView(ColorCenterWriteMixin, _ColorProjectContextMixin, Vie
 
         project = self._resolve_project()
         self.check_object_permission(project)
+        self.check_edit_permission(project)   # 写路径补编辑权（内部已含可见性前置）
         if selected_formula.project_id != project.pk:
             raise PermissionDenied("配方不属于当前项目")
 
@@ -678,7 +675,7 @@ class ProjectColorSaveView(ColorCenterWriteMixin, _ColorProjectContextMixin, Vie
 _MAX_PASTE_TEXT = 100_000
 
 
-class ColorBomPasteRecognizeView(ColorCenterWriteMixin, View):
+class ColorBomPasteRecognizeView(ColorCenterAccessMixin, View):
     """识别粘贴的 SAP / 名称 / G/25KG。只读，不写库。
 
     配色人员没有配方新增/编辑权限，不能走 formula_bom_paste。

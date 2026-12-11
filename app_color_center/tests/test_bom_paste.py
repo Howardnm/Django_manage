@@ -24,12 +24,16 @@ class ColorBomPasteViewTests(TestCase):
         group.roles.add(role)
 
         for code, name in (
-            ('color_center.write', '材料配色中心-填写'),
+            # 写侧已并入 color_center（ColorCenterWriteMixin 删除），
+            # 若这里仍写 color_center.write，get_module_config 会命中兜底 → fail-closed
+            ('color_center', '材料配色中心'),
             ('raw_material_picker', '原材料搜索选择器'),
         ):
             cfg = ModuleAccessConfig.objects.create(
                 module_code=code, module_name=name,
                 enforce_dept_isolation=False, enforce_group_isolation=False,
+                # 与生产回填值一致（apply_isolation_presets 的 F 步）
+                edit_mode='open',
             )
             cfg.role_groups.add(group)
         IdentityService.invalidate_cache()

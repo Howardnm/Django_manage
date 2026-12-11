@@ -7,12 +7,12 @@ RndAccessMixin 做项目负责人/成员校验且读/写共用同一视图。本
 1. L3 权限码真正生效（改造前被跳过）：访问列表/项目页需 view_colormatchingtask，
    提交保存 BOM 需 change_colormatchingtask。
 2. 读写分离：ProjectColorView（GET，view_*）继承 ColorCenterAccessMixin，
-   ProjectColorSaveView（POST，change_*）继承 ColorCenterWriteMixin。
+   ProjectColorSaveView（POST，change_*）继承 ColorCenterAccessMixin。
 3. 对象级权限收回：删除 RndAccessMixin 调用后，非项目负责人/成员的配色操作员
    （有 L1 角色 + L3 权限码）也能打开项目配色页并提交 BOM——仅靠模块准入把关。
 4. BOM 写入路径回归：保存 BOM、回填 filled_by、推进 ColorMatchingTask、成功回跳详情页。
 5. 跨项目 POST 仍被业务校验拦截（配方不属于当前项目 → PermissionDenied）。
-6. 关闭部门隔离后：配色操作员跨部门可见配色工单，且后端不再有 user_link_field 告警。
+6. 跨部门可见：配色操作员（bypass_role_groups）跨部门可见配色工单；研发走项目视野。
 7. 表单卡片显隐：无 change_* 写权限的用户浏览配色页时不展示填写表单（退化为
    只读表格或占位提示）；「修改」按钮仅对写权限用户可见。
 8. Mixin 结构回归：Read 继承 color_center、Write 独立注册 color_center.write，
@@ -29,7 +29,7 @@ from django.urls import reverse
 from app_user.models import Department, ModuleAccessConfig, RoleGroup, UserRole
 from app_user.services.identity_service import IdentityService
 
-from app_color_center.mixins import ColorCenterAccessMixin, ColorCenterWriteMixin
+from app_color_center.mixins import ColorCenterAccessMixin
 from app_color_center.models import ColorMatchingTask
 from app_formula.models import LabFormula, ColorPowderBOM, ColorPowderBOMEntry
 from app_material.models import MaterialType, MaterialLibrary
@@ -59,25 +59,26 @@ class ColorCenterAccessTests(TestCase):
             code='Color_Center_Operators', name='配色中心操作员组')
         color_group.roles.add(self.color_op)
 
-        # 读模块：color_center（关闭部门隔离，配色中心按角色全量可见）
+        # 读模块：color_center。L4/L5 开启 = 门控生效 → 研发走项目视野
+        # （项目视野本身不按部门过滤，所以跨部门可见性不受影响）。
+        # 配色中心组进 bypass_role_groups → 跳过项目视野看全部。
         read_cfg = ModuleAccessConfig.objects.create(
             module_code='color_center', module_name='材料配色中心',
-            enforce_dept_isolation=False, enforce_group_isolation=False,
+            enforce_dept_isolation=True, enforce_group_isolation=True,
+            # 与生产回填值一致：user_link_fields=['operator'] 对 Project 探测不到
+            edit_mode='open',
         )
         read_cfg.role_groups.add(color_group)
+        read_cfg.bypass_role_groups.add(color_group)
 
         # 写模块：color_center.write（独立注册）
         write_cfg = ModuleAccessConfig.objects.create(
             module_code='color_center.write', module_name='材料配色中心-填写',
-            enforce_dept_isolation=False, enforce_group_isolation=False,
+            enforce_dept_isolation=True, enforce_group_isolation=True,
+            edit_mode='open',
         )
         write_cfg.role_groups.add(color_group)
-
-        team_cfg = ModuleAccessConfig.objects.create(
-            module_code='color_center.team', module_name='材料配色中心-团队成员',
-            enforce_dept_isolation=False, enforce_group_isolation=False,
-        )
-        team_cfg.role_groups.add(color_group)
+        write_cfg.bypass_role_groups.add(color_group)
 
         IdentityService.invalidate_cache()
 
@@ -345,10 +346,10 @@ class ColorCenterAccessTests(TestCase):
         bom = ColorPowderBOM.objects.get(formula=self.formula)
         self.assertEqual(bom.entries.count(), 1)
 
-    # ── 关闭部门隔离：跨部门可见 ──
+    # ── 配色中心人员（bypass）跨部门可见 ──
 
     def test_cross_dept_order_visible_in_list(self):
-        """配色操作员（部门A）能看到部门B创建人所属的配色工单（L4 已关闭）。"""
+        """配色操作员（部门A，bypass_role_groups）能看到部门B创建人所属的配色工单。"""
         self.client.force_login(self.viewer)
         resp = self.client.get(self._list_url())
         self.assertEqual(resp.status_code, 200)
@@ -403,18 +404,25 @@ class ColorCenterAccessTests(TestCase):
 
 
 class ColorCenterMixinStructureTests(TestCase):
-    """Mixin 分层：读侧就是 ColorCenterAccessMixin，写侧只改 module_code。"""
+    """Mixin 分层：读写共用 ColorCenterAccessMixin（写侧靠视图 L3 权限码区分）。"""
 
-    def test_access_mixin_is_the_read_module(self):
+    def test_access_mixin_is_the_module(self):
         self.assertEqual(ColorCenterAccessMixin.module_code, 'color_center')
         self.assertEqual(ColorCenterAccessMixin.module_name, '材料配色中心')
 
-    def test_write_mixin_has_own_module_code(self):
-        self.assertEqual(ColorCenterWriteMixin.module_code, 'color_center.write')
-        self.assertEqual(ColorCenterWriteMixin.module_name, '材料配色中心-填写')
-        self.assertTrue(issubclass(ColorCenterWriteMixin, ColorCenterAccessMixin))
+    def test_write_mixin_is_merged(self):
+        """ColorCenterWriteMixin 已删除：配置与读侧逐字段相同，写视图改继承读侧 mixin。"""
+        import app_color_center.mixins as cc_mixins
+        self.assertFalse(hasattr(cc_mixins, 'ColorCenterWriteMixin'))
+
+        from app_color_center.views import (
+            ProjectColorSaveView, ColorBomPasteRecognizeView,
+        )
+        for view in (ProjectColorSaveView, ColorBomPasteRecognizeView):
+            self.assertIn(ColorCenterAccessMixin, view.__mro__)
+            # 写视图的 module_code 与读侧一致，靠 L3 权限码区分读写
+            self.assertEqual(view.module_code, 'color_center')
 
     def test_mixins_do_not_override_permission_required(self):
         """permission_required 由视图层声明，Mixin 不写（回退基类默认 []）。"""
         self.assertEqual(ColorCenterAccessMixin.permission_required, [])
-        self.assertEqual(ColorCenterWriteMixin.permission_required, [])

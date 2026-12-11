@@ -55,20 +55,20 @@ class BOMSaveBase(TestCase):
         read_cfg = ModuleAccessConfig.objects.create(
             module_code='color_center', module_name='材料配色中心',
             enforce_dept_isolation=False, enforce_group_isolation=False,
+            # 与生产回填值一致（apply_isolation_presets 的 F 步）：
+            # user_link_fields=['operator'] 对 Project 探测不到，owner 档会全模块 403
+            edit_mode='open',
         )
         read_cfg.role_groups.add(color_group)
+        read_cfg.bypass_role_groups.add(color_group)
 
         write_cfg = ModuleAccessConfig.objects.create(
             module_code='color_center.write', module_name='材料配色中心-填写',
             enforce_dept_isolation=False, enforce_group_isolation=False,
+            edit_mode='open',
         )
         write_cfg.role_groups.add(color_group)
-
-        team_cfg = ModuleAccessConfig.objects.create(
-            module_code='color_center.team', module_name='材料配色中心-团队成员',
-            enforce_dept_isolation=False, enforce_group_isolation=False,
-        )
-        team_cfg.role_groups.add(color_group)
+        write_cfg.bypass_role_groups.add(color_group)
         IdentityService.invalidate_cache()
 
         self.dept = Department.objects.create(name='配色一部')

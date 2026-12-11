@@ -467,13 +467,95 @@ class RoleGroupAdmin(admin.ModelAdmin):
 
 @admin.register(ModuleAccessConfig)
 class ModuleAccessConfigAdmin(admin.ModelAdmin):
-    list_display = ('module_code', 'module_name', 'module_description',
-                    'min_level', 'enforce_dept_isolation', 'enforce_group_isolation',
-                    'l4_bypass_min_level', 'l5_bypass_min_level', 'is_active')
+    # ── 列表页：按控制颗粒度由粗到细排列 ──
+    #   角色组级（L1 准入 → 豁免）→ 部门级（L4）→ 工作组级（L5）→ 个人级（所有者）
+    #   → 写操作豁免（独立维度，单独收尾）
+    list_display = ('module_code', 'module_name', 'module_description', 'is_active',
+                    'role_group_codes', 'min_level',
+                    'bypass_group_codes',
+                    'enforce_dept_isolation', 'l4_bypass_min_level',
+                    'enforce_group_isolation', 'l5_bypass_min_level',
+                    'enforce_owner_isolation',
+                    'edit_mode',
+                    'edit_group_codes')
     list_editable = ('l4_bypass_min_level', 'l5_bypass_min_level')
-    list_filter = ('is_active', 'enforce_dept_isolation', 'enforce_group_isolation')
+    # edit_mode 不放进 list_editable：批量误改编辑权的影响面比等级门槛大得多
+    list_filter = ('is_active', 'enforce_dept_isolation', 'enforce_group_isolation',
+                   'enforce_owner_isolation', 'edit_mode')
     search_fields = ('module_code', 'module_name')
-    filter_horizontal = ('role_groups',)
+    filter_horizontal = ('role_groups', 'edit_role_groups', 'bypass_role_groups')
+
+    # ── 详情页：同样由粗到细分节 ──
+    # 优先级（实际生效顺序）：超管 > bypass_role_groups > 所有者隔离 > L4/L5 分层 > 全开放。
+    # 排列顺序（颗粒度）：角色组级 → 部门级 → 工作组级 → 个人级。
+    fieldsets = (
+        (None, {
+            'fields': ('module_code', 'module_name', 'module_description', 'is_active'),
+            'description': '模块标识。module_code 与 mixin 声明一致，由 sync_rbac_modules 维护。',
+        }),
+        ('L1 准入 · 角色组级（最粗：谁能进这个模块）', {
+            'fields': ('role_groups',),
+            'description': '命中任一勾选组的角色即可访问本模块。'
+                           '留空 = 拒绝所有非超管用户（fail-closed）。',
+        }),
+        ('L2 准入 · 用户等级', {
+            'fields': ('min_level',),
+            'description': '用户等级低于该值时拒绝准入。',
+        }),
+        ('隔离豁免 · 角色组级（跳过下面全部数据隔离）', {
+            'fields': ('bypass_role_groups',),
+            'description': '命中任一勾选组的角色跳过 L4/L5/所有者隔离及子类自定义的项目视野，'
+                           '可见全部数据。用于「车间共享 / 团队共享」。'
+                           '⚠️ 只影响【可见性】，不豁免【编辑权】。留空 = 不豁免。',
+        }),
+        ('L4 数据隔离 · 部门级', {
+            'fields': ('enforce_dept_isolation', 'l4_bypass_min_level'),
+            'description': '开启后只看本部门拥有的数据。'
+                           '等级 ≥ 跳过门槛的用户不受此层约束。',
+        }),
+        ('L5 数据隔离 · 工作组级（比部门细）', {
+            'fields': ('enforce_group_isolation', 'l5_bypass_min_level'),
+            'description': '开启后只看本工作组拥有的数据（含本人与未分配组的孤立用户）。'
+                           '等级 ≥ 跳过门槛的用户不受此层约束。',
+        }),
+        ('所有者隔离 · 个人级（最细：仅本人可见）', {
+            'fields': ('enforce_owner_isolation',),
+            'description': '优先级高于 L4/L5，开启后 L4/L5 门控失效。'
+                           '探测不到 owner 字段时 fail-closed：列表返回空、对象级抛 PermissionDenied。'
+                           '注意：project / repository 等做并集穿透的模块不适用本开关。'
+                           '开启时 edit_mode 只能是「仅数据所有者」（clean() 会拦截其它取值）。',
+        }),
+        ('写操作 · 编辑隔离模式（数据关系级）', {
+            'fields': ('edit_mode',),
+            'description': '写操作的对象级门槛，与可见性对称。'
+                           'owner=仅数据所有者（默认）；dept=所有者或同部门；'
+                           'group=所有者或同工作组；open=通过 L1~L3 准入即可编辑；'
+                           'owner_or_orphan=无 owner 字段的记录放行、有 owner 的仅本人。'
+                           '⚠️ 探测不到 owner 字段的模型（原材料/供应商/全局配置表/评分规则等）'
+                           '必须用 open 或 owner_or_orphan，否则整个模块不可编辑。'
+                           '⚠️ dept/group 会复用 L4/L5 的等级跳过门槛。'
+                           '⚠️ 编辑权以可见性为前置：看不见的记录不可能被编辑。',
+        }),
+        ('写操作 · 编辑豁免（角色组级，独立维度）', {
+            'fields': ('edit_role_groups',),
+            'description': '命中任一勾选组的角色可越过「仅所有者可编辑」校验。'
+                           '与上一节的 edit_mode 是【或】关系：任一命中即可编辑。'
+                           '用于原材料/供应商等无归属的共享参考数据。留空 = 不豁免。',
+        }),
+    )
+
+    @admin.display(description='准入角色组')
+    def role_group_codes(self, obj):
+        """M2M 不能直接进 list_display（admin.E109），用方法展示组名。"""
+        return '、'.join(obj.role_groups.values_list('code', flat=True)) or '—'
+
+    @admin.display(description='豁免隔离组')
+    def bypass_group_codes(self, obj):
+        return '、'.join(obj.bypass_role_groups.values_list('code', flat=True)) or '—'
+
+    @admin.display(description='可编辑组')
+    def edit_group_codes(self, obj):
+        return '、'.join(obj.edit_role_groups.values_list('code', flat=True)) or '—'
 
     # ── 自定义 URL：权限体系说明页 ──
 

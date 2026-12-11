@@ -7,9 +7,9 @@
   两个角色组的成员可访问；组外用户即使持有 Django 权限码也被拒绝。
 - L2 等级：min_level=1（本测试用户默认等级 1，均在门槛上）。
 - L3 权限码：view_* 管查看、add_* 管新增、change_* 管编辑。
-- 编辑权限（回归重点）：无归属数据不被默认「仅所有者可编辑」逻辑误拒，
-  持有 change_* 权限的角色组成员可正常编辑（RawMaterialAccessMixin
-  已覆盖 check_edit_permission 放行，见 app_raw_material/mixins.py）。
+- 编辑权限（回归重点）：无归属数据不被默认「仅所有者可编辑」逻辑误拒。
+  `edit_role_groups` 与 `role_groups` 同组，命中即豁免所有者校验
+  （基类 check_edit_permission 优先判 edit_role_codes，无 owner 字段不会误拒）。
 
 覆盖视图：原材料 list/detail/add/edit/duplicate、
 类型 list/add/edit、供应商 list/detail/add/edit。
@@ -56,6 +56,9 @@ class RawMaterialAccessTests(TestCase):
             enforce_dept_isolation=False, enforce_group_isolation=False,
         )
         cfg.role_groups.add(eng_group, mgr_group)
+        # 共享参考数据无 owner 字段：edit_role_groups 与 role_groups 同组，
+        # 命中即豁免「仅所有者可编辑」（apply_isolation_presets 的 C 步回填）。
+        cfg.edit_role_groups.add(eng_group, mgr_group)
         IdentityService.invalidate_cache()
 
         # ── 业务测试数据 ──

@@ -5,20 +5,17 @@ class InjectionTaskAccessMixin(UnifiedAccessMixin):
     """注塑任务权限管控。
 
     L1/L2/L4/L5 通过 module_code 从 ModuleAccessConfig (DB) 动态读取。
-    操作员数据视野放宽逻辑已移除——角色通过 ModuleAccessConfig 分配后自然有权访问。
+    车间共享：ModuleAccessConfig(mold_injection.task) 的 L4/L5/所有者隔离
+    全部保持关闭，引擎判定为 ISOLATION_OPEN，无需在 mixin 里覆写放行。
     """
 
     module_code = 'mold_injection.task'
     module_name = '注塑任务'
-    module_description = '注塑任务。注塑操作员共享全部任务；需 view/change_injectiontask。'
+    module_description = (
+        '注塑任务。注塑操作员共享全部任务（L4/L5/所有者隔离全部关闭）；'
+        '需 view/change_injectiontask。'
+    )
     user_link_fields = ['operator']
-
-    def apply_isolation(self, qs):
-        """车间共享：L1–L3 通过后不按部门或操作员收窄。"""
-        return qs
-
-    def check_object_permission(self, obj):
-        return True
 
 
 class MoldManageAccessMixin(UnifiedAccessMixin):

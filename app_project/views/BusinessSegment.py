@@ -43,7 +43,9 @@ class BusinessSegmentUpdateView(SharedConfigMixin, UpdateView):
     success_url = reverse_lazy('business_segment_list')
 
     def get_object(self, queryset=None):
-        return self.get_object_or_deny()
+        obj = self.get_object_or_deny()      # 内部已做可见性检查
+        self.check_edit_permission(obj)      # 打开编辑/删除确认页也要编辑权
+        return obj
 
     def form_valid(self, form):
         messages.success(self.request, "业务板块已更新")
@@ -57,7 +59,9 @@ class BusinessSegmentDeleteView(SharedConfigMixin, DeleteView):
     success_url = reverse_lazy('business_segment_list')
 
     def get_object(self, queryset=None):
-        return self.get_object_or_deny()
+        obj = self.get_object_or_deny()      # 内部已做可见性检查
+        self.check_edit_permission(obj)      # 打开编辑/删除确认页也要编辑权
+        return obj
 
     def form_valid(self, form):
         count = Project.objects.filter(business_segment=self.object).count()

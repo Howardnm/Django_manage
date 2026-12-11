@@ -2,11 +2,15 @@
 
 验证工单详情/打印/删除的自定义权限控制：
 
-- 研发工程师（order_manage 角色组）：按 L4 部门隔离查看工单。
-- 挤出工程师（extrusion_task 角色组）：可查看所有工单详情/打印，
-  跳过 L4 部门隔离（不跨部门被拒）。
+- 研发工程师（order_manage 角色组）：按项目负责人/成员视野查看工单。
+- 挤出工程师（order_manage 角色组 + bypass_role_groups）：可查看所有工单详情/打印，
+  跳过项目视野（不跨部门被拒）。
 - 删除工单由 RndAccessMixin（trial_production.rnd）控制：
   仅研发发起人角色组 + 创建人/超管可删，挤出工程师无权删除。
+
+注：挤出工程师不再靠 OrderManageAccessMixin 的跨模块 L1 兜底，而是由
+apply_isolation_presets 把 extrusion_task 的角色组复制到 order_manage 的
+role_groups（准入）与 bypass_role_groups（跳过隔离）。本 fixture 模拟该结果。
 """
 
 from django.contrib.auth import get_user_model
@@ -30,7 +34,7 @@ def _grant(user, *codenames):
 
 
 class OrderManageAccessTests(TestCase):
-    """围绕工单详情/打印/删除的 L1 + L4 权限回归。"""
+    """围绕工单详情/打印/删除的 L1 + 项目视野 + bypass 权限回归。"""
 
     def setUp(self):
         # ── RBAC 基础数据（与 DB 中 trial_production.* 配置一致）──
@@ -48,17 +52,20 @@ class OrderManageAccessTests(TestCase):
             code='Plastic_Extrusion_Engineer_Team', name='塑料挤出工程师团队')
         self.extrusion_group.roles.add(self.extrusion)
 
-        # trial_production.order_manage — 研发角色组，L4 部门隔离开启
+        # trial_production.order_manage — L4 门控开启（项目视野生效）。
+        # 角色组 = 研发组 + 挤出组（apply_isolation_presets 从 extrusion_task 整体复制），
+        # bypass_role_groups = 挤出组（跳过项目视野，看全部工单）。
         order_cfg = ModuleAccessConfig.objects.create(
             module_code='trial_production.order_manage', module_name='工单管理',
             enforce_dept_isolation=True, enforce_group_isolation=False,
         )
-        order_cfg.role_groups.add(self.rnd_group, self.mgr_group)
+        order_cfg.role_groups.add(self.rnd_group, self.mgr_group, self.extrusion_group)
+        order_cfg.bypass_role_groups.add(self.extrusion_group)
 
-        # trial_production.extrusion_task — 挤出角色组
+        # trial_production.extrusion_task — 挤出角色组（车间共享，L4/L5 全关）
         ext_cfg = ModuleAccessConfig.objects.create(
             module_code='trial_production.extrusion_task', module_name='挤出任务',
-            enforce_dept_isolation=True, enforce_group_isolation=False,
+            enforce_dept_isolation=False, enforce_group_isolation=False,
         )
         ext_cfg.role_groups.add(self.extrusion_group)
 

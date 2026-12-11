@@ -975,6 +975,9 @@ class FormSubmissionDeleteView(FormManagementAccessMixin, View):
         submission = get_object_or_404(FormSubmission, pk=pk)
         try:
             self.check_object_permission(submission)
+            # 写路径补编辑权。必须放在同一个 try 内，保持 JsonResponse(403)
+            # 而不是被 dispatch() 转成重定向。
+            self.check_edit_permission(submission)
         except PermissionDenied as e:
             return JsonResponse({'status': 'error', 'message': str(e) or '您没有权限删除此记录。'}, status=403)
         if submission.status != 'DRAFT':

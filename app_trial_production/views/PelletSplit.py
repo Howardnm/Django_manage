@@ -115,6 +115,7 @@ class PelletSplitView(ExtrusionTaskAccessMixin, View):
         if bounce:
             return bounce
         self.check_object_permission(order)
+        self.check_edit_permission(order)     # 写路径补编辑权（get() 不补）
 
         details = self._formula_details(order)
         if not details:

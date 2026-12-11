@@ -165,6 +165,8 @@ class PageRenderTests(PropertyRangeTestBase):
             module_code='raw_material', module_name='原材料/供应商',
             enforce_dept_isolation=False, enforce_group_isolation=False)
         cfg.role_groups.add(group)
+        # 共享参考数据无 owner 字段，edit_role_groups 与 role_groups 同组
+        cfg.edit_role_groups.add(group)
         IdentityService.invalidate_cache()
 
         self.user = User.objects.create_user(

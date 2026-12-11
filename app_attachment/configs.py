@@ -55,6 +55,19 @@ class AttachmentConfig:
     allow_upload: bool = True
     allow_delete: bool = True
 
+    # 上传/删除是否额外要求父对象的「编辑权」（opt-in，默认关闭 = 只查可见性）
+    #
+    # 关闭（默认）：add/delete 走 check_object_permission（可见性），
+    #   与改造前一致 —— 能看到父对象就能上传/删除其附件。
+    # 开启：add/delete 额外走 check_edit_permission，
+    #   要求用户对父对象有编辑权（按该模块 ModuleAccessConfig.edit_mode 判定）。
+    #
+    # ⚠️ 开启前必须确认两点：
+    #   1. 该模块的 edit_mode 回填值（探测不到 owner 的模型必须用 open / owner_or_orphan）
+    #   2. 父模型确实有 owner 字段，否则 owner 档会 fail-closed 全拒
+    # 已知安全的只有 ProjectRepository（project 模块，user_link_fields=['manager']）。
+    write_requires_edit_permission: bool = False
+
     # ---- 分组字段配置 ----
 
     # group_key 的来源字段名，如 'node_id'，非空时启用分组功能

@@ -577,7 +577,9 @@ class ProductionOrderCreateView(RndAccessMixin, CreateView):
         if project_id:
             from app_project.models import Project
             project = get_object_or_404(Project, pk=project_id)
-            RndAccessMixin.check_project_ownership(project, self.request.user)
+            # 走 mixin 而非直调 check_project_ownership：让 L4/L5 门控、owner 隔离、
+            # bypass 角色组统一裁决，避免门控关闭后这里仍然严格。
+            self.check_object_permission(project)
 
         # 构建配方明细
         formulas = list(LabFormula.objects.filter(
@@ -661,10 +663,11 @@ class ProductionOrderUpdateView(RndAccessMixin, UpdateView):
         obj = get_object_or_404(ProductionOrder, pk=self.kwargs['pk'])
         if obj.status != ProductionOrder.Status.DRAFT:
             raise PermissionDenied('仅草稿状态的工单可编辑')
-        if obj.project_id:
-            RndAccessMixin.check_project_ownership(obj.project, self.request.user)
-        elif obj.creator_id != self.request.user.pk and not self.request.user.is_superuser:
-            raise PermissionDenied('您不是该工单的创建者')
+        # 走 mixin 统一裁决：有项目查项目归属，无项目查创建人（门控关闭时整体放行）。
+        # check_edit_permission 内部已前置 check_object_permission，
+        # 这里保留显式调用是为了让「业务状态校验 → 可见性」顺序更清楚。
+        self.check_object_permission(obj)
+        self.check_edit_permission(obj)      # 打开编辑页也要编辑权
         return obj
 
     def get_context_data(self, **kwargs):
@@ -808,7 +811,9 @@ class ProductionOrderStartWorkflowView(RndAccessMixin, View):
             return redirect('trial_order_detail', pk=order.pk)
 
         if order.project:
-            RndAccessMixin.check_project_ownership(order.project, request.user)
+            # 走 mixin 统一裁决：有项目查项目归属，无项目查创建人（门控关闭时整体放行）。
+            self.check_object_permission(order)
+            self.check_edit_permission(order)   # 写路径补编辑权
         elif order.creator_id != request.user.pk:
             raise PermissionDenied("您不是该工单的创建者")
 
@@ -838,7 +843,8 @@ class ProductionOrderInitiateView(RndAccessMixin, View):
         if project_id:
             from app_project.models import Project
             project = get_object_or_404(Project, pk=project_id)
-            RndAccessMixin.check_project_ownership(project, request.user)
+            # 走 mixin 统一裁决，避免门控关闭后这里仍然严格。
+            self.check_object_permission(project)
 
         formulas = LabFormula.objects.filter(
             code=trial_code, project_id=project_id,
@@ -934,6 +940,7 @@ class ProductionOrderStartExtrusionView(ExtrusionTaskAccessMixin, View):
     def post(self, request, pk):
         order = get_object_or_404(ProductionOrder, pk=pk, status='ACCEPTED')
         self.check_object_permission(order)
+        self.check_edit_permission(order)     # 写路径补编辑权
         try:
             ProductionOrderService.start_extrusion(order, request.user)
             messages.success(request, f'工单 {order.code} 已开始挤出生产')

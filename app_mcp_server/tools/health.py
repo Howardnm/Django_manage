@@ -87,6 +87,19 @@ def _access_note(user, mixin_cls) -> str:
         return "超管：跳过 L1~L5 与数据隔离，可见全部数据。"
 
     cfg = IdentityService.get_module_config(mixin_cls.module_code)
+
+    # bypass_role_groups：优先级仅次于超管（.get 兼容滚动发布期间的旧 worker）
+    if cfg.get("bypass_role_codes") and user.user_type_id in cfg["bypass_role_codes"]:
+        return "准入通过；你命中本模块的「豁免数据隔离」角色组，可见全部数据。"
+
+    # 所有者隔离：优先级高于 L4/L5
+    if cfg.get("enforce_owner_isolation"):
+        return (
+            "准入通过；本模块开启了最严格的所有者隔离：只有你本人拥有的记录可见/可操作。"
+            "记录级工具（get_*）对非本人记录返回 NO_PERMISSION；"
+            "搜索类工具只统计你拥有的记录。"
+        )
+
     layers = []
     if cfg["enforce_dept_isolation"]:
         layers.append(("部门", cfg.get("l4_bypass_min_level")))

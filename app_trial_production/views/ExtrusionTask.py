@@ -78,6 +78,7 @@ class ExtrusionTaskStartView(ExtrusionTaskAccessMixin, View):
     def post(self, request, pk):
         task = get_object_or_404(ExtrusionTask, production_order_id=pk)
         self.check_object_permission(task)
+        self.check_edit_permission(task)      # 写路径补编辑权
         if task.status != 'PENDING':
             messages.warning(request, '任务状态不允许开始')
             return redirect('trial_order_detail', pk=pk)

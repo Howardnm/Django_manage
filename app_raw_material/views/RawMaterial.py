@@ -257,7 +257,9 @@ class RawMaterialDuplicateView(RawMaterialAccessMixin, UpdateView):
     template_name = 'apps/app_raw_material/material/form.html'
 
     def get_object(self, queryset=None):
-        return self.get_object_or_deny()
+        obj = self.get_object_or_deny()      # 内部已做可见性检查
+        self.check_edit_permission(obj)      # 复制源记录也要编辑权
+        return obj
 
     @property
     def original_material(self):

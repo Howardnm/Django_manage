@@ -1,10 +1,10 @@
-"""测试任务列表/详情页独立权限 Mixin 回归测试。
+"""测试任务列表/详情页权限回归测试。
 
-验证 TestingTaskAccessMixin：
+验证 TestingAccessMixin（读写共用，TestingTaskAccessMixin 已合并）：
 1. 数据所有者 = 测试任务关联项目的负责人（production_order.project.manager），
    而非 assigned_to（测试员）。
-2. 研发角色组（material_testing.task 授权、非 team）：按项目负责人做 L4 部门隔离。
-3. 测试中心人员（命中 material_testing.team）：跳过 L4/L5，可见全部任务。
+2. 研发角色组（material_testing 授权、非 bypass）：按项目负责人做项目视野隔离。
+3. 测试中心人员（命中 material_testing 的 bypass_role_groups）：跳过项目视野，可见全部任务。
 4. 无 view_testingtask 权限码 → 拒绝。
 """
 from django.contrib.auth import get_user_model
@@ -20,9 +20,7 @@ from app_formula.models import LabFormula
 from app_project.models import Project, ProjectMember, ProjectNode
 from app_trial_production.models import ProductionOrder, ProductionOrderFormulaDetail
 from app_material_testing.models import TestingTask
-from app_material_testing.mixins import (
-    TestingAccessMixin, TestingTeamAccessMixin, TestingTaskAccessMixin,
-)
+from app_material_testing.mixins import TestingAccessMixin
 
 User = get_user_model()
 
@@ -34,7 +32,7 @@ def _grant(user, *codenames):
 
 
 class TestingDetailAccessTests(TestCase):
-    """详情页权限：研发按项目负责人隔离、测试中心人员跳过 L4/L5。"""
+    """详情页权限：研发按项目负责人隔离、测试中心人员跳过项目视野。"""
 
     def setUp(self):
         # ── RBAC：角色 + 角色组 ──
@@ -48,26 +46,15 @@ class TestingDetailAccessTests(TestCase):
             code='Testing_Center_Team', name='测试中心团队')
         self.testing_group.roles.add(self.testing_role)
 
-        # material_testing — 写操作/主模块，配研发 + 测试中心角色组，L4 隔离开
+        # material_testing — 读写共用（TestingTaskAccessMixin 已合并），
+        # L4 门控开启；测试中心组 bypass；edit_mode 与生产回填值一致
         main_cfg = ModuleAccessConfig.objects.create(
             module_code='material_testing', module_name='材料测试中心',
             enforce_dept_isolation=True, enforce_group_isolation=False,
+            edit_mode='open',
         )
         main_cfg.role_groups.add(self.rnd_group, self.testing_group)
-
-        # material_testing.task — 列表/详情页（项目负责人隔离），配研发 + 测试中心
-        task_cfg = ModuleAccessConfig.objects.create(
-            module_code='material_testing.task', module_name='材料测试中心-测试任务',
-            enforce_dept_isolation=True, enforce_group_isolation=False,
-        )
-        task_cfg.role_groups.add(self.rnd_group, self.testing_group)
-
-        # material_testing.team — 仅测试中心角色组（身份标识）
-        team_cfg = ModuleAccessConfig.objects.create(
-            module_code='material_testing.team', module_name='材料测试中心-团队成员',
-            enforce_dept_isolation=True, enforce_group_isolation=False,
-        )
-        team_cfg.role_groups.add(self.testing_group)
+        main_cfg.bypass_role_groups.add(self.testing_group)
 
         IdentityService.invalidate_cache()
 
@@ -189,16 +176,10 @@ class TestingDetailMixinUnitTests(TestCase):
 
         main_cfg = ModuleAccessConfig.objects.create(
             module_code='material_testing', module_name='材料测试中心',
-            enforce_dept_isolation=True, enforce_group_isolation=False)
+            enforce_dept_isolation=True, enforce_group_isolation=False,
+            edit_mode='open')
         main_cfg.role_groups.add(self.rnd_group, self.testing_group)
-        task_cfg = ModuleAccessConfig.objects.create(
-            module_code='material_testing.task', module_name='材料测试中心-测试任务',
-            enforce_dept_isolation=True, enforce_group_isolation=False)
-        task_cfg.role_groups.add(self.rnd_group, self.testing_group)
-        team_cfg = ModuleAccessConfig.objects.create(
-            module_code='material_testing.team', module_name='材料测试中心-团队成员',
-            enforce_dept_isolation=True, enforce_group_isolation=False)
-        team_cfg.role_groups.add(self.testing_group)
+        main_cfg.bypass_role_groups.add(self.testing_group)
         IdentityService.invalidate_cache()
 
         self.pm = self._make_user('pm', self.rnd_role, self.dept)
@@ -228,8 +209,9 @@ class TestingDetailMixinUnitTests(TestCase):
         user.save()
         return user
 
-    def test_team_mixin_identity_codes(self):
-        """模块码归属正确。"""
+    def test_mixin_identity_codes(self):
+        """模块码归属正确（.team / .task 身份 mixin 均已合并/删除）。"""
+        import app_material_testing.mixins as mt_mixins
         self.assertEqual(TestingAccessMixin.module_code, 'material_testing')
-        self.assertEqual(TestingTeamAccessMixin.module_code, 'material_testing.team')
-        self.assertEqual(TestingTaskAccessMixin.module_code, 'material_testing.task')
+        self.assertFalse(hasattr(mt_mixins, 'TestingTaskAccessMixin'))
+        self.assertFalse(hasattr(mt_mixins, 'TestingTeamAccessMixin'))

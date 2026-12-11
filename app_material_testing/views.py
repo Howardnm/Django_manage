@@ -5,7 +5,7 @@ from django.shortcuts import redirect, render, get_object_or_404
 from django.contrib import messages
 from django.db import models
 from django.db.models import Count, OuterRef, Subquery
-from app_material_testing.mixins import TestingAccessMixin, TestingTaskAccessMixin
+from app_material_testing.mixins import TestingAccessMixin
 from app_material_testing.models import TestingTask, TrialTestResult
 from app_material_testing.services import TestingTaskService
 from common_utils.state_machine import InvalidStateTransition
@@ -23,7 +23,7 @@ TEST_ORDER_STATUS_TABS = [
 ]
 
 
-class TestingTaskListView(TestingTaskAccessMixin, ListView):
+class TestingTaskListView(TestingAccessMixin, ListView):
     """测试任务列表"""
     permission_required = 'app_material_testing.view_testingtask'
     model = TestingTask
@@ -71,7 +71,7 @@ class TestingTaskListView(TestingTaskAccessMixin, ListView):
         return context
 
 
-class TestingTaskDetailView(TestingTaskAccessMixin, DetailView):
+class TestingTaskDetailView(TestingAccessMixin, DetailView):
     """测试任务详情"""
     permission_required = 'app_material_testing.view_testingtask'
     model = TestingTask
@@ -208,7 +208,8 @@ class FillResultsView(TestingAccessMixin, View):
         })
 
     def post(self, request, pk):
-        task = self._get_task()
+        task = self._get_task()               # 内部已做可见性检查（GET 也要用）
+        self.check_edit_permission(task)      # 写路径补编辑权
         if task.status == TestingTask.Status.RESULTS_WRITTEN_BACK:
             messages.warning(request, '测试结果已回写，无法再修改')
             return redirect('material_testing:detail', pk=pk)
@@ -243,6 +244,7 @@ class WriteBackView(TestingAccessMixin, View):
     def post(self, request, pk):
         task = get_object_or_404(TestingTask, pk=pk)
         self.check_object_permission(task)
+        self.check_edit_permission(task)      # 写路径补编辑权
         if task.status == TestingTask.Status.RESULTS_WRITTEN_BACK:
             messages.warning(request, '测试结果已回写，无需重复操作')
             return redirect('material_testing:detail', pk=pk)
@@ -266,6 +268,7 @@ class ForceCompleteWriteBackView(TestingAccessMixin, View):
     def post(self, request, pk):
         task = get_object_or_404(TestingTask, pk=pk)
         self.check_object_permission(task)
+        self.check_edit_permission(task)      # 写路径补编辑权
         if task.status == TestingTask.Status.RESULTS_WRITTEN_BACK:
             messages.warning(request, '测试任务已回写，无需重复操作')
             return redirect('material_testing:detail', pk=pk)

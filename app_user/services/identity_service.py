@@ -259,23 +259,35 @@ class IdentityService:
         仅包含 is_active=True 的 ModuleAccessConfig，
         其中仅计入 is_active=True 的 RoleGroup 和 UserRole。
         嵌套 Prefetch 带过滤条件，循环内直接消费预取结果，避免 N+1 查询。
+
+        三个角色组字段用同一个 _active_groups() 构造 Prefetch：
+        role_groups（准入）/ edit_role_groups（编辑豁免）/ bypass_role_groups（隔离豁免）。
         """
         def _load():
             from app_user.models import ModuleAccessConfig, RoleGroup, UserRole
             from django.db.models import Prefetch
+
+            def _active_groups():
+                return RoleGroup.objects.filter(is_active=True).prefetch_related(
+                    Prefetch('roles', queryset=UserRole.objects.filter(is_active=True))
+                )
+
             modules = {}
             configs = ModuleAccessConfig.objects.filter(is_active=True).prefetch_related(
-                Prefetch(
-                    'role_groups',
-                    queryset=RoleGroup.objects.filter(is_active=True).prefetch_related(
-                        Prefetch('roles', queryset=UserRole.objects.filter(is_active=True))
-                    ),
-                )
+                Prefetch('role_groups', queryset=_active_groups()),
+                Prefetch('edit_role_groups', queryset=_active_groups()),
+                Prefetch('bypass_role_groups', queryset=_active_groups()),
             )
             for cfg in configs:
                 role_codes = set()
                 for rg in cfg.role_groups.all():
                     role_codes.update(r.code for r in rg.roles.all())
+                edit_role_codes = set()
+                for rg in cfg.edit_role_groups.all():
+                    edit_role_codes.update(r.code for r in rg.roles.all())
+                bypass_role_codes = set()
+                for rg in cfg.bypass_role_groups.all():
+                    bypass_role_codes.update(r.code for r in rg.roles.all())
                 modules[cfg.module_code] = {
                     'role_codes': list(role_codes),
                     'min_level': cfg.min_level,
@@ -283,6 +295,11 @@ class IdentityService:
                     'enforce_group_isolation': cfg.enforce_group_isolation,
                     'l4_bypass_min_level': cfg.l4_bypass_min_level,
                     'l5_bypass_min_level': cfg.l5_bypass_min_level,
+                    # 新增键：消费方一律用 cfg.get(...)，滚动发布期间旧 worker 只返回上面 6 个键
+                    'enforce_owner_isolation': cfg.enforce_owner_isolation,
+                    'edit_role_codes': list(edit_role_codes),
+                    'bypass_role_codes': list(bypass_role_codes),
+                    'edit_mode': cfg.edit_mode,
                 }
             return modules
         return _get_or_reload('_cache_modules', _load)
@@ -293,8 +310,13 @@ class IdentityService:
 
         Returns:
             {'role_codes': [...], 'min_level': int,
-             'enforce_dept_isolation': bool, 'enforce_group_isolation': bool}
+             'enforce_dept_isolation': bool, 'enforce_group_isolation': bool,
+             'l4_bypass_min_level': int|None, 'l5_bypass_min_level': int|None,
+             'enforce_owner_isolation': bool,
+             'edit_role_codes': [...], 'bypass_role_codes': [...],
+             'edit_mode': str}
             若 module_code 不存在则返回空配置（配合 has_permission() 拒绝访问）。
+            命中缓存时返回的是共享对象引用，调用方只读、禁止 mutate。
         """
         configs = IdentityService.get_all_module_configs()
         return configs.get(module_code, {
@@ -304,6 +326,10 @@ class IdentityService:
             'enforce_group_isolation': False,
             'l4_bypass_min_level': None,
             'l5_bypass_min_level': None,
+            'enforce_owner_isolation': False,
+            'edit_role_codes': [],
+            'bypass_role_codes': [],
+            'edit_mode': 'owner',
         })
 
     @staticmethod

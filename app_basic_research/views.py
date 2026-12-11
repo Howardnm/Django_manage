@@ -1,5 +1,7 @@
 import logging
 
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.shortcuts import render, get_object_or_404, redirect
 from django.urls import reverse
@@ -14,6 +16,21 @@ from app_basic_research.mixins import BasicResearchAccessMixin
 from common_utils.constants import STD_TABS
 
 logger = logging.getLogger(__name__)
+
+
+def _edit_denied_refresh(view, project):
+    """非数据所有者：留下 message 并刷新详情页。
+
+    不能把 PermissionDenied 抛回 mixin —— dispatch() 会转成 403 JSON，
+    HTMX 吞掉后前端没有任何提示。返回 204 + HX-Refresh 让详情页刷新并显示 message。
+    模式与 app_project/views/ProjectNode.py 的同名 helper 一致。
+    """
+    try:
+        view.check_edit_permission(project)
+    except PermissionDenied as exc:
+        messages.error(view.request, str(exc))
+        return HttpResponse(status=204, headers={'HX-Refresh': 'true'})
+    return None
 
 
 # ==========================================
@@ -89,7 +106,9 @@ class ResearchProjectUpdateView(BasicResearchAccessMixin, UpdateView):
     template_name = 'apps/app_basic_research/project_form.html'
 
     def get_object(self, queryset=None):
-        return self.get_object_or_deny()
+        obj = self.get_object_or_deny()      # 内部已做可见性检查
+        self.check_edit_permission(obj)      # 打开编辑页也要编辑权
+        return obj
 
     def get_success_url(self):
         return reverse('basic_research_detail', kwargs={'pk': self.object.pk})
@@ -182,6 +201,10 @@ class ResearchProjectNodeUpdateView(BasicResearchObjectView):
     def post(self, request, pk):
         node = get_object_or_404(ResearchProjectNode, pk=pk)
         self.check_object_permission(node.project)
+        # 写路径补编辑权。HTMX 场景不能 raise（403 JSON 会被吞），改走 204 + HX-Refresh。
+        denied = _edit_denied_refresh(self, node.project)
+        if denied:
+            return denied
         form = ResearchProjectNodeUpdateForm(request.POST, instance=node)
         if form.is_valid():
             form.save()
@@ -199,5 +222,9 @@ class ResearchNodeFailedView(BasicResearchObjectView):
     def post(self, request, pk):
         node = get_object_or_404(ResearchProjectNode, pk=pk)
         self.check_object_permission(node.project)
+        # 写路径补编辑权。HTMX 场景不能 raise（403 JSON 会被吞），改走 204 + HX-Refresh。
+        denied = _edit_denied_refresh(self, node.project)
+        if denied:
+            return denied
         node.perform_failure_logic(request.POST.get('remark', '实验不通过'))
         return HttpResponse(status=204, headers={'HX-Refresh': 'true'})

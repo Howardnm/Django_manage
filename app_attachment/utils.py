@@ -185,4 +185,14 @@ class PermissionAdapter:
         # 注意：check_object_permission 内部会 raise PermissionDenied
         mixin.check_object_permission(permission_obj)
 
+        # ---- Step 7: 写操作额外要求编辑权（opt-in）----
+        # PermissionAdapter 手工复刻了 L1/L2/L3（Step 3~5），没有走 mixin.has_permission()，
+        # 但 check_edit_permission 只依赖 mixin.request / _resolve_config() / _resolve_owner()，
+        # 这三项在 Step 2 已就绪，因此可以直接调用。
+        #
+        # 默认关闭：add/delete 维持现状（只查可见性）。开启前必须确认该模块的
+        # edit_mode 回填值与父模型的 owner 字段 —— 见 AttachmentConfig 的字段注释。
+        if action in ('add', 'delete') and self.config.write_requires_edit_permission:
+            mixin.check_edit_permission(permission_obj)
+
         return True

@@ -38,7 +38,9 @@ class NodeScoreRuleUpdateView(PerformanceManagementMixin, UpdateView):
     success_url = reverse_lazy('project_score_rule_list')
 
     def get_object(self, queryset=None):
-        return self.get_object_or_deny()
+        obj = self.get_object_or_deny()      # 内部已做可见性检查
+        self.check_edit_permission(obj)      # 打开编辑页也要编辑权
+        return obj
 
     def form_valid(self, form):
         messages.success(self.request, "评分规则已更新")
@@ -52,8 +54,10 @@ class NodeScoreRuleDeleteView(PerformanceManagementMixin, DeleteView):
     success_url = reverse_lazy('project_score_rule_list')
 
     def get_object(self, queryset=None):
-        return self.get_object_or_deny()
+        obj = self.get_object_or_deny()      # 内部已做可见性检查
+        self.check_edit_permission(obj)      # 打开编辑/删除确认页也要编辑权
+        return obj
 
-    def delete(self, request, *args, **kwargs):
+    def form_valid(self, form):
         messages.success(self.request, "评分规则已成功移除")
-        return super().delete(request, *args, **kwargs)
+        return super().form_valid(form)
