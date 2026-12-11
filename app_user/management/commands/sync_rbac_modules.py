@@ -2,6 +2,17 @@
 同步 RBAC 模块配置 — 扫描所有 app 的 mixin 中声明的 module_code，
 自动在 ModuleAccessConfig 表中创建缺失的记录。
 
+各字段的同步策略：
+    module_code         代码发现（mixin 声明）→ DB 无则新建，DB 有但代码已无则报孤立
+    module_name         只在 DB 仍为占位值（== module_code）时回填，不覆盖 Admin 改过的名字
+    module_description  **代码覆盖**：mixin 声明的描述是唯一真相，不一致即更新。
+                        Admin 里改的说明会在下次 sync 时被覆盖 —— 要长期保留的
+                        补充说明请写进 mixin 的 module_description。
+    min_level / enforce_* / l4|l5_bypass_min_level / edit_mode / is_active
+                        **完全不碰**（仅新建时取模型默认值），由 Admin 维护
+    role_groups / edit_role_groups / bypass_role_groups
+                        **完全不碰**，由 Admin 或 apply_isolation_presets 维护
+
 用法:
     python manage.py sync_rbac_modules          # 扫描并创建缺失的 ModuleAccessConfig
     python manage.py sync_rbac_modules --dry-run # 仅预览变更
@@ -82,12 +93,15 @@ class Command(BaseCommand):
         # 缺失提示：声明了 module_code 但未声明 module_name 的 mixin
         missing_name = {k: v for k, v in discovered.items() if v['module_name'] == k}
 
-        # 回填描述：DB 记录描述为空、且 mixin 声明了非空描述时更新
+        # 同步描述：mixin 声明的描述是唯一真相，不一致即更新（代码覆盖）。
+        # 与 module_name 的「只补占位值」不同 —— 描述是纯文档性质的说明，
+        # 留在旧版本会误导配置的人（例如 mixin 已改语义、DB 描述还在讲老逻辑）。
+        # ⚠️ Admin 里改的说明会被下次 sync 覆盖，要长期保留请写进 mixin。
         to_backfill_desc = {
             k: v for k, v in discovered.items()
             if k in existing_map
             and v['module_description']
-            and not existing_map[k].module_description
+            and v['module_description'] != existing_map[k].module_description
         }
 
         if dry_run:
@@ -135,10 +149,10 @@ class Command(BaseCommand):
                     ModuleAccessConfig.objects.filter(module_code=code).update(
                         module_name=info['module_name'])
 
-        # ── 回填已有记录空描述 ──
+        # ── 同步描述（代码覆盖）──
         if to_backfill_desc:
             self.stdout.write(self.style.MIGRATE_HEADING(
-                f'\n[回填描述] {len(to_backfill_desc)} 个已有记录配置说明:'))
+                f'\n[同步描述] {len(to_backfill_desc)} 个已有记录的配置说明（代码覆盖）:'))
             for code, info in sorted(to_backfill_desc.items()):
                 self.stdout.write(
                     f'  ~ {code} -> {info["module_description"]}')
