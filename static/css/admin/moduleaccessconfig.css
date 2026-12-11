@@ -1,11 +1,15 @@
 /*
- * [L1~L5] 模块权限配置 — 列表页列宽调整
+ * [L1~L5] 模块权限配置 — Admin 样式
  *
- * 「配置说明」列（module_description）要显示完整的一句话功能概括，
- * Django admin 默认的表格布局会把它挤成多行竖排。这里给它固定宽度并允许换行。
+ * 1. 列表页：「配置说明」列（module_description）要显示完整的一句话功能概括，
+ *    Django admin 默认的表格布局会把它挤成多行竖排。这里给它固定宽度并允许换行。
+ * 2. 详情页：「技术详注」（module_notes）是只读字段（readonly_fields），
+ *    按文档样式渲染 —— 等宽字体、保留缩进、宽松行高，便于阅读多段结构化说明。
  *
  * 挂在 ModuleAccessConfigAdmin.Media（app_user/admin.py）。
  */
+
+/* ── 列表页 ── */
 
 /* 配置说明列：固定宽度 + 正常换行 */
 #changelist table thead th.column-module_description,
@@ -55,4 +59,29 @@
 #changelist table tbody td.field-is_active {
     width: 70px;
     text-align: center;
+}
+
+/* ── 详情页：技术详注按只读文档渲染 ── */
+
+/*
+ * module_notes 是 readonly_fields，Django 走 linebreaksbr() 渲染
+ * （换行保留、HTML 转义），DOM 结构为：
+ *   .form-row.field-module_notes > .flex-container > .readonly
+ *
+ * 这里补上文档观感：等宽字体保留缩进对齐、宽松行高、浅底色块区分于可编辑字段。
+ * 选择器按字段名收窄，避免影响其它只读字段。
+ */
+#changeform .form-row.field-module_notes .readonly {
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+    background: var(--body-bg, #f8f9fa);
+    border: 1px solid var(--hairline-color, #dee2e6);
+    border-radius: 6px;
+    padding: 12px 14px;
+    margin: 4px 0;
+    max-height: 640px;
+    overflow-y: auto;
 }

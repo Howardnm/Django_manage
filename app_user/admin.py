@@ -486,6 +486,11 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
     search_fields = ('module_code', 'module_name', 'module_notes')
     filter_horizontal = ('role_groups', 'edit_role_groups', 'bypass_role_groups')
 
+    # module_notes 只读：内容是 sync_rbac_modules 从 mixin 覆盖同步的（代码是唯一真相），
+    # Admin 里改了下次 sync 会被覆盖。readonly_fields 会走 linebreaksbr() 渲染，
+    # 换行保留、HTML 转义 —— 呈现为只读文档而非可编辑 textarea，更易读。
+    readonly_fields = ('module_notes',)
+
     # ── 详情页：同样由粗到细分节 ──
     # 优先级（实际生效顺序）：超管 > bypass_role_groups > 所有者隔离 > L4/L5 分层 > 全开放。
     # 排列顺序（颗粒度）：角色组级 → 部门级 → 工作组级 → 个人级。
@@ -497,7 +502,8 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
         ('技术详注（视图清单 / 非视图消费点 / 当前配置 / 已知陷阱）', {
             'fields': ('module_notes',),
             'classes': ('collapse',),
-            'description': '由 sync_rbac_modules 从 mixin 的 module_notes 覆盖同步（代码是唯一真相）。'
+            'description': '只读，由 sync_rbac_modules 从 mixin 的 module_notes 覆盖同步'
+                           '（代码是唯一真相，Admin 里改了下次 sync 会被覆盖）。'
                            '其中「当前配置」段是快照，以本页面其它字段的实际值为准。',
         }),
         ('L1 准入 · 角色组级（最粗：谁能进这个模块）', {
