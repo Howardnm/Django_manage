@@ -13,7 +13,55 @@ class ProjectAccessMixin(UnifiedAccessMixin):
 
     module_code = 'project'
     module_name = '项目管理中心'
-    module_description = '项目管理中心。按负责人隔离，叠加协同成员/销售成员及组/部门/子公司负责人穿透查看。'
+    module_description = (
+        '项目管理中心。控制项目增删改查、配方过程、成员管理、节点操作、报告导出、全景看板。'
+        '按负责人隔离。'
+    )
+    module_notes = """
+【视图】21 个，跨 app_project / app_panel / app_formula / app_form_management
+  · 项目列表/创建/编辑/详情/变更记录（app_project/views/Project.py）
+  · 项目配方过程页、客户竞品工单创建、工单均值回写、测试任务退回
+    （app_project/views/ProjectFormulaProcess.py）
+  · 协同成员增删、销售成员增删（ProjectMember.py / ProjectSalesMember.py）
+  · 节点常规更新/失败/客户反馈（ProjectNode.py）
+  · 项目报告导出（ProjectReport.py）
+  · 项目全景看板（app_panel/views/ProjectOverviewView.py，继承本 mixin 而非 PanelAccessMixin）
+  · 配方创建中转（app_formula/views/LabFormula.py 的 FormulaPrepareView）
+  · 项目关联表单总览（app_form_management/views.py 的 ProjectFormListView）
+
+【非视图消费点】
+  · 自动补全：commercial_project（app_project/apps.py:24）
+  · 附件：ProjectRepository（app_repository/apps.py:38，permission_parent_chain='project'，
+    write_requires_edit_permission=True → 上传/删除仅项目负责人）
+  · MCP 工具：search_projects、get_project_details
+    （app_mcp_server/tools/projects.py:74,116,124，权限码 app_project.view_project）
+  · 菜单：顶级「项目管理中心」+ 6 个子项
+  · app_user/checks.py 标注本模块不适用 owner 隔离
+
+【覆写方法】
+  · _org_leader_project_q(user)：按 OrgRoleAssignment.role.scope 构造
+    workgroup / department / subsidiary 三段 Q（只认指派、不看 User.subsidiary、含副职）
+  · _leads_project_org(user, project)：对象级单查询判组织负责人只读可见
+  · get_queryset()：基类隔离结果 ∪ members__user ∪ sales_members__user
+    ∪（仅 Project 模型）组织负责人穿透 —— 是「并集」，会绕过 owner 隔离
+  · check_object_permission()：基类抛 PermissionDenied 后依次试
+    协同成员 / 销售成员 / 组织负责人，全部失败才 raise
+
+【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
+  role_groups = 研发工程师组 + 研发管理层组
+  L4=开  L5=开  所有者隔离=关  edit_mode=owner
+  l4_bypass_min_level=14  l5_bypass_min_level=14（全库唯一配置等级跳过的模块）
+
+【注意】
+  · 🔴 绝不能配 enforce_owner_isolation：get_queryset 的并集穿透会绕过它，
+    开了也只是「仅 owner + 成员穿透」，与「最严格」承诺不符
+  · 🔴 edit_mode 不要配 dept/group：l4/l5_bypass_min_level=14 会让等级≥14 的用户
+    跨部门编辑；且 test_edit_permissions.py / test_behaviors.py 断言 owner-only
+  · 编辑权限只认项目负责人（manager），协同成员/销售成员/组织负责人仅可查看
+  · ProjectRepositoryFileAccessMixin（app_repository/mixins.py:92）继承本类但
+    不声明 module_code —— sync_rbac_modules 按类名字母序会把它当作 project 的
+    归属类，改描述请改本类，不要在子类上写
+"""
     user_link_fields = ['manager']
 
     def _org_leader_project_q(self, user):
@@ -113,7 +161,33 @@ class PerformanceManagementMixin(ProjectAccessMixin):
 
     module_code = 'project.performance_management'
     module_name = '绩效管理'
-    module_description = '绩效管理写操作。高职级人员操作评分规则。'
+    module_description = (
+        '绩效规则写操作。控制节点评分规则与项目等级因子规则的增删改查。'
+        '两模型无 owner，不做隔离。'
+    )
+    module_notes = """
+【视图】7 个，跨 app_project + app_repository
+  · 节点评分规则 新增/编辑/删除（app_project/views/PerformanceRule.py）
+  · 项目等级因子 GradeFactor 列表/新增/编辑/删除（app_repository/views/GradeFactor.py）
+    —— 跨 app 复用本 mixin，权限码是 app_repository.*_gradefactor
+
+【非视图消费点】
+  · 菜单：项目子项「项目评分规则」+ admin 子项「项目等级因子设置」
+
+【覆写方法】无（继承 ProjectAccessMixin 全套穿透；仅换 module_code）
+
+【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
+  role_groups = 研发管理层组（唯一角色组，研发工程师不可写）
+  L4=关  L5=关  所有者隔离=关  edit_mode=open
+  无 l4/l5_bypass_min_level
+
+【注意】
+  · NodeScoreRule / GradeFactor 均无任何关系字段 → edit_mode 必须 open，
+    配 owner/dept/group 会让整个模块不可编辑（app_user/checks.py 的 W004 会告警）
+  · NodeScoreRuleDeleteView 的 delete() 是死代码（Django 6 的 BaseDeleteView.post
+    不调 self.delete()），删除逻辑实际走 form_valid()
+  · 与 project.performance_read 的区别：本 code 只配管理层管写，读走另一个 code
+"""
 
 
 class PerformanceRuleReadMixin(ProjectAccessMixin):
@@ -121,7 +195,28 @@ class PerformanceRuleReadMixin(ProjectAccessMixin):
 
     module_code = 'project.performance_read'
     module_name = '绩效规则查看'
-    module_description = '绩效规则查看。研发工程师 + 业务经理查看。'
+    module_description = (
+        '绩效规则查看。控制节点评分规则列表（只读）。模型无 owner 字段，不做数据隔离。'
+    )
+    module_notes = """
+【视图】1 个（app_project/views/PerformanceRule.py 的 NodeScoreRuleListView）
+  · 只有列表，无详情/编辑 —— 写操作走 project.performance_management
+
+【非视图消费点】
+  · 菜单：项目子项「项目评分规则」（写权限码是 change_project，读视图走本 code）
+
+【覆写方法】无
+
+【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
+  role_groups = 研发工程师组 + 研发管理层组
+  L4=关  L5=关  所有者隔离=关  edit_mode=open
+  无 l4/l5_bypass_min_level
+
+【注意】
+  · 与 project.performance_management 是「读 / 写」拆分：本 code 开放给研发工程师，
+    写 code 只给管理层
+  · NodeScoreRule 无 owner 字段，edit_mode 必须 open
+"""
 
 
 class SharedConfigMixin(ProjectAccessMixin):
@@ -129,4 +224,31 @@ class SharedConfigMixin(ProjectAccessMixin):
 
     module_code = 'project.shared_config'
     module_name = '全局配置表'
-    module_description = '全局配置表。组织级共享资源。'
+    module_description = (
+        '全局配置表。控制业务板块、不合格原因、客户意见类型三张表的列表与增删改。'
+        '无 owner，不做隔离。'
+    )
+    module_notes = """
+【视图】12 个 = 3 张配置表 × CRUD
+  · 业务板块（app_project/views/BusinessSegment.py）
+  · 不合格原因（FailureReason.py）
+  · 客户意见类型（FeedbackType.py）
+  · 每张表 4 个视图：List / Create / Update / Delete
+  · Update/Delete 走 get_object_or_deny + check_edit_permission
+
+【非视图消费点】
+  · 菜单：项目管理中心下 3 个子项（业务板块类型 / 不合格原因类型 / 客户意见类型）
+
+【覆写方法】无（继承 ProjectAccessMixin 的并集穿透，
+  但三个模型均无 members / sales_members 字段，穿透是 no-op）
+
+【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
+  role_groups = 研发工程师组 + 研发管理层组
+  L4=关  L5=关  所有者隔离=关  edit_mode=open
+  无 l4/l5_bypass_min_level
+
+【注意】
+  · 三个模型无任何关系字段：edit_mode 配 owner/dept/group 会让整个模块不可编辑
+    （app_user/checks.py 的 W004 会告警）
+  · 权限码统一用 change_project（连 List 视图也是），没有独立的 view 权限码
+"""

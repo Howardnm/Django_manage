@@ -482,7 +482,8 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
     # edit_mode 不放进 list_editable：批量误改编辑权的影响面比等级门槛大得多
     list_filter = ('is_active', 'enforce_dept_isolation', 'enforce_group_isolation',
                    'enforce_owner_isolation', 'edit_mode')
-    search_fields = ('module_code', 'module_name')
+    # module_notes 加进 search_fields 便于按视图名搜模块；不进 list_display（列表页保持不变）
+    search_fields = ('module_code', 'module_name', 'module_notes')
     filter_horizontal = ('role_groups', 'edit_role_groups', 'bypass_role_groups')
 
     # ── 详情页：同样由粗到细分节 ──
@@ -492,6 +493,12 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
         (None, {
             'fields': ('module_code', 'module_name', 'module_description', 'is_active'),
             'description': '模块标识。module_code 与 mixin 声明一致，由 sync_rbac_modules 维护。',
+        }),
+        ('技术详注（视图清单 / 非视图消费点 / 当前配置 / 已知陷阱）', {
+            'fields': ('module_notes',),
+            'classes': ('collapse',),
+            'description': '由 sync_rbac_modules 从 mixin 的 module_notes 覆盖同步（代码是唯一真相）。'
+                           '其中「当前配置」段是快照，以本页面其它字段的实际值为准。',
         }),
         ('L1 准入 · 角色组级（最粗：谁能进这个模块）', {
             'fields': ('role_groups',),

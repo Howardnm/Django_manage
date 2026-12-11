@@ -6,8 +6,12 @@
     module_code         代码发现（mixin 声明）→ DB 无则新建，DB 有但代码已无则报孤立
     module_name         只在 DB 仍为占位值（== module_code）时回填，不覆盖 Admin 改过的名字
     module_description  **代码覆盖**：mixin 声明的描述是唯一真相，不一致即更新。
+                        一句话功能概括（列表页可读，建议 ≤120 字符）。
                         Admin 里改的说明会在下次 sync 时被覆盖 —— 要长期保留的
                         补充说明请写进 mixin 的 module_description。
+    module_notes        **代码覆盖**（与 module_description 同机制）：完整技术说明
+                        （视图清单 / 非视图消费点 / 覆写方法 / 当前配置快照 / 已知陷阱），
+                        详情页展示。其中「当前配置」段是快照，以 Admin 实际值为准。
     min_level / enforce_* / l4|l5_bypass_min_level / edit_mode / is_active
                         **完全不碰**（仅新建时取模型默认值），由 Admin 维护
     role_groups / edit_role_groups / bypass_role_groups
@@ -36,7 +40,13 @@ class Command(BaseCommand):
     def _discover_module_codes(self):
         """扫描所有已安装 app 的 mixins 模块，发现所有声明的 module_code。
 
-        Returns: {module_code: {'app_label': ..., 'class_name': ..., 'module_name': ...}} 字典。
+        Returns: {module_code: {'app_label', 'class_name', 'module_name',
+                               'module_description', 'module_notes'}} 字典。
+
+        注意：同名 code 后扫描到的类覆盖先扫描的（inspect.getmembers 按类名字母序）。
+        实测 panel 归到 WorkspaceWorkflowCardMixin、project 归到
+        ProjectRepositoryFileAccessMixin —— 这两个子类不声明自己的描述属性，
+        继承父类，所以改父类即可生效。
         """
         discovered = {}
         for app_config in apps.get_app_configs():
@@ -54,11 +64,13 @@ class Command(BaseCommand):
                     continue
                 module_name = getattr(cls, 'module_name', None) or code
                 module_description = getattr(cls, 'module_description', None) or ''
+                module_notes = getattr(cls, 'module_notes', None) or ''
                 discovered[code] = {
                     'app_label': app_config.label,
                     'class_name': name,
                     'module_name': module_name,
                     'module_description': module_description,
+                    'module_notes': module_notes,
                 }
         return discovered
 
@@ -104,6 +116,14 @@ class Command(BaseCommand):
             and v['module_description'] != existing_map[k].module_description
         }
 
+        # 同步详注：与 module_description 同机制（代码覆盖）。
+        # 不加「非空才写」的条件 —— 允许用空字符串清空过期的详注。
+        to_sync_notes = {
+            k: v for k, v in discovered.items()
+            if k in existing_map
+            and v['module_notes'] != existing_map[k].module_notes
+        }
+
         if dry_run:
             self.stdout.write(self.style.WARNING(
                 '\n=== DRY RUN 模式 — 以下为预览，未实际写入 ===\n'))
@@ -111,7 +131,8 @@ class Command(BaseCommand):
         self.stdout.write(f'发现 {len(discovered)} 个 module_code，'
                           f'DB 已有 {len(existing_map)} 个记录')
 
-        if not to_create and not to_backfill and not to_backfill_desc and not orphaned:
+        if not any((to_create, to_backfill, to_backfill_desc,
+                    to_sync_notes, orphaned)):
             self.stdout.write(self.style.SUCCESS('全部同步，无需变更。'))
             return
 
@@ -128,6 +149,7 @@ class Command(BaseCommand):
                         module_code=code,
                         module_name=info['module_name'],
                         module_description=info['module_description'],
+                        module_notes=info['module_notes'],
                         min_level=1,
                         enforce_dept_isolation=True,
                         enforce_group_isolation=False,
@@ -160,6 +182,18 @@ class Command(BaseCommand):
                     ModuleAccessConfig.objects.filter(module_code=code).update(
                         module_description=info['module_description'])
 
+        # ── 同步详注（代码覆盖，与描述同机制）──
+        if to_sync_notes:
+            self.stdout.write(self.style.MIGRATE_HEADING(
+                f'\n[同步详注] {len(to_sync_notes)} 个已有记录的技术详注（代码覆盖）:'))
+            for code, info in sorted(to_sync_notes.items()):
+                notes = info['module_notes']
+                preview = notes.strip().splitlines()[0] if notes.strip() else '（清空）'
+                self.stdout.write(f'  ~ {code} -> {preview}')
+                if not dry_run:
+                    ModuleAccessConfig.objects.filter(module_code=code).update(
+                        module_notes=notes)
+
         # ── 删除代码里已经没有的模块配置 ──
         if orphaned:
             self.stdout.write(self.style.WARNING(
@@ -178,10 +212,12 @@ class Command(BaseCommand):
                 self.stdout.write(
                     f'  ? {code} (app={info["app_label"]}, mixin={info["class_name"]})')
 
-        if not dry_run and (to_create or to_backfill or to_backfill_desc or orphaned):
+        if not dry_run and (to_create or to_backfill or to_backfill_desc
+                            or to_sync_notes or orphaned):
             IdentityService.invalidate_cache()
             self.stdout.write(self.style.SUCCESS(
                 f'\n完成: 新增 {len(to_create)} 个，回填名 {len(to_backfill)} 个，'
-                f'回填描述 {len(to_backfill_desc)} 个，删除 {len(orphaned)} 个，'
+                f'同步描述 {len(to_backfill_desc)} 个，同步详注 {len(to_sync_notes)} 个，'
+                f'删除 {len(orphaned)} 个，'
                 f'跳过 {len(discovered) - len(to_create)} 个（已存在）。'
             ))

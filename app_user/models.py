@@ -422,7 +422,13 @@ class ModuleAccessConfig(models.Model):
     module_name = models.CharField("模块名称", max_length=50,
                                    help_text="如 '实验配方库'。")
     module_description = models.TextField("配置说明", blank=True, default='',
-                                          help_text="该模块权限的配置说明。由 sync_rbac_modules 从 mixin 声明的 module_description 回填。")
+                                          help_text="该模块权限的一句话功能概括（列表页可读，建议 ≤120 字符）。由 sync_rbac_modules 从 mixin 声明的 module_description 覆盖同步。")
+    module_notes = models.TextField(
+        "技术详注", blank=True, default='',
+        help_text="该模块权限的完整技术说明：控制的视图清单、非视图消费点"
+                  "（自动补全/附件/MCP 工具/模板按钮显隐）、覆写方法语义、当前配置快照、已知陷阱。"
+                  "由 sync_rbac_modules 从 mixin 的 module_notes 覆盖同步（代码是唯一真相）。",
+    )
     role_groups = models.ManyToManyField(RoleGroup, verbose_name="允许访问的角色组",
                                          blank=True,
                                          help_text="用户所属角色在任一勾选组中即可访问本模块。"

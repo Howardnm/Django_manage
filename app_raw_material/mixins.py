@@ -14,9 +14,40 @@ class RawMaterialAccessMixin(UnifiedAccessMixin):
     module_code = 'raw_material'
     module_name = '原材料/供应商'
     module_description = (
-        '原材料/供应商库（SAP 同步共享数据，无创建人归属）。'
-        '编辑权限由 L1 角色组 + L3 change_* 权限码 + edit_role_groups 控制，无对象级所有者校验。'
+        '原材料/供应商库（SAP 同步共享数据）。控制原材料、供应商、原材料类型三类对象的增删改查。'
+        '无 owner 字段。'
     )
+    module_notes = """
+【视图】13 个（app_raw_material/views/）
+  · 原材料 列表/详情/创建/复制/编辑（RawMaterial.py）
+  · 供应商名称 TomSelect 远程搜索（RawMaterial.py:365 RawMaterialAutocompleteView）
+  · 原材料类型 列表/新增/编辑（RawMaterialType.py）
+  · 供应商 列表/详情/新增/编辑（Supplier.py）
+  · 三处 check_edit_permission（RawMaterial.py:347、RawMaterialType.py:69、Supplier.py:103）
+
+【非视图消费点】
+  · 附件：RawMaterial（apps.py:123，分类 TDS/MSDS/RoHS/OTHER）
+  · 菜单：顶级「原材料/供应商」+ 3 个子项
+  · ⚠️ 自动补全的「原材料」搜索项走的是 raw_material_picker 这个独立 code，
+    不是本 code
+
+【覆写方法】无。
+
+【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
+  role_groups = 研发工程师组 + 研发管理层组
+  L4=关  L5=关  所有者隔离=关  edit_mode=owner
+  edit_role_groups = 研发工程师组 + 研发管理层组（= role_groups，由
+    apply_isolation_presets 的 C 步回填）
+  无 l4/l5_bypass_min_level
+
+【注意】
+  · 🔴 RawMaterial / Supplier / RawMaterialType 均无任何 owner 字段 →
+    edit_mode=owner 靠 edit_role_groups 豁免（基类 check_edit_permission
+    优先判 edit_role_codes，所以不会因探测不到 owner 而全模块不可编辑）
+  · 改成 edit_mode=open 会让 edit_role_groups 变成死配置
+  · RawMaterialAutocompleteView 用本 mixin，而 registry 里的 'raw_material'
+    补全用 RawMaterialPickerAccessMixin —— 是两套独立门控
+"""
 
 
 class RawMaterialPickerAccessMixin(UnifiedAccessMixin):
@@ -29,5 +60,35 @@ class RawMaterialPickerAccessMixin(UnifiedAccessMixin):
 
     module_code = 'raw_material_picker'
     module_name = '原材料搜索选择器'
-    module_description = '原材料搜索选择器。独立于原材料模块，可单独授权搜索能力。'
+    module_description = (
+        '原材料搜索选择器身份标识（不被视图继承）。'
+        '仅门控通用自动补全里的「原材料」搜索项。'
+    )
+    module_notes = """
+【视图】无（0 个视图继承）—— 纯身份标识 mixin
+
+【非视图消费点】
+  · 唯一消费点：app_raw_material/apps.py:113
+    register_autocomplete('raw_material', ..., access_filter=
+    make_autocomplete_access_filter(RawMaterialPickerAccessMixin))
+  · 入口视图是 common_utils/views.py:25 MaterialAutocompleteView（仅 LoginRequiredMixin）
+    + common_utils/urls.py:13 的 common_autocomplete
+  · 本 code 是该共享选择器的唯一 L1 闸门
+
+【覆写方法】无（仅 user_link_fields=[]）
+
+【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
+  role_groups = 配色工程师组 + 研发工程师组 + 研发管理层组
+    （比 raw_material 多配色组 —— 是「读能力」门控，宽于父模块）
+  L4=关  L5=关  所有者隔离=关  edit_mode=owner
+  无 l4/l5_bypass_min_level
+
+【注意】
+  · 🔴 user_link_fields=[] 是刻意的：RawMaterial 无 owner 字段，
+    避免 make_autocomplete_access_filter 回退默认 'manager' 触发 FieldError。
+    也因此本 code 绝不能配 enforce_owner_isolation（会 fail-closed 返回空）
+  · 与 raw_material 的区别：本 code 只管「搜索选择器」的准入，
+    权限范围比原材料模块更宽（多配色组），用于在不给完整原材料模块权限时
+    单独授予搜索能力
+"""
     user_link_fields = []  # RawMaterial 无所有者字段，避免 access_filter 回退默认 'manager' 触发 FieldError

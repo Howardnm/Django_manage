@@ -24,7 +24,35 @@ class InternalUserRequiredMixin(UnifiedAccessMixin):
 
     module_code = 'common.user_tree'
     module_name = '用户树'
-    module_description = '用户树 API。通用内部 API，不涉及 L4/L5；未配置时回退 is_internal 检查。'
+    module_description = (
+        '用户树 API。控制组织架构人员树接口（部门→工作组→人员、评审组）。'
+        '不做数据隔离。'
+    )
+    module_notes = """
+【视图】1 个（common_utils/views.py:113 UserTreeAPIView）
+  · 组织架构人员树 API（Department → WorkGroup → User + ReviewGroup + 未分配用户）
+  · 路由 common_utils/urls.py:14 的 user_tree_api
+  · permission_required 未声明 → 继承 []
+
+【非视图消费点】无（不注册自动补全 / 附件 / 菜单）
+
+【覆写方法】
+  · has_permission()（:33-63）：已配 role_codes → super().has_permission()
+    （补全 L2/L3）；module_code 在 DB 有记录但 role_groups 空 → 拒绝（E3）；
+    DB 完全无记录 → 回退 IdentityService.get_internal_role_codes() 的 is_internal 检查
+  · 类属性 enforce_dept_isolation=False / enforce_group_isolation=False（:30-31）
+    —— module_code 模式下不生效，仅静态回退用
+
+【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
+  role_groups = 全部 6 个角色组（配色/注塑/挤出/研发工程师/研发管理层/测试）
+  L4=关  L5=关  所有者隔离=关  edit_mode=owner
+  无 l4/l5_bypass_min_level
+
+【注意】
+  · 🔴 「未配置时回退 is_internal」这条 fallback 分支是本 mixin 独有的 ——
+    与其他模块「role_groups 留空 = fail-closed」的行为不同
+  · 已被配置后（DB 有记录），role_groups 为空即拒绝，不会回退
+"""
 
     # 通用 API 视图不涉及 L4/L5 数据隔离
     enforce_dept_isolation = False
