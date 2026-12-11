@@ -553,16 +553,24 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
 
     @admin.display(description='准入角色组')
     def role_group_codes(self, obj):
-        """M2M 不能直接进 list_display（admin.E109），用方法展示组名。"""
-        return '、'.join(obj.role_groups.values_list('code', flat=True)) or '—'
+        """M2M 不能直接进 list_display（admin.E109），用方法展示组名。
+
+        展示 name 而非 code —— 超管看的是「研发工程师组」这种可读名，
+        code（RND_Center_Engineer_Team）只在配权限码时用。
+        """
+        return '、'.join(obj.role_groups.values_list('name', flat=True)) or '—'
 
     @admin.display(description='豁免隔离组')
     def bypass_group_codes(self, obj):
-        return '、'.join(obj.bypass_role_groups.values_list('code', flat=True)) or '—'
+        return '、'.join(obj.bypass_role_groups.values_list('name', flat=True)) or '—'
 
     @admin.display(description='可编辑组')
     def edit_group_codes(self, obj):
-        return '、'.join(obj.edit_role_groups.values_list('code', flat=True)) or '—'
+        return '、'.join(obj.edit_role_groups.values_list('name', flat=True)) or '—'
+
+    class Media:
+        """列表页加宽「配置说明」列，避免长描述被挤成多行。"""
+        css = {'all': ('css/admin/moduleaccessconfig.css',)}
 
     # ── 自定义 URL：权限体系说明页 ──
 

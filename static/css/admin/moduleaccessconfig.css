@@ -1,0 +1,58 @@
+/*
+ * [L1~L5] 模块权限配置 — 列表页列宽调整
+ *
+ * 「配置说明」列（module_description）要显示完整的一句话功能概括，
+ * Django admin 默认的表格布局会把它挤成多行竖排。这里给它固定宽度并允许换行。
+ *
+ * 挂在 ModuleAccessConfigAdmin.Media（app_user/admin.py）。
+ */
+
+/* 配置说明列：固定宽度 + 正常换行 */
+#changelist table thead th.column-module_description,
+#changelist table tbody td.field-module_description {
+    width: 340px;
+    min-width: 340px;
+    max-width: 340px;
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.5;
+    vertical-align: top;
+}
+
+/* 模块编码列：不允许折断，避免 module_code 被拆成两行 */
+#changelist table thead th.column-module_code,
+#changelist table tbody td.field-module_code {
+    white-space: nowrap;
+}
+
+/* 模块名称列 */
+#changelist table thead th.column-module_name,
+#changelist table tbody td.field-module_name {
+    white-space: nowrap;
+}
+
+/* 三个角色组列：显示分组名称（中文），允许换行 */
+#changelist table thead th.column-role_group_codes,
+#changelist table tbody td.field-role_group_codes,
+#changelist table thead th.column-bypass_group_codes,
+#changelist table tbody td.field-bypass_group_codes,
+#changelist table thead th.column-edit_group_codes,
+#changelist table tbody td.field-edit_group_codes {
+    min-width: 150px;
+    white-space: normal;
+    line-height: 1.5;
+    vertical-align: top;
+}
+
+/* 开关类布尔列收紧，别占太多横向空间 */
+#changelist table thead th.column-enforce_dept_isolation,
+#changelist table thead th.column-enforce_group_isolation,
+#changelist table thead th.column-enforce_owner_isolation,
+#changelist table thead th.column-is_active,
+#changelist table tbody td.field-enforce_dept_isolation,
+#changelist table tbody td.field-enforce_group_isolation,
+#changelist table tbody td.field-enforce_owner_isolation,
+#changelist table tbody td.field-is_active {
+    width: 70px;
+    text-align: center;
+}
