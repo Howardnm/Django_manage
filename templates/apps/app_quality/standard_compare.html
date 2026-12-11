@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <div class="row align-items-center">
+        <div class="col">
+            <div class="page-pretitle"><a href="{% url 'quality_standard_detail' standard.pk %}">{{ standard }}</a></div>
+            <h2 class="page-title">版本对比</h2>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">左侧版本</label>
+                <select name="left" class="form-select no-tomselect">
+                    <option value="">请选择</option>
+                    {% for item in versions %}
+                    <option value="{{ item.pk }}" {% if left and left.pk == item.pk %}selected{% endif %}>V{{ item.version_no }} {{ item.get_status_display }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">右侧版本</label>
+                <select name="right" class="form-select no-tomselect">
+                    <option value="">请选择</option>
+                    {% for item in versions %}
+                    <option value="{{ item.pk }}" {% if right and right.pk == item.pk %}selected{% endif %}>V{{ item.version_no }} {{ item.get_status_display }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-primary">对比</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if left and right and left.pk == right.pk %}
+<div class="alert alert-warning">请选择两个不同的版本。</div>
+{% endif %}
+
+{% if diff %}
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">控制指标</h3></div>
+    <div class="table-responsive">
+        <table class="table card-table table-vcenter">
+            <thead>
+                <tr>
+                    <th>项目</th><th>变化</th>
+                    <th>左目标</th><th>右目标</th>
+                    <th>左下限</th><th>右下限</th>
+                    <th>左上限</th><th>右上限</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in diff.item_rows %}
+                <tr>
+                    <td>{{ row.name }}</td>
+                    <td>{{ row.change }}</td>
+                    <td>{{ row.left_target|default:"—" }}</td>
+                    <td>{{ row.right_target|default:"—" }}</td>
+                    <td>{{ row.left_min|default:"—" }}</td>
+                    <td>{{ row.right_min|default:"—" }}</td>
+                    <td>{{ row.left_max|default:"—" }}</td>
+                    <td>{{ row.right_max|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="text-muted">控制指标没有差异。</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">补充字段</h3></div>
+    <div class="table-responsive">
+        <table class="table card-table table-vcenter">
+            <thead><tr><th>字段</th><th>变化</th><th>左侧</th><th>右侧</th></tr></thead>
+            <tbody>
+                {% for row in diff.field_rows %}
+                <tr>
+                    <td>{{ row.name }}</td>
+                    <td>{{ row.change }}</td>
+                    <td>{{ row.left|default:"—" }}</td>
+                    <td>{{ row.right|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-muted">补充字段没有差异。</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

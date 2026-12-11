@@ -23,6 +23,7 @@ MODULE_METHODS = [
     MenuModule.get_repository,
     MenuModule.get_basic_research,
     MenuModule.get_material,
+    MenuModule.get_quality,
     MenuModule.get_formula,
     MenuModule.get_trial_production,
     MenuModule.get_extrusion_production,

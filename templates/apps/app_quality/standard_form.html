@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="page-header">
+    <div class="row align-items-center">
+        <div class="col">
+            <div class="page-pretitle"><a href="{% url 'quality_standard_detail' standard.pk %}">{{ standard }}</a></div>
+            <h2 class="page-title">编辑草稿 V{{ draft.version_no }}</h2>
+        </div>
+        <div class="col-auto ms-auto">
+            <form method="post" action="{% url 'quality_standard_delete_draft' standard.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger" onclick="return confirm('删除这份草稿？');">删除草稿</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<form method="post">
+    {% csrf_token %}
+    {{ field_formset.management_form }}
+    {{ item_formset.management_form }}
+
+    <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title">补充字段</h3></div>
+        <div class="card-body">
+            {% if field_formset.non_form_errors %}
+            <div class="alert alert-danger">{{ field_formset.non_form_errors }}</div>
+            {% endif %}
+            <div class="row">
+                {% for subform in field_formset %}
+                <div class="col-md-4 mb-3">
+                    {% for hidden in subform.hidden_fields %}{{ hidden }}{% endfor %}
+                    <label class="form-label">
+                        {{ subform.instance.field.name }}
+                        {% if subform.instance.field.is_required %}<span class="text-danger">*</span>{% endif %}
+                        {% if subform.instance.field.unit %}<span class="text-muted">{{ subform.instance.field.unit }}</span>{% endif %}
+                    </label>
+                    {{ subform.value_number }}
+                    {{ subform.value_text }}
+                    {{ subform.value_select }}
+                    {% if subform.errors %}<div class="text-danger small">{{ subform.errors }}</div>{% endif %}
+                </div>
+                {% empty %}
+                <p class="text-muted">没有适用于这份标准的补充字段。</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><h3 class="card-title">控制指标</h3></div>
+        <div class="formula-table-scroll">
+            <table class="table table-vcenter card-table table-sm" id="data-table">
+                <thead>
+                    <tr>
+                        <th style="width: 36%;">测试项目</th>
+                        <th>目标</th>
+                        <th>下限</th>
+                        <th>上限</th>
+                        <th>备注</th>
+                        <th style="width: 50px;"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for subform in item_formset %}
+                    <tr class="form-row">
+                        {% for hidden in subform.hidden_fields %}{{ hidden }}{% endfor %}
+                        <td>
+                            {{ subform.test_config }}
+                            {% if subform.test_config.errors %}<div class="text-danger small">{{ subform.test_config.errors.0 }}</div>{% endif %}
+                            {% if subform.non_field_errors %}<div class="text-danger small">{{ subform.non_field_errors }}</div>{% endif %}
+                        </td>
+                        <td>{{ subform.target_value }}{{ subform.target_value_text }}{{ subform.value_select }}</td>
+                        <td>{{ subform.min_value }}{{ subform.min_value_text }}{{ subform.min_value_select }}</td>
+                        <td>{{ subform.max_value }}{{ subform.max_value_text }}{{ subform.max_value_select }}</td>
+                        <td>{{ subform.remark }}</td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm btn-ghost-danger btn-icon delete-row-btn" title="删除"><i class="ti ti-trash"></i></button>
+                            <div style="display:none;">{{ subform.DELETE }}</div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer">
+            <button type="button" class="btn btn-ghost-primary" id="add-row"><i class="ti ti-plus me-1"></i>添加测试项</button>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <label class="form-label">变更原因</label>
+            <textarea name="change_reason" class="form-control" rows="2" placeholder="提交审批时必填">{{ change_reason }}</textarea>
+            <div class="form-footer text-end">
+                <button type="submit" name="action" value="save" class="btn">保存草稿</button>
+                <button type="submit" name="action" value="submit" class="btn btn-primary">提交审批</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<template id="empty-form-template">
+    <tr class="form-row">
+        {% for hidden in item_formset.empty_form.hidden_fields %}{{ hidden }}{% endfor %}
+        <td>{{ item_formset.empty_form.test_config }}</td>
+        <td>{{ item_formset.empty_form.target_value }}{{ item_formset.empty_form.target_value_text }}{{ item_formset.empty_form.value_select }}</td>
+        <td>{{ item_formset.empty_form.min_value }}{{ item_formset.empty_form.min_value_text }}{{ item_formset.empty_form.min_value_select }}</td>
+        <td>{{ item_formset.empty_form.max_value }}{{ item_formset.empty_form.max_value_text }}{{ item_formset.empty_form.max_value_select }}</td>
+        <td>{{ item_formset.empty_form.remark }}</td>
+        <td class="text-center">
+            <button type="button" class="btn btn-sm btn-ghost-danger btn-icon delete-row-btn" title="删除"><i class="ti ti-trash"></i></button>
+            <div style="display:none;">{{ item_formset.empty_form.DELETE }}</div>
+        </td>
+    </tr>
+</template>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/common/card_table_scroll.js' %}"></script>
+<script>
+    function testConfigMetaFrom(selectElement, configId) {
+        const option = selectElement.tomselect && selectElement.tomselect.options[configId];
+        if (!option || !option.data_type) return null;
+        return {type: option.data_type, options: option.options || []};
+    }
+
+    function toggleValueInput(selectElement) {
+        const row = selectElement.closest('tr');
+        const configId = selectElement.value;
+        if (!row || !configId) return;
+        const meta = testConfigMetaFrom(selectElement, configId);
+        if (!meta) return;
+        const groups = {
+            num: ['.value-number', '.value-min', '.value-max'],
+            txt: ['.value-text', '.value-min-text', '.value-max-text'],
+            sel: ['.value-select', '.value-min-select', '.value-max-select'],
+        };
+        const dom = {};
+        Object.keys(groups).forEach(function (key) {
+            dom[key] = groups[key].map(function (selector) { return row.querySelector(selector); }).filter(Boolean);
+        });
+        Object.keys(dom).forEach(function (key) {
+            dom[key].forEach(function (el) { el.style.display = 'none'; });
+        });
+        const shown = meta.type === 'NUMBER' ? 'num' : meta.type === 'TEXT' ? 'txt' : 'sel';
+        dom[shown].forEach(function (el) { el.style.display = 'block'; });
+        if (meta.type === 'SELECT') {
+            dom.sel.forEach(function (sel) {
+                if (sel.options.length > 1) return;
+                sel.innerHTML = '';
+                sel.appendChild(new Option('---------', ''));
+                meta.options.forEach(function (opt) { sel.appendChild(new Option(opt, opt)); });
+            });
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const apiUrl = "{% url 'common_autocomplete' %}";
+        document.querySelectorAll('[data-model="test_config"]').forEach(function (el) {
+            if (el.closest('template')) return;
+            initRemoteTomSelect(el, {apiUrl: apiUrl});
+            if (el.tomselect) el.tomselect.on('item_add', function () { toggleValueInput(el); });
+        });
+
+        const addBtn = document.getElementById('add-row');
+        const tableBody = document.querySelector('#data-table tbody');
+        const totalFormsInput = document.getElementById('id_items-TOTAL_FORMS');
+        if (addBtn && tableBody && totalFormsInput) {
+            addBtn.addEventListener('click', function () {
+                const formIdx = parseInt(totalFormsInput.value, 10);
+                const template = document.getElementById('empty-form-template');
+                if (!template) return;
+                const newRow = document.createElement('tr');
+                newRow.className = 'form-row';
+                newRow.innerHTML = template.innerHTML.replace(/__prefix__/g, formIdx);
+                tableBody.appendChild(newRow);
+                totalFormsInput.value = formIdx + 1;
+                newRow.querySelectorAll('[data-model="test_config"]').forEach(function (el) {
+                    initRemoteTomSelect(el, {apiUrl: apiUrl});
+                    if (el.tomselect) el.tomselect.on('item_add', function () { toggleValueInput(el); });
+                });
+            });
+        }
+
+        document.addEventListener('click', function (event) {
+            const btn = event.target.closest('.delete-row-btn');
+            if (!btn) return;
+            const row = btn.closest('tr');
+            const checkbox = row.querySelector('input[type=checkbox][name$="-DELETE"]');
+            if (checkbox) checkbox.checked = true;
+            row.style.display = 'none';
+        });
+    });
+</script>
+{% endblock %}

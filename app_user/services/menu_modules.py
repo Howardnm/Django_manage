@@ -117,6 +117,22 @@ class MenuModule:
         }
 
     @staticmethod
+    def get_quality():
+        return {
+            "code": "quality",
+            "name": "成品质量标准",
+            "icon": "certificate",
+            "url_name": "quality_standard_list",
+            "module_access_code": "quality",
+            "sub_items": [
+                {"name": "质量标准列表", "url_name": "quality_standard_list",
+                 "permissions": ["app_quality.view_qualitystandard"]},
+                {"name": "标准补充字段", "url_name": "quality_field_list",
+                 "permissions": ["app_quality.view_qualityfielddefinition"]},
+            ],
+        }
+
+    @staticmethod
     def get_formula():
         return {
             "code": "formula",

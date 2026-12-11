@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     'app_user.apps.AppUserConfig',
     'app_repository.apps.AppRepositoryConfig',
     'app_material.apps.AppMaterialConfig',
+    'app_quality.apps.AppQualityConfig',
     'app_external_api.apps.AppExternalApiConfig',
     'app_notification.apps.AppNotificationConfig',
     'app_raw_material.apps.AppRawMaterialConfig',

@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <div class="row align-items-center">
+        <div class="col">
+            <div class="page-pretitle">
+                <a href="{% url 'quality_standard_list' %}">成品质量标准</a>
+            </div>
+            <h2 class="page-title">{{ standard.material.grade_name }}</h2>
+            <div class="text-muted mt-1">
+                {{ standard.get_standard_type_display }}
+                {% if standard.customer %} · {{ standard.customer }}{% endif %}
+                · {{ standard.material.sap_material_code }}
+            </div>
+        </div>
+        <div class="col-auto ms-auto">
+            <div class="btn-list">
+                <a href="{% url 'quality_standard_compare' standard.pk %}" class="btn">版本对比</a>
+                {% if draft %}
+                <a href="{% url 'quality_standard_edit' standard.pk %}" class="btn btn-primary">继续编辑草稿</a>
+                {% elif not standard.is_locked %}
+                <form method="post" action="{% url 'quality_standard_edit' standard.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" name="action" value="open" class="btn btn-primary">
+                        {% if standard.current_version_id %}发起变更{% else %}编辑草稿{% endif %}
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if standard.is_locked %}
+<div class="alert alert-warning">
+    审批中，现行版本不可改。
+    {% if standard.workflow_instance_id %}
+    <a href="{% url 'workflow_instance_detail' standard.workflow_instance_id %}">查看流程</a>
+    {% endif %}
+</div>
+{% elif draft and standard.current_version_id %}
+<div class="alert alert-info">有一份未提交的草稿（V{{ draft.version_no }}）。</div>
+{% endif %}
+
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">{% if version %}V{{ version.version_no }} · {{ version.get_status_display }}{% else %}尚无版本{% endif %}</h3></div>
+    <div class="card-body">
+        {% if not field_values %}
+        <p class="text-muted mb-0">这一版没有补充字段。</p>
+        {% else %}
+        <div class="row">
+            {% for value in field_values %}
+            <div class="col-md-4 mb-2">
+                <div class="text-muted small">{{ value.field.name }}{% if value.field.unit %}（{{ value.field.unit }}）{% endif %}</div>
+                <div>{{ value.display_value|default:"—" }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% for group in groups %}
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">{{ group.category_name }}</h3></div>
+    <div class="table-responsive">
+        <table class="table card-table table-vcenter">
+            <thead>
+                <tr>
+                    <th>测试项目</th>
+                    <th>单位</th>
+                    <th>目标</th>
+                    <th>下限</th>
+                    <th>上限</th>
+                    <th>备注</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in group.items %}
+                <tr>
+                    <td>{{ item.test_config.name }} <span class="text-muted">{{ item.test_config.standard }}</span></td>
+                    <td>{{ item.test_config.unit|default:"—" }}</td>
+                    <td>{{ item.display_target|default:"—" }}</td>
+                    <td>{{ item.display_min|default:"—" }}</td>
+                    <td>{{ item.display_max|default:"—" }}</td>
+                    <td>{{ item.remark|default:"—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% empty %}
+<div class="card mb-3"><div class="card-body text-muted">这一版还没有控制指标。</div></div>
+{% endfor %}
+
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">版本记录</h3></div>
+    <div class="table-responsive">
+        <table class="table card-table table-vcenter">
+            <thead>
+                <tr><th>版本</th><th>状态</th><th>变更原因</th><th>创建人</th><th>时间</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for item in versions %}
+                <tr>
+                    <td>V{{ item.version_no }}</td>
+                    <td><span class="badge {{ item.status_css_class }}">{{ item.get_status_display }}</span></td>
+                    <td>{{ item.change_reason|default:"—" }}</td>
+                    <td>{{ item.created_by }}</td>
+                    <td>{{ item.created_at|date:"Y-m-d H:i" }}</td>
+                    <td>
+                        {% if standard.current_version_id and item.pk != standard.current_version_id %}
+                        <a href="{% url 'quality_standard_compare' standard.pk %}?left={{ standard.current_version_id }}&right={{ item.pk }}">与现行版对比</a>
+                        {% elif item.workflow_instance_id %}
+                        <a href="{% url 'workflow_instance_detail' item.workflow_instance_id %}">流程</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

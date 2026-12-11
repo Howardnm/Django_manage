@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <div class="row align-items-center">
+        <div class="col">
+            <h2 class="page-title">{{ page_title }}</h2>
+            <div class="text-muted mt-1">标准上的补充信息。各版本按这里的目录填值，不在标准里临时加字段。</div>
+        </div>
+        <div class="col-auto ms-auto">
+            <a href="{% url 'quality_field_add' %}" class="btn btn-primary">
+                <i class="ti ti-plus"></i> 新增字段
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="card mt-3">
+    {% include 'apps/list_modules/tools_search_filter.html' %}
+    <div class="table-responsive">
+        <table class="table card-table table-vcenter text-nowrap table-hover">
+            <thead>
+                <tr>
+                    <th>排序</th>
+                    <th>名称</th>
+                    <th>编码</th>
+                    <th>类型</th>
+                    <th>适用范围</th>
+                    <th>必填</th>
+                    <th>状态</th>
+                    <th class="w-1">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for field in fields %}
+                <tr>
+                    <td class="text-muted">{{ field.order }}</td>
+                    <td>{{ field.name }}</td>
+                    <td><code>{{ field.code }}</code></td>
+                    <td>{{ field.get_data_type_display }}</td>
+                    <td>{{ field.get_applies_to_display }}</td>
+                    <td>{% if field.is_required %}是{% else %}否{% endif %}</td>
+                    <td>{% if field.is_active %}<span class="badge bg-green">启用</span>{% else %}<span class="badge bg-secondary">停用</span>{% endif %}</td>
+                    <td>
+                        <a href="{% url 'quality_field_edit' field.pk %}" class="btn btn-sm btn-icon btn-ghost-primary" title="编辑"><i class="ti ti-edit"></i></a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="text-center py-5 text-muted">还没有补充字段</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<br>
+{% include 'apps/list_modules/paginator.html' %}
+{% endblock %}

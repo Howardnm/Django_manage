@@ -12,6 +12,7 @@ ADMIN_APP_ORDER = (
     "app_raw_material",
     "app_formula",
     "app_material",
+    "app_quality",
     "app_process",
     "app_trial_production",
     "app_color_center",
