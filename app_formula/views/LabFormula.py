@@ -468,12 +468,12 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
         project = None
         if project_id:
             from app_project.models import Project
-            from app_trial_production.mixins import RndAccessMixin
+            from app_trial_production.mixins import TrialProductionAccessMixin
             try:
                 project = Project.objects.select_related('manager').only(
                     'name', 'manager_id', 'manager__department'
                 ).get(pk=project_id)
-                RndAccessMixin.check_project_ownership(project, self.request.user)
+                TrialProductionAccessMixin.check_project_ownership(project, self.request.user)
             except (Project.DoesNotExist, PermissionDenied):
                 project = None
 

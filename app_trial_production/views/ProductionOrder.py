@@ -18,7 +18,8 @@ from app_material.models import TestConfig
 from app_mold_injection.models import MoldRequirement, MoldRequirementFormulaDetail, MoldType
 from app_project.models import Project
 from app_trial_production.mixins import (
-    RndAccessMixin, ExtrusionTaskAccessMixin, OrderManageAccessMixin,
+    TrialProductionAccessMixin, TrialOrderViewAccessMixin,
+    TrialOrderWriteAccessMixin, ExtrusionTaskAccessMixin,
 )
 from app_trial_production.models import ProductionOrder, TrialProductionConfig
 from app_trial_production.forms import (
@@ -336,7 +337,7 @@ def _build_mold_formset_error_message(formset):
 
 # ---- 视图 ----
 
-class ProductionOrderDetailView(OrderManageAccessMixin, DetailView):
+class ProductionOrderDetailView(TrialOrderViewAccessMixin, DetailView):
     """排产工单详情 — 工单管理权限"""
     permission_required = 'app_trial_production.view_productionorder'
     model = ProductionOrder
@@ -483,7 +484,7 @@ class ProductionOrderDetailView(OrderManageAccessMixin, DetailView):
             result['is_pending'] = True
         return result
 
-class ProductionOrderCreateView(RndAccessMixin, CreateView):
+class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
     """创建排产工单"""
     permission_required = 'app_trial_production.add_productionorder'
     model = ProductionOrder
@@ -577,9 +578,11 @@ class ProductionOrderCreateView(RndAccessMixin, CreateView):
         if project_id:
             from app_project.models import Project
             project = get_object_or_404(Project, pk=project_id)
-            # 走 mixin 而非直调 check_project_ownership：让 L4/L5 门控、owner 隔离、
-            # bypass 角色组统一裁决，避免门控关闭后这里仍然严格。
-            self.check_object_permission(project)
+            # 业务校验（非权限覆写）：只有项目负责人或协同成员能给该项目发起排产。
+            # 不能走 self.check_object_permission(project) —— 本 mixin 的
+            # user_link_fields=['creator'] 对 Project 探测不到 owner，
+            # owner 模式下会 fail-closed 拒绝所有新建。
+            TrialProductionAccessMixin.check_project_ownership(project, self.request.user)
 
         # 构建配方明细
         formulas = list(LabFormula.objects.filter(
@@ -652,7 +655,7 @@ class ProductionOrderCreateView(RndAccessMixin, CreateView):
         return redirect('trial_order_detail', pk=self.object.pk)
 
 
-class ProductionOrderUpdateView(RndAccessMixin, UpdateView):
+class ProductionOrderUpdateView(TrialOrderWriteAccessMixin, UpdateView):
     """编辑排产工单（仅草稿状态可编辑）"""
     permission_required = 'app_trial_production.change_productionorder'
     model = ProductionOrder
@@ -800,7 +803,7 @@ class ProductionOrderUpdateView(RndAccessMixin, UpdateView):
         return redirect('trial_order_detail', pk=order.pk)
 
 
-class ProductionOrderStartWorkflowView(RndAccessMixin, View):
+class ProductionOrderStartWorkflowView(TrialOrderWriteAccessMixin, View):
     """DRAFT → 发起审批流程（仅研发人员）"""
     permission_required = 'app_trial_production.change_productionorder'
 
@@ -831,7 +834,7 @@ class ProductionOrderStartWorkflowView(RndAccessMixin, View):
         return redirect('trial_order_detail', pk=order.pk)
 
 
-class ProductionOrderInitiateView(RndAccessMixin, View):
+class ProductionOrderInitiateView(TrialOrderWriteAccessMixin, View):
     """从配方过程页点击'试验排产'按钮"""
     permission_required = 'app_trial_production.add_productionorder'
 
@@ -843,8 +846,8 @@ class ProductionOrderInitiateView(RndAccessMixin, View):
         if project_id:
             from app_project.models import Project
             project = get_object_or_404(Project, pk=project_id)
-            # 走 mixin 统一裁决，避免门控关闭后这里仍然严格。
-            self.check_object_permission(project)
+            # 业务校验（非权限覆写）：同上，走静态方法而非 check_object_permission
+            TrialProductionAccessMixin.check_project_ownership(project, request.user)
 
         formulas = LabFormula.objects.filter(
             code=trial_code, project_id=project_id,
@@ -875,7 +878,7 @@ class ProductionOrderInitiateView(RndAccessMixin, View):
         return redirect('trial_order_create')
 
 
-class ProductionOrderDeleteView(RndAccessMixin, View):
+class ProductionOrderDeleteView(TrialOrderWriteAccessMixin, View):
     """删除草稿工单 — 研发发起人权限，且仅创建人或超级用户可操作"""
     permission_required = 'app_trial_production.delete_productionorder'
 
@@ -895,7 +898,7 @@ class ProductionOrderDeleteView(RndAccessMixin, View):
         return redirect('trial_dashboard')
 
 
-class ProductionOrderPrintView(OrderManageAccessMixin, DetailView):
+class ProductionOrderPrintView(TrialOrderViewAccessMixin, DetailView):
     """排产工单打印 — 工单管理权限，输出 A4 HTML 打印页面"""
     permission_required = 'app_trial_production.view_productionorder'
     model = ProductionOrder

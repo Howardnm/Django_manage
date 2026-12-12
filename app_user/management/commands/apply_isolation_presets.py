@@ -4,15 +4,13 @@
 `makemigrations --noinput` + `migrate`。手写 RunPython 迁移不会随代码到达生产机，
 且会与自动生成的迁移撞名/撞 leaf 节点。
 
-必须在**部署新代码之前**执行：RndAccessMixin 的项目视野现在受 L4/L5 门控，
-L4/L5 都关闭时对准入成员完全开放；不回填就等于把项目隔离整体撤掉。
-旧代码里 L4 对 RndAccessMixin 是死配置（它覆写了 apply_isolation），
-所以提前回填零风险。
+必须在**部署新代码之前**执行：项目视野现在受 L4/L5 门控，L4/L5 都关闭时
+详情与写操作对准入成员完全开放；不回填就等于把项目隔离整体撤掉。
 
 用法:
     python manage.py apply_isolation_presets --dry-run   # 只预览
     python manage.py apply_isolation_presets             # 执行（幂等，可重复跑）
-    python manage.py apply_isolation_presets --only trial_production.rnd
+    python manage.py apply_isolation_presets --only trial_production
 
 幂等性：同一份预设重复执行结果一致；已处于目标值的字段计入「无需变更」。
 不触碰 role_groups 的已有成员（只做并集追加）、不触碰 min_level / l4|l5_bypass_min_level。
@@ -21,14 +19,33 @@ L4/L5 都关闭时对准入成员完全开放；不回填就等于把项目隔�
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-# ── A. 门控回填：这三个开关全关时，RndAccessMixin 的项目视野会整体消失 ──
+# ── A. 门控回填：这三个开关全关时，项目视野会整体消失 ──
 # 仅当 enforce_dept_isolation / enforce_group_isolation / enforce_owner_isolation
 # 三者皆为 False 时才置 L4=True，避免覆盖超管刻意的「完全开放」配置。
+#
+# 注：trial_production 的 5 个 code 不在此列 —— 其中 4 个要保持全关
+#     （见 FORCE_OPEN_PRESETS），只有 detail_write 要所有者隔离
+#     （见 OWNER_ISOLATION_PRESETS），都不需要「置 L4=True」。
 GATE_PRESETS = [
-    'trial_production.rnd',
-    'trial_production.dashboard',
-    'trial_production',
     'material_testing',          # material_testing.task 已合并进来
+]
+
+# ── A2. 显式关闭 L4/L5/所有者隔离（sync_rbac_modules 创建记录时写死
+#        enforce_dept_isolation=True，必须纠正）──
+# 与 GATE_PRESETS 方向相反：这三个开关必须全为 False。
+FORCE_OPEN_PRESETS = [
+    'trial_production',                  # 搜索全量
+    'trial_production.list',             # 列表全量（研发看到全部工单）
+    'trial_production.detail_view',      # 详情/打印全量（研发与挤出都能看）
+    'trial_production.extrusion_task',   # 车间共享
+]
+
+# ── A3. 只关 L4/L5，保留所有者隔离开关 ──
+# detail_write 需要 owner=True（仅创建人可改），但 L4/L5 必须是关的
+# （sync_rbac_modules 创建时写死 L4=True）。不能放进 FORCE_OPEN_PRESETS
+# —— 那会把 owner 也一起关掉。
+FORCE_CLOSE_L4_L5_PRESETS = [
+    'trial_production.detail_write',
 ]
 
 # ── B. 身份标识 mixin 的角色组 → 父模块的 bypass_role_groups ──
@@ -50,15 +67,18 @@ BYPASS_FROM_IDENTITY = {
 # ── C. edit_role_groups = role_groups（替代 check_edit_permission 全放行覆写）──
 EDIT_ROLE_FROM_ROLE_GROUPS = ['raw_material']
 
-# ── D. 跨模块角色组复制：order_manage 的准入与豁免都跟随 extrusion_task ──
-# 必须整体复制而不是写死组名：extrusion_task 的角色组含研发管理层，
-# 他们现在靠 OrderManageAccessMixin 的跨模块兜底进详情页并能看全部工单。
-COPY_ROLE_GROUPS_FROM = {
-    'trial_production.order_manage': 'trial_production.extrusion_task',
-}
+# ── D. 跨模块角色组复制 ──
+# trial_production.order_manage 已删除（详情/打印归入 detail_view，
+# 其角色组需独立配置含挤出组，不能从 extrusion_task 复制），故无条目。
+COPY_ROLE_GROUPS_FROM = {}
 
 # ── E. 所有者隔离 ──
-OWNER_ISOLATION_PRESETS = ['notification']
+# trial_production.detail_write 是唯一需要 owner=True 的新 code：
+# 写操作（创建/编辑/发起审批/删除）仅创建人可做。
+OWNER_ISOLATION_PRESETS = [
+    'notification',
+    'trial_production.detail_write',
+]
 
 # ── F. 编辑隔离模式回填（补 check_edit_permission 后保持行为不变）──
 # 只在「当前值仍是默认 owner」时才写入，避免覆盖超管刻意的收紧配置。
@@ -84,7 +104,7 @@ EDIT_MODE_PRESETS = {
     'project.performance_management': 'open',    # NodeScoreRule / GradeFactor 无 owner
     'project.performance_read': 'open',          # 同上（只有 List 视图）
     'trial_production.extrusion_task': 'open',   # 排期/开始挤出/产量登记全是跨人操作
-    'trial_production.rnd': 'open',              # 项目成员可编辑他人草稿工单
+    'trial_production.detail_write': 'owner',    # owner 隔离下 clean() 强制 edit_mode=owner，显式写
 }
 
 # ── G. mixin 合并前的角色组并集（子 code → 父 code）──
@@ -94,6 +114,23 @@ EDIT_MODE_PRESETS = {
 MERGE_ROLE_GROUPS_INTO = {
     'color_center.write': 'color_center',
     'material_testing.task': 'material_testing',
+}
+
+# ── H. 角色组回填（sync_rbac_modules 新建的记录 role_groups 为空 = fail-closed，
+#        仅超管可访问，必须配）──
+# 只做并集追加，不删已有成员（超管可能已手工配过）。
+# 写 RoleGroup.code 而非 name —— code 是稳定标识符。
+ROLE_GROUP_PRESETS = {
+    # 搜索 / 列表：研发 + 管理层（挤出不能进 —— 分权靠 L1）
+    'trial_production': ['RND_Center_Engineer_Team', 'RND_Center_management_team'],
+    'trial_production.list': ['RND_Center_Engineer_Team', 'RND_Center_management_team'],
+    # 详情只读：加挤出组（车间需要看工艺参数，挤出流程 5 处 redirect 到详情页）
+    'trial_production.detail_view': ['RND_Center_Engineer_Team',
+                                     'RND_Center_management_team',
+                                     'Plastic_Extrusion_Engineer_Team'],
+    # 写操作：🔴 绝不能含挤出组（挤出工程师的 L3 权限码含 productionorder 写权限）
+    'trial_production.detail_write': ['RND_Center_Engineer_Team',
+                                      'RND_Center_management_team'],
 }
 
 
@@ -148,6 +185,55 @@ class Command(BaseCommand):
                 if not dry_run:
                     cfg.enforce_dept_isolation = True
                     cfg.save(update_fields=['enforce_dept_isolation', 'updated_at'])
+                changed += 1
+
+            # A2. 显式关闭三项开关（sync_rbac_modules 创建时写死 L4=True，必须纠正）
+            for code in FORCE_OPEN_PRESETS:
+                if not want(code):
+                    continue
+                cfg = ModuleAccessConfig.objects.filter(module_code=code).first()
+                if cfg is None:
+                    missing.append(code)
+                    continue
+                dirty = []
+                for name in ('enforce_dept_isolation', 'enforce_group_isolation',
+                             'enforce_owner_isolation'):
+                    if getattr(cfg, name):
+                        dirty.append(name)
+                if not dirty:
+                    skipped += 1
+                    continue
+                self.stdout.write(
+                    f'  ~ {code}.{"+".join(dirty)}: True → False'
+                    f'（该 code 应保持全量可见：三项开关必须全关）')
+                if not dry_run:
+                    for name in dirty:
+                        setattr(cfg, name, False)
+                    cfg.save(update_fields=dirty + ['updated_at'])
+                changed += 1
+
+            # A3. 只关 L4/L5，保留所有者隔离开关（detail_write）
+            for code in FORCE_CLOSE_L4_L5_PRESETS:
+                if not want(code):
+                    continue
+                cfg = ModuleAccessConfig.objects.filter(module_code=code).first()
+                if cfg is None:
+                    missing.append(code)
+                    continue
+                dirty = []
+                for name in ('enforce_dept_isolation', 'enforce_group_isolation'):
+                    if getattr(cfg, name):
+                        dirty.append(name)
+                if not dirty:
+                    skipped += 1
+                    continue
+                self.stdout.write(
+                    f'  ~ {code}.{"+".join(dirty)}: True → False'
+                    f'（owner 隔离已由 OWNER_ISOLATION_PRESETS 保证，这里只关 L4/L5）')
+                if not dry_run:
+                    for name in dirty:
+                        setattr(cfg, name, False)
+                    cfg.save(update_fields=dirty + ['updated_at'])
                 changed += 1
 
             # B. 身份标识 → bypass_role_groups
@@ -260,8 +346,12 @@ class Command(BaseCommand):
                 if cfg.edit_mode != EditMode.OWNER:
                     skipped += 1
                     continue
+                # 目标值就是当前值（如 owner → owner）→ 无需变更，不计入 changed
+                if cfg.edit_mode == target_mode:
+                    skipped += 1
+                    continue
                 self.stdout.write(
-                    f'  ~ {code}.edit_mode: owner → {target_mode}'
+                    f'  ~ {code}.edit_mode: {cfg.edit_mode} → {target_mode}'
                     f'（补 check_edit_permission 后保持行为不变）')
                 if not dry_run:
                     cfg.edit_mode = target_mode
@@ -294,6 +384,33 @@ class Command(BaseCommand):
                     if not dry_run:
                         dst_mgr.add(*add)
                     changed += 1
+
+            # H. 角色组回填（新建记录 role_groups 为空 = fail-closed，必须配）
+            from app_user.models import RoleGroup
+            for code, group_codes in ROLE_GROUP_PRESETS.items():
+                if not want(code):
+                    continue
+                cfg = ModuleAccessConfig.objects.filter(module_code=code).first()
+                if cfg is None:
+                    missing.append(code)
+                    continue
+                groups = list(RoleGroup.objects.filter(code__in=group_codes))
+                found = {g.code for g in groups}
+                for gc in group_codes:
+                    if gc not in found:
+                        self.stderr.write(self.style.WARNING(
+                            f'  ! {code}.role_groups: RoleGroup "{gc}" 不存在，已跳过'))
+                current = set(cfg.role_groups.values_list('pk', flat=True))
+                add = [g for g in groups if g.pk not in current]
+                if not add:
+                    skipped += 1
+                    continue
+                self.stdout.write(
+                    f'  + {code}.role_groups += {[g.code for g in add]}'
+                    f'（新建记录 role_groups 为空 = fail-closed，必须配）')
+                if not dry_run:
+                    cfg.role_groups.add(*add)
+                changed += 1
 
             if dry_run:
                 transaction.set_rollback(True)

@@ -35,11 +35,11 @@ class ColorCenterAccessMixin(UnifiedAccessMixin):
   · 同成品材料下其他项目配方的可见范围（views.py:116 的 user_has_bypass
     —— 配色团队特权，研发只看当前项目）
   · 菜单：顶级「材料配色中心」+ 2 个子项
-  · 跨模块：mixins.py:35,38,40,50,52,56 复用 RndAccessMixin 的项目视野判定器
+  · 跨模块：mixins.py:35,38,40,50,52,56 复用 TrialProductionAccessMixin 的项目视野判定器
 
 【覆写方法】
   · apply_isolation()：非 LAYERED → 基类；LAYERED → Project 走
-    RndAccessMixin.project_visibility_q，ProductionOrder 走 order_visibility_q
+    TrialProductionAccessMixin.project_visibility_q，ProductionOrder 走 order_visibility_q
   · check_object_permission()：非 LAYERED → 基类；LAYERED → Project 走
     check_project_ownership；有 project 属性走项目归属；否则 creator_id == user.pk
 
@@ -66,12 +66,12 @@ class ColorCenterAccessMixin(UnifiedAccessMixin):
 
         user = self.request.user
         from app_project.models import Project
-        from app_trial_production.mixins import RndAccessMixin
+        from app_trial_production.mixins import TrialProductionAccessMixin
         from app_trial_production.models import ProductionOrder
         if qs.model is Project:
-            return qs.filter(RndAccessMixin.project_visibility_q(user)).distinct()
+            return qs.filter(TrialProductionAccessMixin.project_visibility_q(user)).distinct()
         if qs.model is ProductionOrder:
-            return qs.filter(RndAccessMixin.order_visibility_q(user)).distinct()
+            return qs.filter(TrialProductionAccessMixin.order_visibility_q(user)).distinct()
         return super().apply_isolation(qs)
 
     def check_object_permission(self, obj):
@@ -81,13 +81,13 @@ class ColorCenterAccessMixin(UnifiedAccessMixin):
 
         user = self.request.user
         from app_project.models import Project
-        from app_trial_production.mixins import RndAccessMixin
+        from app_trial_production.mixins import TrialProductionAccessMixin
         if isinstance(obj, Project):
-            RndAccessMixin.check_project_ownership(obj, user)
+            TrialProductionAccessMixin.check_project_ownership(obj, user)
             return True
         project = getattr(obj, 'project', None)
         if project is not None:
-            RndAccessMixin.check_project_ownership(project, user)
+            TrialProductionAccessMixin.check_project_ownership(project, user)
             return True
         if getattr(obj, 'creator_id', None) == user.pk:
             return True

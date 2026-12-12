@@ -30,11 +30,11 @@ class TestingAccessMixin(UnifiedAccessMixin):
 【非视图消费点】
   · 附件：TestingTask（apps.py:30，分类 REPORT/OTHER）
   · 菜单：顶级「材料测试中心」+ 1 个子项
-  · 跨模块：mixins.py:30,32,47,49 复用 RndAccessMixin 的项目视野判定器
+  · 跨模块：mixins.py:30,32,47,49 复用 TrialProductionAccessMixin 的项目视野判定器
 
 【覆写方法】
   · apply_isolation()：非 LAYERED → 基类；LAYERED 且 qs.model is TestingTask →
-    RndAccessMixin.order_visibility_q(project_prefix='production_order__project__',
+    TrialProductionAccessMixin.order_visibility_q(project_prefix='production_order__project__',
     creator_field='production_order__creator') —— 跨两层关系
   · check_object_permission()：非 LAYERED → 基类；LAYERED → 沿 obj.production_order
     判项目归属（order.project_id → check_project_ownership；否则 order.creator_id）
@@ -63,9 +63,9 @@ class TestingAccessMixin(UnifiedAccessMixin):
 
         user = self.request.user
         from app_material_testing.models import TestingTask
-        from app_trial_production.mixins import RndAccessMixin
+        from app_trial_production.mixins import TrialProductionAccessMixin
         if qs.model is TestingTask:
-            return qs.filter(RndAccessMixin.order_visibility_q(
+            return qs.filter(TrialProductionAccessMixin.order_visibility_q(
                 user,
                 project_prefix='production_order__project__',
                 creator_field='production_order__creator',
@@ -80,9 +80,9 @@ class TestingAccessMixin(UnifiedAccessMixin):
         user = self.request.user
         order = getattr(obj, 'production_order', None)
         if order is not None:
-            from app_trial_production.mixins import RndAccessMixin
+            from app_trial_production.mixins import TrialProductionAccessMixin
             if order.project_id:
-                RndAccessMixin.check_project_ownership(order.project, user)
+                TrialProductionAccessMixin.check_project_ownership(order.project, user)
                 return True
             if order.creator_id == user.pk:
                 return True

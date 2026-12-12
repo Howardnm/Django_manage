@@ -152,7 +152,7 @@ class MenuModule:
             "name": "试验排产中心",
             "icon": "building-factory",
             "url_name": "trial_dashboard",
-            "module_access_code": "trial_production.dashboard",
+            "module_access_code": "trial_production.list",
             "sub_items": [
                 {"name": "排产总览", "url_name": "trial_dashboard",
                  "permissions": ["app_trial_production.view_productionorder"]},

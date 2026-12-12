@@ -305,9 +305,13 @@ class SidebarMenuTests(TestCase):
 
 
 class ReadonlyCalendarVisibilityTests(TestCase):
-    """只读日历事件按项目视野收口，不返回别人的工单。"""
+    """日历与总览的列表口径：全量（研发看得到全部工单）。
 
-    def test_non_member_does_not_see_other_project_event(self):
+    口径分层：搜索/列表/详情只读 全量，写操作仅创建人。
+    outsider 能看到别人的工单事件、列表行、详情页，但编辑被拒。
+    """
+
+    def test_list_full_detail_readable_write_denied(self):
         from django.contrib.auth.models import Permission
         from app_project.models import Project
         from app_user.models import ModuleAccessConfig, RoleGroup, UserRole
@@ -316,9 +320,27 @@ class ReadonlyCalendarVisibilityTests(TestCase):
         role = UserRole.objects.create(code='RD_ENGINEER', name='研发')
         group = RoleGroup.objects.create(code='RND_Dash', name='研发')
         group.roles.add(role)
+        # 根 trial_production — 自动补全，全量搜索
         cfg = ModuleAccessConfig.objects.create(
-            module_code='trial_production.dashboard', module_name='排产总览')
+            module_code='trial_production', module_name='试验排产中心',
+            enforce_dept_isolation=False, enforce_group_isolation=False)
         cfg.role_groups.add(group)
+        # trial_production.list — 总览/日历，列表全量
+        list_cfg = ModuleAccessConfig.objects.create(
+            module_code='trial_production.list', module_name='排产总览',
+            enforce_dept_isolation=False, enforce_group_isolation=False)
+        list_cfg.role_groups.add(group)
+        # trial_production.detail_view — 详情/打印只读，全量可看
+        view_cfg = ModuleAccessConfig.objects.create(
+            module_code='trial_production.detail_view', module_name='工单详情',
+            enforce_dept_isolation=False, enforce_group_isolation=False)
+        view_cfg.role_groups.add(group)
+        # trial_production.detail_write — 写操作，owner 隔离
+        write_cfg = ModuleAccessConfig.objects.create(
+            module_code='trial_production.detail_write', module_name='工单写操作',
+            enforce_dept_isolation=False, enforce_group_isolation=False,
+            enforce_owner_isolation=True)
+        write_cfg.role_groups.add(group)
         IdentityService.invalidate_cache()
 
         owner = User.objects.create_user(
@@ -334,26 +356,42 @@ class ReadonlyCalendarVisibilityTests(TestCase):
             content_type__app_label='app_trial_production')
         owner.user_permissions.add(perm)
         outsider.user_permissions.add(perm)
+        change_perm = Permission.objects.get(
+            codename='change_productionorder',
+            content_type__app_label='app_trial_production')
+        owner.user_permissions.add(change_perm)
+        outsider.user_permissions.add(change_perm)
 
         project = Project.objects.create(code='CAL-1', name='日历项目', manager=owner)
         start = timezone.now()
-        ProductionOrder.objects.create(
+        order = ProductionOrder.objects.create(
             creator=owner, code='CAL-ORDER', trial_code='LC-CAL',
             quantity_planned=500, status=ProductionOrder.Status.ACCEPTED,
             extrusion_scheduled_date=start, extrusion_scheduled_end=start,
             project=project,
         )
 
+        # ── 列表口径：全量 —— outsider 能看到别人的工单事件与总览列表行 ──
         self.client.force_login(outsider)
         resp = self.client.get(reverse('trial_scheduling_calendar_events'), {
             'start': (start - timezone.timedelta(days=1)).isoformat(),
             'end': (start + timezone.timedelta(days=1)).isoformat(),
         })
         self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json(), [])
-        page = self.client.get(reverse('trial_dashboard'))
-        self.assertNotContains(page, 'CAL-ORDER')
+        self.assertEqual(resp.json()[0]['title'], 'CAL-ORDER')
 
+        page = self.client.get(reverse('trial_dashboard'))
+        self.assertContains(page, 'CAL-ORDER')
+
+        # ── 详情只读：全量可看 ──
+        detail = self.client.get(reverse('trial_order_detail', args=[order.pk]))
+        self.assertEqual(detail.status_code, 200)
+
+        # ── 写操作：owner 隔离 —— outsider 编辑被拒 ──
+        edit = self.client.get(reverse('trial_order_edit', args=[order.pk]))
+        self.assertIn(edit.status_code, [302, 403])
+
+        # ── owner 自己全部可用 ──
         self.client.force_login(owner)
         resp = self.client.get(reverse('trial_scheduling_calendar_events'), {
             'start': (start - timezone.timedelta(days=1)).isoformat(),
@@ -361,3 +399,5 @@ class ReadonlyCalendarVisibilityTests(TestCase):
         })
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()[0]['title'], 'CAL-ORDER')
+        detail = self.client.get(reverse('trial_order_detail', args=[order.pk]))
+        self.assertEqual(detail.status_code, 200)

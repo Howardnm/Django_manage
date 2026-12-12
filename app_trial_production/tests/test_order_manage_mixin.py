@@ -52,15 +52,21 @@ class OrderManageAccessTests(TestCase):
             code='Plastic_Extrusion_Engineer_Team', name='塑料挤出工程师团队')
         self.extrusion_group.roles.add(self.extrusion)
 
-        # trial_production.order_manage — L4 门控开启（项目视野生效）。
-        # 角色组 = 研发组 + 挤出组（apply_isolation_presets 从 extrusion_task 整体复制），
-        # bypass_role_groups = 挤出组（跳过项目视野，看全部工单）。
-        order_cfg = ModuleAccessConfig.objects.create(
-            module_code='trial_production.order_manage', module_name='工单管理',
-            enforce_dept_isolation=True, enforce_group_isolation=False,
+        # trial_production.detail_view — 详情/打印只读，研发与挤出都能看
+        # （原 order_manage 已拆分为 detail_view + detail_write）
+        view_cfg = ModuleAccessConfig.objects.create(
+            module_code='trial_production.detail_view', module_name='工单详情',
+            enforce_dept_isolation=False, enforce_group_isolation=False,
         )
-        order_cfg.role_groups.add(self.rnd_group, self.mgr_group, self.extrusion_group)
-        order_cfg.bypass_role_groups.add(self.extrusion_group)
+        view_cfg.role_groups.add(self.rnd_group, self.mgr_group, self.extrusion_group)
+
+        # trial_production.detail_write — 写操作，owner 隔离（仅创建人可改）
+        write_cfg = ModuleAccessConfig.objects.create(
+            module_code='trial_production.detail_write', module_name='工单写操作',
+            enforce_dept_isolation=False, enforce_group_isolation=False,
+            enforce_owner_isolation=True,
+        )
+        write_cfg.role_groups.add(self.rnd_group, self.mgr_group)
 
         # trial_production.extrusion_task — 挤出角色组（车间共享，L4/L5 全关）
         ext_cfg = ModuleAccessConfig.objects.create(
@@ -69,12 +75,19 @@ class OrderManageAccessTests(TestCase):
         )
         ext_cfg.role_groups.add(self.extrusion_group)
 
-        # trial_production.rnd — 研发发起人
-        rnd_cfg = ModuleAccessConfig.objects.create(
-            module_code='trial_production.rnd', module_name='排产发起/审批',
-            enforce_dept_isolation=True, enforce_group_isolation=False,
+        # trial_production（根）— 自动补全，全量搜索
+        root_cfg = ModuleAccessConfig.objects.create(
+            module_code='trial_production', module_name='试验排产中心',
+            enforce_dept_isolation=False, enforce_group_isolation=False,
         )
-        rnd_cfg.role_groups.add(self.rnd_group, self.mgr_group)
+        root_cfg.role_groups.add(self.rnd_group, self.mgr_group)
+
+        # trial_production.list — 总览/日历，列表全量
+        list_cfg = ModuleAccessConfig.objects.create(
+            module_code='trial_production.list', module_name='排产总览',
+            enforce_dept_isolation=False, enforce_group_isolation=False,
+        )
+        list_cfg.role_groups.add(self.rnd_group, self.mgr_group)
 
         IdentityService.invalidate_cache()
 
@@ -123,7 +136,7 @@ class OrderManageAccessTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.url.endswith('/permission-denied/'))
 
-    # ── 详情页：研发工程师 L4 部门隔离 ──
+    # ── 详情页（detail_view）：研发与挤出都能看全部工单 ──
 
     def test_project_manager_can_view_detail(self):
         """项目负责人查看工单详情 200。"""
@@ -138,25 +151,37 @@ class OrderManageAccessTests(TestCase):
         resp = self.client.get(reverse('trial_order_detail', args=[self.order.pk]))
         self.assertEqual(resp.status_code, 200)
 
-    def test_rnd_not_member_denied_view_detail(self):
-        """同角色但不是项目负责人或成员 → 详情被拒。"""
+    def test_rnd_non_member_can_view_detail(self):
+        """非项目成员的研发也能看详情 —— detail_view 的 owner 关，全量可看。"""
         self.client.force_login(self.other_rnd)
         resp = self.client.get(reverse('trial_order_detail', args=[self.order.pk]))
+        self.assertEqual(resp.status_code, 200)
+
+    def test_rnd_non_creator_denied_edit(self):
+        """非创建人的研发编辑工单被拒 —— detail_write 的 owner 隔离。"""
+        self.client.force_login(self.other_rnd)
+        resp = self.client.get(reverse('trial_order_edit', args=[self.order.pk]))
         self.assert_denied(resp)
 
-    # ── 详情页：挤出工程师跳过 L4/L5 可看所有工单 ──
+    # ── 详情页：挤出工程师可看全部工单 ──
 
     def test_extruder_can_view_cross_dept_detail(self):
-        """挤出工程师可查看跨部门工单详情（跳过 L4）。"""
+        """挤出工程师可查看跨部门工单详情（detail_view 含挤出组）。"""
         self.client.force_login(self.extruder)
         resp = self.client.get(reverse('trial_order_detail', args=[self.order.pk]))
         self.assertEqual(resp.status_code, 200)
 
     def test_extruder_can_view_print(self):
-        """挤出工程师可打印工单（跳过 L4）。"""
+        """挤出工程师可打印工单。"""
         self.client.force_login(self.extruder)
         resp = self.client.get(reverse('trial_order_print', args=[self.order.pk]))
         self.assertEqual(resp.status_code, 200)
+
+    def test_extruder_denied_edit(self):
+        """挤出工程师编辑工单被拒 —— 不在 detail_write 的 role_groups。"""
+        self.client.force_login(self.extruder)
+        resp = self.client.get(reverse('trial_order_edit', args=[self.order.pk]))
+        self.assert_denied(resp)
 
     def test_extruder_own_order_view(self):
         """挤出工程师查看自己作为挤出操作员的工单 200。"""
@@ -167,9 +192,11 @@ class OrderManageAccessTests(TestCase):
     # ── 详情页：无角色用户被拒 ──
 
     def test_user_without_any_role_denied(self):
-        """无任何模块角色组的用户查看详情被拒。"""
+        """无部门研发也能看详情（detail_view 全量），但编辑被拒（非创建人）。"""
         self.client.force_login(self.plain)
         resp = self.client.get(reverse('trial_order_detail', args=[self.order.pk]))
+        self.assertEqual(resp.status_code, 200)
+        resp = self.client.get(reverse('trial_order_edit', args=[self.order.pk]))
         self.assert_denied(resp)
 
     def test_superuser_can_view_any_detail(self):

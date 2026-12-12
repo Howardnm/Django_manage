@@ -1,11 +1,11 @@
 from django.views.generic import ListView
 from django.db.models import Count, Q
-from app_trial_production.mixins import DashboardAccessMixin
+from app_trial_production.mixins import TrialOrderListAccessMixin
 from app_trial_production.models import ProductionOrder
 from app_trial_production.filters import ProductionOrderFilter
 
 
-class TrialDashboardView(DashboardAccessMixin, ListView):
+class TrialDashboardView(TrialOrderListAccessMixin, ListView):
     """排产总览面板"""
     permission_required = 'app_trial_production.view_productionorder'
     model = ProductionOrder

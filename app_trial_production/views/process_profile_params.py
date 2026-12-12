@@ -14,11 +14,11 @@ from django.shortcuts import get_object_or_404
 from django.views.generic import View
 
 from app_process.models import ProcessProfile
-from app_trial_production.mixins import RndAccessMixin
+from app_trial_production.mixins import TrialOrderWriteAccessMixin
 from app_trial_production.views.Autocomplete import visible_process_profiles
 
 
-class ProcessProfileParamsView(RndAccessMixin, View):
+class ProcessProfileParamsView(TrialOrderWriteAccessMixin, View):
     """GET：按主键返回工艺方案参数，供工单页换方案时覆盖输入框。
 
     与自动补全共用 visible_process_profiles，视野外的方案不返回。

@@ -3,7 +3,7 @@ from django.http import JsonResponse
 from django.views.generic import View
 
 from common_utils.text_search import text_q
-from app_trial_production.mixins import RndAccessMixin, TrialProductionAccessMixin
+from app_trial_production.mixins import TrialProductionAccessMixin
 
 
 def visible_process_profiles(user):
@@ -23,34 +23,25 @@ class TrialAutocompleteView(TrialProductionAccessMixin, View):
     """TomSelect 自动补全 API。
 
     总览、挤出列表、项目竞品页共用，不挂工单权限码。
-    配方、项目、客户按项目负责人或成员收口；工艺方案走 visible_process_profiles。
+    全量搜索（Admin 配 L4/L5/所有者隔离全关）：配方/项目/客户不做视野收窄；
+    工艺方案走 visible_process_profiles（独立的部门视野，不经本 mixin）。
     """
 
     def get(self, request):
         query = request.GET.get('q', '').strip()
         model_name = request.GET.get('model', '')
 
-        # 项目视野门控：L4/L5 都关闭时项目视野不生效，自动补全与列表页保持同一口径。
-        # 注意不能改用 self.apply_isolation(qs) —— LabFormula 按项目成员收口，
-        # 走 L4 会变成按 creator__department；Customer 没有 owner 字段会 fail-closed。
-        gate_on = self.project_visibility_enabled()
-
         # 空查询时返回前 20 条，支持 TomSelect preload: 'focus' 预加载
         results = []
         if model_name == 'formula':
             from app_formula.models import LabFormula
             qs = LabFormula.objects.filter(name__icontains=query)
-            if gate_on and not request.user.is_superuser:
-                qs = qs.filter(RndAccessMixin.project_visibility_q(
-                    request.user, 'project__')).distinct()
             qs = qs.values('id', 'name')[:20]
             results = [{'id': obj['id'], 'text': obj['name']} for obj in qs]
 
         elif model_name == 'project':
             from app_project.models import Project
             qs = Project.objects.filter(name__icontains=query)
-            if gate_on and not request.user.is_superuser:
-                qs = qs.filter(RndAccessMixin.project_visibility_q(request.user)).distinct()
             qs = qs.values('id', 'name')[:20]
             results = [{'id': obj['id'], 'text': obj['name']} for obj in qs]
 
@@ -66,8 +57,6 @@ class TrialAutocompleteView(TrialProductionAccessMixin, View):
                 pk__in=pending_project_ids,
                 name__icontains=query,
             )
-            if gate_on and not request.user.is_superuser:
-                qs = qs.filter(RndAccessMixin.project_visibility_q(request.user)).distinct()
             qs = qs.values('id', 'name')[:20]
             results = [{'id': obj['id'], 'text': obj['name']} for obj in qs]
 
@@ -133,15 +122,10 @@ class TrialAutocompleteView(TrialProductionAccessMixin, View):
             results = [{'id': obj['id'], 'text': obj['name']} for obj in qs]
 
         elif model_name == 'customer':
-            from app_project.models import Project
             from app_repository.models import Customer
             qs = Customer.objects.filter(
                 Q(company_name__icontains=query) | Q(short_name__icontains=query)
             )
-            if gate_on and not request.user.is_superuser:
-                visible_projects = Project.objects.filter(
-                    RndAccessMixin.project_visibility_q(request.user))
-                qs = qs.filter(repo_records__project__in=visible_projects).distinct()
             qs = qs.values('id', 'company_name', 'short_name')[:20]
             results = [{'id': obj['id'], 'text': obj['company_name'] or obj['short_name']} for obj in qs]
 
