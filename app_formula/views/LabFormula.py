@@ -18,7 +18,6 @@ from app_formula.services import FormulaEditPolicy, FormulaVersionError
 from app_project.mixins import ProjectAccessMixin
 from app_project.models import Project
 from app_formula.utils.search_picker_config import for_formula_import, for_process_profile
-from django.utils.safestring import mark_safe
 from common_utils.constants import STD_TABS
 
 logger = logging.getLogger(__name__)
@@ -92,8 +91,8 @@ def _build_integrity_error_message(e):
 
 
 def _build_formula_error_message(form, bom_formset=None, test_formset=None):
-    """构建详细的字段错误信息（主表单 + BOM明细 + 测试结果）"""
-    lines = ['<strong>保存失败，请修正以下问题：</strong>']
+    """构建详细的字段错误信息（主表单 + BOM明细 + 测试结果；纯文本，多行用 \\n 分隔）"""
+    lines = ['保存失败，请修正以下问题：']
     found = False
 
     for field_name, errs in form.errors.items():
@@ -126,7 +125,7 @@ def _build_formula_error_message(form, bom_formset=None, test_formset=None):
     if not found:
         lines.append('• 请检查各字段的错误提示信息。')
 
-    return mark_safe('<br>'.join(lines))
+    return '\n'.join(lines)
 
 
 class FormulaPrepareView(ProjectAccessMixin, View):

@@ -13,8 +13,12 @@
     <script src="{% static 'htmx.org/core-2.0.8/dist/htmx.min.js' %}"></script>
     <!-- 登录页自定义样式 -->
     <link rel="stylesheet" href="{% static 'css/apps/app_user/login.css' %}"/>
+    <!-- 全局即时提示（右上角 toast）— 必须晚于 tabler.min.css -->
+    <link rel="stylesheet" href="{% static 'css/common/toast.css' %}?v=2">
 </head>
 <body class="d-flex flex-column">
+<!-- 全局 toast 容器：登录失败原因、重置密码成功等消息在这里即时提示 -->
+{% include "includes/app_toasts.html" %}
 <div class="page page-center">
     <div class="container container-tight py-4">
         <div class="text-center mb-4">
@@ -108,6 +112,8 @@
 
 <!-- 引入 Tabler JS -->
 <script src="{% static 'tabler/core-1.4.0/dist/js/tabler.min.js' %}"></script>
+<!-- 全局 toast（必须晚于 tabler.min.js） -->
+<script src="{% static 'js/common/toast.js' %}?v=2"></script>
 <script>
     document.addEventListener("DOMContentLoaded", function() {
         // 刷新验证码

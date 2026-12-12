@@ -1,0 +1,145 @@
+/* ==========================================
+   全局即时提示（右上角堆叠的 Tabler alert，全部自动消失）
+   — static/js/common/toast.js + templates/includes/app_toasts.html
+   依赖: Tabler 1.4.0 的 .alert / .alert-icon / .alert-heading /
+         .alert-description / .alert-dismissible / .btn-close
+   注意: 必须排在 tabler.min.css 之后加载。本文件只负责「悬浮」
+         （定位 / 层级 / 阴影 / 标题加粗）；配色、图标颜色、关闭按钮
+         位置全部来自 Tabler，不在这里重复定义。
+   ========================================== */
+
+/* ---------- 容器：固定在视口右上角 ---------- */
+.app-toast-container {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    /* 高于 modal(1055) / backdrop(1050) / tooltip(1080) / popover(1070)，
+       以及项目自定义的 user-picker-overlay(20000)、submission_detail 浮层(10000) */
+    z-index: 21000;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    width: max-content;
+    max-width: min(26rem, calc(100vw - 2rem));
+    pointer-events: none;   /* 容器不拦截点击，单条提示自己开启 */
+}
+
+.app-toast-container > .alert {
+    pointer-events: auto;
+    margin-bottom: 0;       /* .alert 自带 1rem 下边距，容器里改用 gap */
+    width: auto;
+    max-width: 100%;
+    /* 悬浮在内容之上需要一点投影；沿用 Tabler 的正文色 RGB 变量，不硬编码颜色 */
+    box-shadow: 0 .25rem .75rem rgba(var(--tblr-body-color-rgb, 31, 41, 55), .12);
+}
+
+.app-toast-container .alert-icon {
+    flex: none;
+    /* Tabler 的 .alert-icon 固定 1.25rem 盒子，字体图标要同号才撑满 */
+    font-size: 1.25rem;
+    line-height: 1.25rem;
+}
+
+.app-toast-content {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* 多行消息：首行是标题（加粗），其余是明细 */
+.app-toast-container .alert-heading {
+    margin-bottom: .125rem;
+    font-weight: var(--tblr-font-weight-bold, 600);
+}
+
+/* 明细里的 \n 渲染成换行；长表单错误汇总不撑爆视口 */
+.app-toast-container .alert-description {
+    white-space: pre-line;
+    word-break: break-word;
+    max-height: 40vh;
+    overflow-y: auto;
+}
+
+/* ---------- 无 Tabler 时的降级外观 ----------
+   submission_detail.html / submission_fill.html 只加载 Vue + Element Plus，
+   没有 .alert / .btn-close / Tabler Icons 字体，由 toast.js 在检测不到
+   window.tabler.Alert 时给容器加上 --plain 修饰类。 */
+.app-toast-container--plain > .alert {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: .75rem;
+    padding: .75rem 3rem .75rem 1rem;
+    border: 1px solid;
+    border-radius: var(--tblr-border-radius, 6px);
+    background-color: var(--tblr-bg-surface, #fff);
+    color: var(--tblr-body-color, #1f2937);
+    font-size: .875rem;
+    line-height: 1.5;
+}
+.app-toast-container--plain > .alert[data-app-toast-level="debug"] {
+    border-color: var(--tblr-secondary-lt, #e5e7eb);
+    background-color: var(--tblr-secondary-lt, #f0f0f3);
+}
+.app-toast-container--plain > .alert[data-app-toast-level="info"] {
+    border-color: var(--tblr-info-lt, #b3d1f5);
+    background-color: var(--tblr-info-lt, #ecf4fc);
+}
+.app-toast-container--plain > .alert[data-app-toast-level="success"] {
+    border-color: var(--tblr-success-lt, #a3d9a5);
+    background-color: var(--tblr-success-lt, #eaf7ec);
+}
+.app-toast-container--plain > .alert[data-app-toast-level="warning"] {
+    border-color: var(--tblr-warning-lt, #f5dab1);
+    background-color: var(--tblr-warning-lt, #fef5e5);
+}
+.app-toast-container--plain > .alert[data-app-toast-level="error"] {
+    border-color: var(--tblr-danger-lt, #f5b7b7);
+    background-color: var(--tblr-danger-lt, #fadbdb);
+}
+/* 没有 Tabler Icons 字体，图标会渲染成空盒子 */
+.app-toast-container--plain .alert-icon {
+    display: none;
+}
+.app-toast-container--plain .alert-heading {
+    margin-bottom: .125rem;
+    font-weight: 600;
+}
+.app-toast-container--plain .alert-description {
+    color: var(--tblr-secondary, #6b7280);
+}
+.app-toast-container--plain .btn-close {
+    position: absolute;
+    top: .5rem;
+    right: .5rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: currentColor;
+    font-size: 1rem;
+    line-height: 1.25rem;
+    opacity: .55;
+    cursor: pointer;
+}
+.app-toast-container--plain .btn-close:hover,
+.app-toast-container--plain .btn-close:focus {
+    opacity: 1;
+}
+
+/* ---------- 窄屏：左右留白，避免贴边 ---------- */
+@media (max-width: 575.98px) {
+    .app-toast-container {
+        left: .75rem;
+        right: .75rem;
+        max-width: none;
+    }
+}
+
+/* ---------- 打印：不输出悬浮提示 ---------- */
+@media print {
+    .app-toast-container {
+        display: none !important;
+    }
+}

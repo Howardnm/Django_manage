@@ -53,20 +53,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // ===== 常量 =====
     var DEFAULT_DURATION_MS = 60 * 60 * 1000; // 默认排产时长 1 小时
 
-    // ===== Toast 工具（使用 Tabler 原生样式） =====
+    // ===== Toast 工具 =====
+    // 薄适配层：统一走全局 toast（static/js/common/toast.js，base.html 已加载）。
+    // 保留原来的 (msg, type) 签名，调用点无需逐个改参数顺序。
     function showToast(msg, type) {
-        var bgClass = type === 'success' ? 'bg-success-lt' : 'bg-danger-lt';
-        var icon = type === 'success' ? 'ti-check' : 'ti-alert-circle';
-        var toast = document.createElement('div');
-        toast.className = 'toast show position-fixed ' + bgClass;
-        toast.style.cssText = 'top:20px; right:20px; z-index:9999; min-width:300px;';
-        toast.innerHTML =
-            '<div class="toast-body d-flex align-items-center">' +
-                '<i class="ti ' + icon + ' me-2 fs-4"></i>' +
-                '<span>' + msg + '</span>' +
-            '</div>';
-        document.body.appendChild(toast);
-        setTimeout(function () { toast.remove(); }, 3500);
+        return window.appToast ? window.appToast(type, msg) : null;
     }
 
     // ===== 时间格式化 =====

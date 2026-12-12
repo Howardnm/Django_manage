@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from django.db import transaction
 from django.forms import modelformset_factory
-from django.utils.safestring import mark_safe
 from django.views.generic import DetailView, CreateView, UpdateView, View
 from django.shortcuts import redirect, get_object_or_404
 from django.http import HttpResponse
@@ -319,20 +318,18 @@ def _build_variant_qty_map_from_post(post_data, formula_pks):
 
 
 def _build_mold_formset_error_message(formset):
-    """构建 formset 验证错误信息"""
-    lines = ['<div class="d-flex align-items-center gap-2 mb-2">'
-             '<i class="ti ti-alert-triangle fs-4"></i>'
-             '<strong>模具需求保存失败，请修正以下问题：</strong></div>']
+    """构建 formset 验证错误信息（纯文本，多行用 \\n 分隔）"""
+    lines = ['模具需求保存失败，请修正以下问题：']
     for e in formset.non_form_errors():
-        lines.append(f'<div class="ms-4">• {e}</div>')
+        lines.append(f'• {e}')
     for i, sf in enumerate(formset):
         if not sf.errors:
             continue
         for field_name, errs in sf.errors.items():
             label = sf[field_name].label if field_name in sf.fields else field_name
             for e in errs:
-                lines.append(f'<div class="ms-4">• 第{i+1}行 {label}: {e}</div>')
-    return mark_safe('\n'.join(lines)) if len(lines) > 1 else ''
+                lines.append(f'• 第{i+1}行 {label}: {e}')
+    return '\n'.join(lines) if len(lines) > 1 else ''
 
 
 # ---- 视图 ----

@@ -41,43 +41,8 @@ document.addEventListener('DOMContentLoaded', function () {
         return window.tabler || window.bootstrap || {};
     }
 
-    function showSuccess(message) {
-        var container = document.getElementById('bom-paste-toast-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.id = 'bom-paste-toast-container';
-            container.className = 'toast-container';
-            // .toast-container 在样式表里是 position:absolute、z-index:1090，
-            // 会被模态框挡住，长页面上还在视口外面。这里用行内样式压过它。
-            container.style.cssText = 'position:fixed;top:1rem;left:50%;transform:translateX(-50%);z-index:2000;';
-            document.body.appendChild(container);
-        }
-        var toast = document.createElement('div');
-        toast.className = 'toast align-items-center text-bg-success border-0';
-        toast.setAttribute('role', 'status');
-        var body = document.createElement('div');
-        body.className = 'd-flex';
-        var text = document.createElement('div');
-        text.className = 'toast-body';
-        text.textContent = message;
-        var close = document.createElement('button');
-        close.type = 'button';
-        close.className = 'btn-close btn-close-white me-2 m-auto';
-        close.setAttribute('data-bs-dismiss', 'toast');
-        close.setAttribute('aria-label', '关闭');
-        body.appendChild(text);
-        body.appendChild(close);
-        toast.appendChild(body);
-        container.appendChild(toast);
-        var Toast = tablerUi().Toast;
-        if (!Toast) {
-            toast.classList.add('show');
-            setTimeout(function () { toast.remove(); }, 2500);
-            return;
-        }
-        toast.addEventListener('hidden.bs.toast', function () { toast.remove(); });
-        Toast.getOrCreateInstance(toast, {delay: 2500}).show();
-    }
+    // 成功提示走全局 toast（static/js/common/toast.js）。错误仍画在模态框内，
+    // 这样用户能对着导入表格逐条看，不被 4 秒自动消失带走。
 
     function normalizePct(raw) {
         var text = String(raw == null ? '' : raw);
@@ -521,7 +486,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function finishImport(imported) {
-        showSuccess('已导入 ' + imported + ' 行到 BOM 明细');
+        // 全局 toast.js 在 base.html 里加载；万一缺失，退回模态框内提示而不是静默
+        if (window.appToast) {
+            window.appToast('success', '已导入 ' + imported + ' 行到 BOM 明细');
+        } else {
+            showAlert('已导入 ' + imported + ' 行到 BOM 明细');
+        }
         closePasteModal();
         textarea.value = '';
         try { clearPreview(); } catch (error) {}

@@ -12,23 +12,16 @@
     <link rel="stylesheet" href="{% static 'bpmn-js/core-18.15.0/dist/assets/diagram-js.css' %}">
     <link rel="stylesheet" href="{% static 'bpmn-js/core-18.15.0/dist/assets/bpmn-font/css/bpmn.css' %}">
     {% endif %}
-    <link rel="stylesheet" href="{% static 'css/apps/app_form_management/submission_detail.css' %}">
+    <link rel="stylesheet" href="{% static 'css/apps/app_form_management/submission_detail.css' %}?v=1">
+    <!-- 全局即时提示（右上角 toast）— 本页无 Tabler，由 toast.js 降级成纯 CSS 外观 -->
+    <link rel="stylesheet" href="{% static 'css/common/toast.css' %}?v=2">
 </head>
 <body>
 
-<div class="page">
-    <!-- Django Messages -->
-    {% if messages %}
-    <div class="django-messages">
-        {% for message in messages %}
-        <div class="django-message {{ message.tags|default:'info' }}">
-            <span>{{ message }}</span>
-            <button class="msg-close" onclick="this.parentElement.remove()">&times;</button>
-        </div>
-        {% endfor %}
-    </div>
-    {% endif %}
+<!-- 全局 toast 容器：Django messages 渲染在这里 -->
+{% include "includes/app_toasts.html" %}
 
+<div class="page">
     <!-- Header -->
     <div class="header">
         <div>
@@ -298,7 +291,8 @@
 <script src="{% static 'bpmn-js/core-18.15.0/dist/bpmn-navigated-viewer.development.js' %}"></script>
 {% endif %}
 <script src="{% static 'js/common/bpmn_status_viewer.js' %}"></script>
-<script src="{% static 'js/apps/app_form_management/submission_detail.js' %}"></script>
+<script src="{% static 'js/common/toast.js' %}?v=2"></script>
+<script src="{% static 'js/apps/app_form_management/submission_detail.js' %}?v=1"></script>
 
 </body>
 </html>

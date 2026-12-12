@@ -1,6 +1,5 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
-from django.utils.safestring import mark_safe
 
 from app_user.mixins import UnifiedAccessMixin
 
@@ -129,8 +128,8 @@ class MaterialFormErrorMixin:
     """
 
     def _build_error_message(self, form, formset=None):
-        """构建详细的字段错误信息"""
-        lines = ['<strong>保存失败，请修正以下问题：</strong>']
+        """构建详细的字段错误信息（纯文本，多行用 \\n 分隔）"""
+        lines = ['保存失败，请修正以下问题：']
 
         for field_name, errs in form.errors.items():
             label = form[field_name].label if field_name != '__all__' and field_name in form.fields else field_name
@@ -150,7 +149,7 @@ class MaterialFormErrorMixin:
                         for e in errs:
                             lines.append(f'• 第{i+1}行 {label}: {e}')
 
-        return mark_safe('<br>'.join(lines))
+        return '\n'.join(lines)
 
     def form_invalid(self, form):
         """主表单自身校验失败时也要给出提示，否则同样是静默弹回。"""

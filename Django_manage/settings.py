@@ -92,6 +92,8 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    # 必须紧跟 MessageMiddleware（更靠内）：响应阶段要先于它消费 messages，否则重复消费
+    'common_utils.middleware.HtmxToastMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     "debug_toolbar.middleware.DebugToolbarMiddleware", # 这是debug_toolbar的配置
     'axes.middleware.AxesMiddleware', # django-axes 登录失败次数中间件

@@ -1,0 +1,26 @@
+{# ============================================================ #}
+{# 全局即时提示容器 — static/js/common/toast.js + static/css/common/toast.css #}
+{#                                                               #}
+{# 整页 messages 在这里渲染成 Tabler alert（右上角堆叠、自动消失）； #}
+{# HTMX 请求期间产生的消息由 common_utils.middleware 里的          #}
+{# HtmxToastMiddleware 通过 HX-Trigger 交给 toast.js 动态追加。     #}
+{#                                                               #}
+{# 服务端已带 fade show：JS 没加载时消息仍然可见（只是不会自动消失，#}
+{# 也不会把多行消息拆成「加粗标题 + 正文」）。等级配色与关闭按钮由   #}
+{# Tabler 的 .alert-* / .alert-dismissible 提供，同样不依赖 JS。    #}
+{#                                                               #}
+{# 消息正文必须紧贴 <div> 写（不要换行缩进），否则 textContent 会   #}
+{# 多出空白，toast.js 会把第一行误判成标题。                        #}
+{# ============================================================ #}
+<div id="app-toast-container" class="app-toast-container" aria-live="polite" aria-atomic="false">
+    {% for message in messages %}
+    {% with tag=message.level_tag|default:'info' %}
+    {# Tabler 没有 alert-debug，归到 secondary；未知 tag 归到 info #}
+    <div class="alert alert-dismissible fade show alert-{% if tag == 'error' %}danger{% elif tag == 'debug' %}secondary{% elif tag == 'success' or tag == 'warning' or tag == 'info' %}{{ tag }}{% else %}info{% endif %}"
+         data-app-toast data-app-toast-level="{{ tag }}" role="{% if tag == 'error' %}alert{% else %}status{% endif %}">
+        <div class="app-toast-content">{{ message }}</div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="关闭"></button>
+    </div>
+    {% endwith %}
+    {% endfor %}
+</div>

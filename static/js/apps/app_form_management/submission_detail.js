@@ -109,12 +109,11 @@
         return pair ? pair.split('=')[1] : '';
     }
 
+    // 薄适配层：统一走全局 toast（static/js/common/toast.js）。本页不加载 Tabler，
+    // toast.js 检测不到 window.tabler.Toast 时会降级成纯 CSS 外观。
+    // 保留原来的 (msg, type) 签名，调用点无需逐个改参数顺序。
     function showToast(msg, type) {
-        var t = document.createElement('div');
-        t.className = 'approval-toast ' + type;
-        t.textContent = msg;
-        document.body.appendChild(t);
-        setTimeout(function () { t.remove(); }, 2500);
+        return window.appToast ? window.appToast(type, msg) : null;
     }
 
     // 收集当前步骤（currentTaskFormStep）的表单字段数据
