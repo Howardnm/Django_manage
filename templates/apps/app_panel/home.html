@@ -3,39 +3,86 @@
 
 {% block title %}首页{% endblock %}
 
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/apps/app_panel/home.css' %}?v=4">
+{% endblock %}
+
 {% block content %}
 <div class="page-header d-print-none">
-    <div class="row align-items-center">
-        <div class="col">
-            <div class="page-pretitle">App Panel</div>
-            <h2 class="page-title">项目管理系统</h2>
-        </div>
+    <div class="page-pretitle">sunwill</div>
+    <h2 class="page-title">广东顺威-赛特塑料研发管理系统</h2>
+</div>
+
+<div class="card mt-3">
+    <div class="card-body text-center">
+        <img class="home-logo" src="{% static 'images/sunwill.svg' %}" alt="SUNWILL 顺威">
+        <p class="text-muted mx-auto mb-3 home-intro">
+            本系统集成了项目管理、材料配方管理、试验排产、流程审批、表单管理等功能模块，
+            为研发与生产团队提供一站式协作平台。
+        </p>
+        {% if has_panel_access %}
+        <a href="{% url 'personal_workspace' %}" class="btn btn-primary">
+            <i class="ti ti-layout-dashboard me-2"></i>进入个人工作台
+        </a>
+        {% endif %}
     </div>
 </div>
 
-<div class="row row-cards mt-2">
-    <div class="col-12">
-        <div class="card">
-            <div class="card-body text-center py-5">
-                <div class="mb-4">
-                    <span class="avatar avatar-xl avatar-rounded bg-primary-lt text-primary">
-                        <i class="ti ti-atom-2 icon-lg"></i>
-                    </span>
-                </div>
-                <h3 class="card-title mb-2">欢迎使用项目管理系统</h3>
-                <p class="text-muted mx-auto" style="max-width: 480px;">
-                    本系统集成了项目管理、材料配方管理、试验排产、流程审批、表单管理等功能模块，
-                    为研发与生产团队提供一站式协作平台。
-                </p>
-                {% if has_panel_access %}
-                <div class="mt-4">
-                    <a href="{% url 'personal_workspace' %}" class="btn btn-primary btn-lg">
-                        <i class="ti ti-layout-dashboard me-2"></i>进入个人工作台
-                    </a>
-                </div>
-                {% endif %}
+<div class="mt-4">
+    <h3 class="mb-3 text-center">研发中心团队文化</h3>
+    <div class="home-marquee">
+        <div class="home-marquee__track">
+            {% partialdef culture-posters %}
+            <button type="button" class="home-poster" data-bs-toggle="modal" data-bs-target="#homePosterModal">
+                <img src="{% static 'images/app_panel/home/home_01.jpg' %}" alt="01 扎根原理">
+            </button>
+            <button type="button" class="home-poster" data-bs-toggle="modal" data-bs-target="#homePosterModal">
+                <img src="{% static 'images/app_panel/home/home_02.jpg' %}" alt="02 向善创新">
+            </button>
+            <button type="button" class="home-poster" data-bs-toggle="modal" data-bs-target="#homePosterModal">
+                <img src="{% static 'images/app_panel/home/home_03.jpg' %}" alt="03 真知实干">
+            </button>
+            <button type="button" class="home-poster" data-bs-toggle="modal" data-bs-target="#homePosterModal">
+                <img src="{% static 'images/app_panel/home/home_04.jpg' %}" alt="04 事上突破">
+            </button>
+            <button type="button" class="home-poster" data-bs-toggle="modal" data-bs-target="#homePosterModal">
+                <img src="{% static 'images/app_panel/home/home_05.jpg' %}" alt="05 开放共进">
+            </button>
+            {% endpartialdef %}
+            <div class="home-marquee__set">
+                {% partial culture-posters %}
+            </div>
+            <div class="home-marquee__set" aria-hidden="true" inert>
+                {% partial culture-posters %}
             </div>
         </div>
     </div>
 </div>
+
+<div class="modal modal-blur fade" id="homePosterModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered home-poster-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="homePosterModalTitle"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+            </div>
+            <div class="modal-body p-2 text-center">
+                <img id="homePosterModalImg" class="home-poster-modal-img" alt="">
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.getElementById('homePosterModal').addEventListener('show.bs.modal', function (event) {
+        var source = event.relatedTarget && event.relatedTarget.querySelector('img');
+        if (!source) return;
+        var img = document.getElementById('homePosterModalImg');
+        img.src = source.currentSrc || source.src;
+        img.alt = source.alt;
+        document.getElementById('homePosterModalTitle').textContent = source.alt;
+    });
+</script>
 {% endblock %}

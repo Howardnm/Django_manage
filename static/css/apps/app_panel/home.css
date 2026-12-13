@@ -1,0 +1,87 @@
+/* 首页文化海报：双份轨道无限循环。位移到 -50% 正好是一份的宽度。 */
+
+/* 本页样式才加载。.page-body 是 flex，子项默认 min-width:auto，
+   会按 10 张海报的总宽把整页撑出横向滚动条。 */
+.page-body > .container-xl {
+    min-width: 0;
+    overflow-x: hidden;
+}
+
+.home-logo {
+    display: block;
+    height: 72px;
+    width: auto;
+    margin: 0 auto 1rem;
+}
+
+.home-intro {
+    max-width: 36rem;
+}
+
+.home-marquee {
+    overflow: hidden;
+    max-width: 100%;
+    /* 两侧淡出，裁切不那么硬 */
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+.home-marquee__track {
+    display: flex;
+    width: max-content;
+    animation: home-marquee 48s linear infinite;
+}
+
+.home-marquee:hover .home-marquee__track,
+.home-marquee:focus-within .home-marquee__track {
+    animation-play-state: paused;
+}
+
+.home-marquee__set {
+    display: flex;
+    gap: 1rem;
+    padding-right: 1rem;
+}
+
+.home-poster {
+    flex: 0 0 240px;
+    width: 240px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    line-height: 0;
+}
+
+.home-poster img {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.home-poster:focus-visible {
+    outline: 2px solid var(--tblr-primary);
+    outline-offset: 2px;
+}
+
+@keyframes home-marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+
+/* 放大后的竖版海报：高度封顶，宽度随比例，避免裁字 */
+.home-poster-dialog {
+    width: auto;
+    max-width: min(92vw, calc(85vh * 1280 / 1792));
+}
+
+.home-poster-modal-img {
+    display: block;
+    max-height: 85vh;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto;
+}
+
