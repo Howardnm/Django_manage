@@ -75,11 +75,11 @@ PAGE_TITLES = {
     'repo_project_edit': '{project.name}',
     'repo_project_file_detail': '{project.name}',
 
-    # 预研
-    'basic_research_list': '预研项目管理',
+    # 基础研究
+    'basic_research_list': '基础研究项目管理',
     'basic_research_detail': '{project.name}',
-    'basic_research_edit': '编辑预研项目: {form.instance.name}',
-    'basic_research_create': '新建预研项目',
+    'basic_research_edit': '编辑基础研究项目: {form.instance.name}',
+    'basic_research_create': '新建基础研究项目',
 
     # 工作流
     'workflow_definition_list': '流程定义管理',

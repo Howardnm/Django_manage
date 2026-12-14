@@ -43,7 +43,8 @@
             <div class="col-6 p-2 text-center">
                 <div class="text-uppercase text-muted text-truncate mb-1" style="font-size: 10px;">当前阶段</div>
                 <div class="font-weight-medium small text-primary">
-                    {{ project.get_current_stage_display }}
+                    {{ project.current_stage.name|default:"—" }}
+                    {% if project.current_node_paused %}<span class="badge bg-orange-lt">已暂停</span>{% endif %}
                 </div>
             </div>
         </div>

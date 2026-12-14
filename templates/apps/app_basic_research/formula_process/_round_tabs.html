@@ -1,0 +1,17 @@
+<div class="card mb-3">
+    <div class="card-body p-0">
+        <ul class="nav nav-tabs nav-tabs-alt px-3 pt-2">
+            {% for item in stage_round_items %}
+            <li class="nav-item">
+                <a class="nav-link {% if not global_compare and active_stage == item.stage and active_round == item.round %}active{% endif %}"
+                   href="?stage={{ item.stage }}&round={{ item.round }}{% if compare_mode and not global_compare %}&compare=1{% endif %}">
+                    {{ item.stage_display }} 第{{ item.round }}轮
+                    <span class="badge bg-primary-lt ms-1">{{ item.formulas|length }}</span>
+                </a>
+            </li>
+            {% empty %}
+            <li class="nav-item"><span class="nav-link disabled">暂无配方数据</span></li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>

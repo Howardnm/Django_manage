@@ -10,7 +10,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from app_basic_research.models import ResearchProject
+from app_basic_research.models import ResearchCategory, ResearchProject
 from app_material.models.material import (
     ApplicationScenario,
     MaterialCharacteristic,
@@ -66,8 +66,9 @@ class WildcardAutocompleteTests(TestCase):
         ProcessProfile.objects.create(name='单螺杆B')
         Project.objects.create(name='PP项目一', code='WILD-PP', manager=self.user)
         Project.objects.create(name='PA项目二', code='WILD-PA', manager=self.user)
-        ResearchProject.objects.create(name='预研甲', code='BR-001', manager=self.user)
-        ResearchProject.objects.create(name='预研乙', code='BR-002', manager=self.user)
+        category = ResearchCategory.objects.create(name='搜索用分类', code='SEARCH')
+        ResearchProject.objects.create(name='预研甲', code='BR-001', manager=self.user, category=category)
+        ResearchProject.objects.create(name='预研乙', code='BR-002', manager=self.user, category=category)
 
         User.objects.create_user(username='pp_user', email='pp_user@test.local', password='x')
         User.objects.create_user(username='pa_user', email='pa_user@test.local', password='x')

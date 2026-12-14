@@ -2,7 +2,7 @@
 {% load project_extras %}
 
 {% block content %}
-    {% include 'apps/list_modules/header.html' with title="预研项目管理" create_url="basic_research_create" %}
+    {% include 'apps/list_modules/header.html' with title="基础研究项目管理" create_url="basic_research_create" %}
     <div class="card mt-3">
         <!-- 工具栏：搜索与筛选 -->
         {% include 'apps/list_modules/tools_search_filter.html' %}
@@ -79,7 +79,10 @@
                                     {% elif project.progress_percent == 100 %}
                                         <span class="badge bg-green-lt">已完成</span>
                                     {% else %}
-                                        <span class="text-blue small fw-bold">{{ project.get_current_stage_display }}</span>
+                                        <span class="text-blue small fw-bold">{{ project.current_stage.name|default:"—" }}</span>
+                                        {% if project.current_node_paused %}
+                                            <span class="badge bg-orange-lt ms-1">已暂停</span>
+                                        {% endif %}
                                     {% endif %}
                                 </div>
                                 <div class="text-muted small">{{ project.progress_percent }}%</div>
@@ -117,7 +120,7 @@
                         <td colspan="6" class="text-center py-5">
                             <div class="empty">
                                 <div class="empty-icon"><i class="ti ti-folder-off fs-1 opacity-25"></i></div>
-                                <p class="empty-title">没有找到预研项目</p>
+                                <p class="empty-title">没有找到基础研究项目</p>
                                 <p class="empty-subtitle text-muted">
                                     尝试更换搜索关键词或筛选条件
                                 </p>

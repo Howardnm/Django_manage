@@ -4,7 +4,7 @@ from django.utils import timezone
 from app_material.models import MaterialType, TestConfig, MaterialLibrary
 from app_raw_material.models import RawMaterial
 from app_process.models import ProcessProfile
-from app_basic_research.models import ResearchProject
+from app_basic_research.models import ResearchProject, ResearchProjectNode
 
 
 
@@ -22,8 +22,15 @@ class LabFormula(models.Model):
     material_type = models.ForeignKey(MaterialType, on_delete=models.PROTECT, verbose_name="基材类型")
     process = models.ForeignKey(ProcessProfile, on_delete=models.SET_NULL, null=True, blank=True, verbose_name="生产工艺")
 
-    # 关联预研项目
-    research_projects = models.ManyToManyField(ResearchProject, blank=True, verbose_name="所属预研项目", related_name="formulas")
+    # 关联基础研究项目及阶段节点。与商业项目互斥，校验在表单里。
+    research_project = models.ForeignKey(
+        ResearchProject, on_delete=models.SET_NULL, null=True, blank=True,
+        verbose_name="关联基础研究项目", related_name="formulas",
+    )
+    research_node = models.ForeignKey(
+        ResearchProjectNode, on_delete=models.SET_NULL, null=True, blank=True,
+        verbose_name="关联基础研究节点", related_name="formulas",
+    )
 
     # 关联商业项目及阶段节点
     project = models.ForeignKey('app_project.Project', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="关联商业项目", related_name="formulas")

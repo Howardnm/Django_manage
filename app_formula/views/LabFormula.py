@@ -55,6 +55,14 @@ def formula_process_url(formula):
     竞品、以及有项目但没有节点的配方，过程页都归在「客户竞品」。
     没有关联项目时返回空串，调用方据此不显示返回按钮。
     """
+    if formula.research_project_id and not formula.project_id:
+        base = reverse('basic_research_formula_process', kwargs={'pk': formula.research_project_id})
+        node = formula.research_node
+        if node is None:
+            return f'{base}?formula_id={formula.pk}'
+        return (
+            f'{base}?stage={node.stage_id}&round={node.round}&formula_id={formula.pk}'
+        )
     if not formula.project_id:
         return ''
     base = reverse('project_formula_process', kwargs={'pk': formula.project_id})
@@ -207,7 +215,7 @@ class LabFormulaListView(FormulaAccessMixin, ListView):
         base_qs = super().get_queryset().select_related(
             'material_type', 'creator', 'process',
             'project__material', 'project_node__project__material'
-        ).prefetch_related('research_projects', 'bom_lines', 'color_powder_bom__entries')
+        ).prefetch_related('bom_lines', 'color_powder_bom__entries')
         
         # 2. 动态指标排序逻辑 (保持原有功能)
         sort_params = self.request.GET.getlist('sort')
@@ -321,7 +329,7 @@ class LabFormulaDetailView(FormulaAccessMixin, DetailView):
             'bom_lines__raw_material__category',
             'bom_lines__raw_material__price_records',
             'test_results__test_config',
-            'research_projects'
+            'research_project', 'research_node'
         )
 
     def get_context_data(self, **kwargs):
@@ -405,6 +413,10 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
             initial['project_node'] = session_data['project_node_id']
         if session_data.get('name'):
             initial['name'] = session_data['name']
+        if session_data.get('research_project_id'):
+            initial['research_project'] = session_data['research_project_id']
+        if session_data.get('research_node_id'):
+            initial['research_node'] = session_data['research_node_id']
 
         # 根据项目关联的成品材料预填基材类型和颜色字段
         if session_data.get('project_id'):
@@ -440,7 +452,7 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
                     initial['material_color_name'] = initial.get('material_color_name') or source.material_color_name
                     initial['pantone_code'] = initial.get('pantone_code') or source.pantone_code
                     initial['rgb_value'] = initial.get('rgb_value') or source.rgb_value
-                    # 关联信息不导入：project / project_node / research_projects 保持原样
+                    # 关联信息不导入：project / project_node / research_project / research_node 保持原样
             except LabFormula.DoesNotExist:
                 pass
 
@@ -808,7 +820,6 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
                             remark=row['remark'],
                         )
 
-                formula.research_projects.set(form.cleaned_data.get('research_projects', []))
                 created.append(formula)
 
         return created
@@ -1320,7 +1331,6 @@ class LabFormulaUpdateView(FormulaAccessMixin, UpdateView):
                                 display_name=f'测试报告_{new_result.pk}',
                             )
 
-                formula.research_projects.set(form.cleaned_data.get('research_projects', []))
                 updated.append(formula)
 
             # 3. 收尾：按列顺序把版本号重排为连续的 1..N
@@ -1366,7 +1376,8 @@ class LabFormulaUpdateView(FormulaAccessMixin, UpdateView):
                 formula.pantone_code = cleaned.get('pantone_code', '')
                 formula.rgb_value = cleaned.get('rgb_value', '')
                 formula.save()
-                formula.research_projects.set(cleaned.get('research_projects', []))
+                formula.research_project = cleaned.get('research_project')
+                formula.research_node = cleaned.get('research_node')
 
             target.bom_lines.all().delete()
             target.test_results.filter(production_order__isnull=True).delete()

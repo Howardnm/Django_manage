@@ -43,7 +43,9 @@ class ResearchProjectListView(BasicResearchAccessMixin, View):
 
     def get(self, request):
         # 自动探测 'manager' 并执行过滤
-        base_qs = self.get_queryset().select_related('manager').order_by('-created_at')
+        base_qs = self.get_queryset().select_related(
+            'manager', 'current_stage',
+        ).prefetch_related('nodes').order_by('-created_at')
 
         filter_set = ResearchProjectFilter(request.GET, queryset=base_qs, request=request)
         queryset = filter_set.qs
@@ -71,23 +73,19 @@ class ResearchProjectCreateView(BasicResearchAccessMixin, CreateView):
     def form_valid(self, form):
         form.instance.manager = self.request.user
         response = super().form_valid(form)
-        
-        # 初始化流程节点
+
+        # 按分类下启用的阶段生成节点
         project = self.object
-        stages = [
-            ResearchStage.INIT,
-            ResearchStage.LITERATURE,
-            ResearchStage.PLANNING,
-            ResearchStage.EXPERIMENT,
-            ResearchStage.ANALYSIS,
-            ResearchStage.CONCLUSION
+        stages = list(project.category.stages.filter(is_active=True).order_by('order'))
+        nodes = [
+            ResearchProjectNode(
+                project=project,
+                stage=stage,
+                order=idx + 1,
+                status='DOING' if idx == 0 else 'PENDING',
+            )
+            for idx, stage in enumerate(stages)
         ]
-
-        nodes = [ResearchProjectNode(
-            project=project, stage=stage, order=idx + 1,
-            status='DOING' if idx == 0 else 'PENDING'
-        ) for idx, stage in enumerate(stages)]
-
         ResearchProjectNode.objects.bulk_create(nodes)
         return response
 
@@ -124,7 +122,9 @@ class ResearchProjectDetailView(BasicResearchAccessMixin, DetailView):
     template_name = 'apps/app_basic_research/detail.html'
     context_object_name = 'project'
 
-    queryset = ResearchProject.objects.select_related('manager').prefetch_related(
+    queryset = ResearchProject.objects.select_related(
+        'manager', 'current_stage', 'category',
+    ).prefetch_related(
         'nodes', 'formulas', 'formulas__test_results', 'formulas__test_results__test_config',
         # 成本计算需要 BOM 行与色粉条目（价格由 FormulaCostCalculator 批量装载）
         'formulas__bom_lines', 'formulas__color_powder_bom__entries',

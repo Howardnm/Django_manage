@@ -1,46 +1,106 @@
 from django.db import models
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
 from django.utils.functional import cached_property
 from django.utils import timezone
 
 
+class ResearchCategory(models.Model):
+    """基础研究分类。每个分类下面维护自己的一套阶段。"""
 
-# 1. 预研项目阶段 (枚举)
-class ResearchStage(models.TextChoices):
-    INIT = 'INIT', '① 项目立项'
-    LITERATURE = 'LITERATURE', '② 文献/市场调研'
-    PLANNING = 'PLANNING', '③ 方案制定'
-    EXPERIMENT = 'EXPERIMENT', '④ 实验验证'
-    ANALYSIS = 'ANALYSIS', '⑤ 结果分析'
-    CONCLUSION = 'CONCLUSION', '⑥ 结项/归档'
-    TERMINATED = 'TERMINATED', '❌ 终止'
+    name = models.CharField("分类名称", max_length=100, unique=True)
+    code = models.CharField("分类编码", max_length=50, unique=True, help_text="全局唯一")
+    order = models.PositiveIntegerField("排序", default=0)
+    description = models.TextField("描述", blank=True)
+    is_active = models.BooleanField("启用", default=True, help_text="关闭后不再用它新建项目")
+
+    class Meta:
+        verbose_name = "基础研究分类"
+        verbose_name_plural = "基础研究分类"
+        ordering = ['order', 'name']
+
+    def __str__(self):
+        return self.name
 
 
-# 2. 预研项目主体
+class ResearchStage(models.Model):
+    """阶段定义。挂在分类下，后台可增删改。"""
+
+    category = models.ForeignKey(
+        ResearchCategory, on_delete=models.CASCADE,
+        related_name='stages', verbose_name="所属分类",
+    )
+    name = models.CharField("阶段名称", max_length=100)
+    code = models.CharField("阶段编码", max_length=20)
+    order = models.PositiveIntegerField("排序", default=0)
+    description = models.TextField("描述", blank=True)
+    is_active = models.BooleanField("启用", default=True, help_text="关闭后不再出现在新建项目中")
+    allows_iteration = models.BooleanField(
+        "允许迭代", default=False,
+        help_text="失败后自动插入同一阶段的下一轮",
+    )
+    counts_progress = models.BooleanField(
+        "计入进度", default=True, help_text="是否计入项目进度分母",
+    )
+    allows_formula = models.BooleanField(
+        "允许配方", default=False,
+        help_text="出现在配方过程页，并能从该节点新建配方",
+    )
+
+    class Meta:
+        verbose_name = "基础研究阶段"
+        verbose_name_plural = "基础研究阶段"
+        ordering = ['category', 'order']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['category', 'code'], name='uq_research_stage_category_code',
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.code} {self.name}"
+
+
 class ResearchProject(models.Model):
-    """
-    预研项目 (Basic Research Project)
-    用于管理新材料、新技术的探索性研究项目
-    """
+    """基础研究项目。"""
+
     name = models.CharField("项目名称", max_length=100)
-    code = models.CharField("项目编号", max_length=50, unique=True, blank=True, help_text="自动生成，如：RP20231001-01")
-    manager = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, verbose_name="项目负责人")
+    code = models.CharField(
+        "项目编号", max_length=50, unique=True, blank=True,
+        help_text="自动生成，如：RP20231001-01",
+    )
+    manager = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, verbose_name="项目负责人",
+    )
     description = models.TextField("项目背景/描述", blank=True)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
 
-    # 进度相关字段 (冗余字段，用于列表展示)
-    current_stage = models.CharField("当前阶段", max_length=20, choices=ResearchStage.choices, default=ResearchStage.INIT)
+    category = models.ForeignKey(
+        ResearchCategory, on_delete=models.PROTECT,
+        related_name='projects', verbose_name="基础研究分类",
+        help_text="创建后不可修改",
+    )
+
+    current_stage = models.ForeignKey(
+        ResearchStage, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='current_projects', verbose_name="当前阶段",
+        help_text="由节点信号自动回写",
+    )
     progress_percent = models.PositiveIntegerField("进度百分比", default=0)
     is_terminated = models.BooleanField("是否终止", default=False)
-    latest_remark = models.CharField("最新进展", max_length=200, blank=True, help_text="自动同步当前活跃节点的备注")
+    latest_remark = models.CharField(
+        "最新进展", max_length=200, blank=True,
+        help_text="自动同步当前活跃节点的备注",
+    )
 
     class Meta:
-        verbose_name = "预研项目"
-        verbose_name_plural = "预研项目管理"
+        verbose_name = "基础研究项目"
+        verbose_name_plural = "基础研究项目管理"
         ordering = ['-created_at']
         indexes = [
             models.Index(fields=['-created_at']),
+            models.Index(fields=['category']),
             models.Index(fields=['current_stage']),
             models.Index(fields=['manager']),
             models.Index(fields=['name']),
@@ -49,149 +109,132 @@ class ResearchProject(models.Model):
     def __str__(self):
         return f"{self.code} {self.name}" if self.code else self.name
 
-    # 自动生成项目编号
     def save(self, *args, **kwargs):
         if not self.code:
-            # 生成规则：RP + 年月日 + - + 2位流水号
             today_str = timezone.now().strftime('%Y%m%d')
             prefix = f"RP{today_str}"
-            
-            # 查找当天已有的最大流水号
-            last_obj = ResearchProject.objects.filter(code__startswith=prefix).order_by('code').last()
-            
+            last_obj = ResearchProject.objects.filter(
+                code__startswith=prefix,
+            ).order_by('code').last()
             if last_obj:
                 try:
-                    last_seq = int(last_obj.code.split('-')[-1])
-                    new_seq = last_seq + 1
+                    new_seq = int(last_obj.code.split('-')[-1]) + 1
                 except ValueError:
                     new_seq = 1
             else:
                 new_seq = 1
-            
             self.code = f"{prefix}-{new_seq:02d}"
-        
         super().save(*args, **kwargs)
 
     @cached_property
     def cached_nodes(self):
-        """获取当前项目的节点列表。将节点按 order 正序排序缓存到内存中"""
         return sorted(self.nodes.all(), key=lambda x: x.order)
 
-    # --- 业务逻辑封装 ---
-    def add_iteration_node(self, stage_code, after_node_order):
-        """
-        在指定的 order 之后插入一个新节点 (用于实验失败重来)
-        :param stage_code: 新节点的阶段代码
-        :param after_node_order: 在哪个排序号之后插入
-        """
+    @property
+    def current_node_paused(self):
+        node = next(
+            (n for n in self.cached_nodes if n.status in ('PENDING', 'DOING', 'PAUSED')),
+            None,
+        )
+        return bool(node and node.status == 'PAUSED')
+
+    def add_iteration_node(self, stage, after_node_order):
+        """在指定排序号之后插入同一阶段的下一轮节点。"""
         with transaction.atomic():
-            from django.db.models import F
-            # 1. 把所有排在后面的节点，order 全部 +1
             self.nodes.filter(order__gt=after_node_order).update(order=F('order') + 1)
-            
-            # 2. 计算轮次
-            current_count = self.nodes.filter(stage=stage_code).count()
-            new_round = current_count + 1
-            
-            # 3. 创建新节点
+            current_count = self.nodes.filter(stage=stage).count()
             ResearchProjectNode.objects.create(
                 project=self,
-                stage=stage_code,
+                stage=stage,
                 order=after_node_order + 1,
-                round=new_round,
+                round=current_count + 1,
                 status='PENDING',
-                remark=f"第 {new_round} 轮实验/调整：\n"
+                remark=f"第 {current_count + 1} 轮实验/调整：\n",
             )
 
-    def terminate_project(self, current_node_order, reason):
-        """终止项目"""
-        with transaction.atomic():
-            # 1. 删除后续所有未开始的节点
-            self.nodes.filter(order__gt=current_node_order, status='PENDING').delete()
 
-            # 2. 插入一个"终止"节点作为结局
-            ResearchProjectNode.objects.create(
-                project=self,
-                stage=ResearchStage.TERMINATED,
-                order=current_node_order + 1,
-                round=1,
-                status='TERMINATED',
-                remark=f"终止原因：{reason}"
-            )
-            
-            self.is_terminated = True
-            self.save(update_fields=['is_terminated'])
-
-
-# 3. 预研项目进度节点
 class ResearchProjectNode(models.Model):
+    """进度节点。阶段存外键，不再存枚举 code。"""
+
     STATUS_CHOICES = [
         ('PENDING', '未开始'),
         ('DOING', '进行中'),
+        ('PAUSED', '已暂停'),
         ('DONE', '已完成'),
         ('FAILED', '实验调整/迭代'),
         ('TERMINATED', '已终止'),
     ]
+    INACTIVE_STATUSES = ('DONE', 'PAUSED', 'TERMINATED', 'FAILED')
 
-    project = models.ForeignKey(ResearchProject, on_delete=models.CASCADE, related_name='nodes')
-    stage = models.CharField("阶段", max_length=20, choices=ResearchStage.choices)
+    project = models.ForeignKey(
+        ResearchProject, on_delete=models.CASCADE, related_name='nodes',
+    )
+    stage = models.ForeignKey(
+        ResearchStage, on_delete=models.PROTECT,
+        related_name='nodes', verbose_name="阶段",
+    )
     round = models.PositiveIntegerField("轮次", default=1)
     order = models.IntegerField("排序权重", default=0)
-    status = models.CharField("状态", max_length=10, choices=STATUS_CHOICES, default='PENDING')
+    status = models.CharField(
+        "状态", max_length=10, choices=STATUS_CHOICES, default='PENDING',
+    )
     updated_at = models.DateTimeField("更新时间", auto_now=True)
     remark = models.TextField("备注/批注", blank=True, null=True)
 
     class Meta:
-        verbose_name = "预研进度节点"
+        verbose_name = "基础研究进度节点"
         verbose_name_plural = verbose_name
         ordering = ['order']
 
     def __str__(self):
-        return f"{self.project.name} - {self.get_stage_display()}"
+        return f"{self.project.name} - {self.stage}"
 
-    # --- 逻辑判断属性 ---
     @property
     def is_active(self):
-        return self.status not in ['DONE', 'TERMINATED', 'FAILED']
+        return self.status not in self.INACTIVE_STATUSES
 
     @property
     def can_update_status(self):
-        # 【修复】允许对状态为 FAILED 的节点进行更新，以便修改备注
-        return self.status not in ['TERMINATED']
+        return self.status != 'TERMINATED'
 
     @property
     def can_report_failure(self):
-        # 允许失败的阶段：实验验证
-        return self.is_active and (self.stage == ResearchStage.EXPERIMENT)
+        return self.is_active and self.stage.allows_iteration
 
-    # --- UI 辅助属性 ---
+    @property
+    def can_add_formula(self):
+        """当前节点、允许配方、且没有停下来时才能新建配方和排产。"""
+        if not self.stage.allows_formula or not self.is_active:
+            return False
+        current = next(
+            (n for n in self.project.cached_nodes
+             if n.status in ('PENDING', 'DOING', 'PAUSED')),
+            None,
+        )
+        return current is not None and current.pk == self.pk
+
     @property
     def status_css_class(self):
-        mapping = {
+        return {
             'PENDING': 'bg-secondary-lt',
             'DOING': 'bg-blue-lt',
+            'PAUSED': 'bg-orange-lt',
             'DONE': 'bg-green-lt',
             'FAILED': 'bg-yellow-lt',
             'TERMINATED': 'bg-red text-white',
-        }
-        return mapping.get(self.status, 'bg-secondary-lt')
+        }.get(self.status, 'bg-secondary-lt')
 
     @property
     def row_active_class(self):
-        """控制步骤条是否点亮"""
-        if self.status not in ['DONE', 'FAILED']:
+        if self.status not in ('DONE', 'FAILED'):
             return "active"
         return ""
 
-    # --- 业务操作封装 ---
     def perform_failure_logic(self, reason):
-        """处理申报不合格的逻辑"""
+        """申报不合格。阶段允许迭代时，插入同一阶段的下一轮。"""
         with transaction.atomic():
             self.status = 'FAILED'
             self.remark = reason
             self.save()
-
-        # 如果是实验阶段失败，自动插入新一轮实验
-        if self.stage == ResearchStage.EXPERIMENT:
-            self.project.add_iteration_node(ResearchStage.EXPERIMENT, self.order)
-
+            if self.stage.allows_iteration:
+                self.project.add_iteration_node(self.stage, self.order)

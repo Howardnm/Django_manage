@@ -78,6 +78,8 @@ class ProductionOrder(models.Model):
     trial_code = models.CharField("实验单号", max_length=50, default='', db_index=True, help_text="对应 LabFormula.code，同批次配方共享")
     project = models.ForeignKey('app_project.Project', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="关联项目", related_name='production_orders')
     project_node = models.ForeignKey('app_project.ProjectNode', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="关联项目节点", related_name='production_orders')
+    research_project = models.ForeignKey('app_basic_research.ResearchProject', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="关联基础研究项目", related_name='production_orders')
+    research_node = models.ForeignKey('app_basic_research.ResearchProjectNode', on_delete=models.SET_NULL, null=True, blank=True, verbose_name="关联基础研究节点", related_name='production_orders')
     quantity_planned = models.DecimalField("计划产量(kg)", max_digits=10, decimal_places=2, default=25.0)
     customer_due_date = models.DateField("客户交期", null=True, blank=True)
     quantity_actual = models.DecimalField("实际产量(kg)", max_digits=10, decimal_places=2, null=True, blank=True)
@@ -122,6 +124,12 @@ class ProductionOrder(models.Model):
             models.Index(fields=['-created_at']),
             models.Index(fields=['status']),
             models.Index(fields=['creator']),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=~(models.Q(project__isnull=False) & models.Q(research_project__isnull=False)),
+                name='production_order_one_project_kind',
+            ),
         ]
 
     def __str__(self):

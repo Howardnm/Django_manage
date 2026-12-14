@@ -183,11 +183,12 @@
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td class="fw-bold text-nowrap">关联预研项目</td>
+                                    <td class="fw-bold text-nowrap">关联基础研究项目</td>
                                     <td class="p-1" colspan="3">
-                                        {{ form.research_projects }}
-                                        {% if form.research_projects.errors %}
-                                            <div class="invalid-feedback d-block">{{ form.research_projects.errors.0 }}</div>
+                                        {{ form.research_project }}
+                                        <span class="d-none">{{ form.research_node }}</span>
+                                        {% if form.research_project.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.research_project.errors.0 }}</div>
                                         {% endif %}
                                     </td>
                                 </tr>

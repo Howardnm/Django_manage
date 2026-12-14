@@ -11,7 +11,7 @@
                     <div class="h4 m-0 d-flex align-items-center justify-content-between">
                             <span>
                                 <span class="{% if node.status == 'PENDING' %}text-secondary{% else %}text-primary{% endif %}">
-                                    {{ forloop.counter }}、{{ node.get_stage_display }}
+                                    {{ forloop.counter }}、{{ node.stage.name }}
                                 </span>
                                 {% if node.round > 1 %}
                                     <span class="badge bg-secondary-lt">第{{ node.round }}轮</span>

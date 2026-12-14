@@ -1,0 +1,29 @@
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">配方单</span>
+        {% if active_node.can_add_formula %}
+        <form method="post" action="{% url 'basic_research_formula_prepare' project.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="project_id" value="{{ project.pk }}">
+            <input type="hidden" name="node_id" value="{{ active_node.pk }}">
+            <input type="hidden" name="name" value="{{ project.name }} — {{ active_node.stage.name }} 第{{ active_node.round }}轮">
+            <button type="submit" class="btn btn-sm btn-primary">新增配方</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="list-group list-group-flush">
+        {% for group in formula_groups %}
+        <div class="list-group-item">
+            <div class="text-muted small">{{ group.code }}</div>
+            {% for f in group.formulas %}
+            <a href="?stage={{ active_stage }}&round={{ active_round }}&formula_id={{ f.pk }}"
+               class="d-block {% if selected_formula.pk == f.pk %}fw-bold{% endif %}">
+                v{{ f.version }} {{ f.name }}
+            </a>
+            {% endfor %}
+        </div>
+        {% empty %}
+        <div class="list-group-item text-muted text-center">该轮次暂无配方</div>
+        {% endfor %}
+    </div>
+</div>

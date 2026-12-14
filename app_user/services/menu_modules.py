@@ -89,12 +89,13 @@ class MenuModule:
     def get_basic_research():
         return {
             "code": "basic_research",
-            "name": "基础预研中心",
+            "name": "基础研究中心",
             "icon": "flask",
             "url_name": "basic_research_list",
             "module_access_code": "basic_research",
             "sub_items": [
-                {"name": "预研项目管理", "url_name": "basic_research_list"},
+                {"name": "基础研究项目", "url_name": "basic_research_list"},
+                {"name": "分类与阶段", "url_name": "basic_research_category_list"},
             ],
         }
 

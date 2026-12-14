@@ -51,7 +51,8 @@ class ProductionOrderService:
                      process_profile_id=None, formula_details=None,
                      test_item_ids=None,
                      sap_material_code='',
-                     packaging_desc='', storage_location='', remark=''):
+                     packaging_desc='', storage_location='', remark='',
+                     research_project_id=None, research_node_id=None):
         """
         创建排产工单 — 仅创建工单本身 + 配方明细。
         注塑/测试任务延迟到前序阶段完成后触发（check_and_advance）。
@@ -78,6 +79,8 @@ class ProductionOrderService:
             trial_code=trial_code,
             project_id=project_id,
             project_node_id=project_node_id,
+            research_project_id=research_project_id,
+            research_node_id=research_node_id,
             process_profile_id=process_profile_id,
             creator=user,
             sap_material_code=sap_material_code,

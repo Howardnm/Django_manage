@@ -22,9 +22,8 @@
                     <i class="ti ti-columns me-1"></i> 直接对比
                 </button>
 
-                <!-- 新增配方按钮 (带上预研项目ID) -->
-                <a href="{% url 'formula_add' %}?research_project_id={{ project.pk }}" class="btn btn-sm btn-primary">
-                    <i class="ti ti-plus me-1"></i> 新增实验
+                <a href="{% url 'basic_research_formula_process' project.pk %}" class="btn btn-sm btn-primary">
+                    <i class="ti ti-flask me-1"></i> 配方过程
                 </a>
 
                 <!-- ISO/ASTM 切换按钮 -->

@@ -1,0 +1,14 @@
+<div class="card mt-3">
+    <div class="card-header"><span class="fw-semibold">关联排产工单</span></div>
+    <div class="list-group list-group-flush">
+        {% for order in related_orders %}
+        <a href="{% url 'trial_order_detail' order.pk %}" class="list-group-item">
+            {{ order.code }}
+            <span class="badge bg-secondary-lt ms-1">{{ order.status }}</span>
+            <div class="text-muted small">{{ order.trial_code }} · {{ order.created_at|date:"m-d" }}</div>
+        </a>
+        {% empty %}
+        <div class="list-group-item text-muted text-center">暂无关联排产工单</div>
+        {% endfor %}
+    </div>
+</div>

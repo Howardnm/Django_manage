@@ -40,7 +40,7 @@ class LabFormulaAdmin(admin.ModelAdmin):
             'fields': ('code', 'name', 'material_type', 'process', 'creator', 'description')
         }),
         ('关联信息', {
-            'fields': ('research_projects',)
+            'fields': ('project', 'project_node', 'research_project', 'research_node')
         }),
         ('价格成本', {
             'fields': ('predicted_cost', 'unit_cost'),
@@ -48,8 +48,6 @@ class LabFormulaAdmin(admin.ModelAdmin):
         }),
     )
     
-    # 优化多对多字段的选择框
-    filter_horizontal = ('research_projects',)
 
 # 4. BOM 明细 Admin (可选)
 @admin.register(FormulaBOM)

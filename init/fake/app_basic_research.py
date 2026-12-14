@@ -16,12 +16,14 @@ from ._base import FakeContext, fake, pick_one, COUNT_RESEARCH_PROJECTS
 def run(ctx: FakeContext) -> None:
     print("\n[8/16] Creating research projects...")
 
-    from app_basic_research.models import ResearchProject, ResearchProjectNode, ResearchStage
+    from app_basic_research.models import (
+        ResearchCategory, ResearchProject, ResearchProjectNode,
+    )
 
-    rp_stages = [
-        ResearchStage.INIT, ResearchStage.LITERATURE, ResearchStage.PLANNING,
-        ResearchStage.EXPERIMENT, ResearchStage.ANALYSIS, ResearchStage.CONCLUSION,
-    ]
+    category = ResearchCategory.objects.filter(is_active=True).order_by('order').first()
+    if category is None:
+        raise RuntimeError('没有启用的基础研究分类，先在后台建一个再造数据')
+    rp_stages = list(category.stages.filter(is_active=True).order_by('order'))
     rp_topics = [
         '生物基PA', '纳米复合材料', '导电高分子',
         '自修复材料', '导热塑料', '可降解',
@@ -29,7 +31,8 @@ def run(ctx: FakeContext) -> None:
 
     for i in range(COUNT_RESEARCH_PROJECTS):
         rp = ResearchProject.objects.create(
-            name=f"{rp_topics[i]} 预研",
+            name=f"{rp_topics[i]} 基础研究",
+            category=category,
             manager=pick_one(ctx.rnd_users),
             description=fake.text(80),
         )

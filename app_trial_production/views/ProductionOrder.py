@@ -571,6 +571,14 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
         trial_code = self.request.POST.get('trial_code') or initiate_data.get('trial_code', '')
         project_id = self.request.POST.get('project_id') or initiate_data.get('project_id')
         project_node_id = self.request.POST.get('project_node_id') or initiate_data.get('project_node_id')
+        research_project_id = (
+            self.request.POST.get('research_project_id')
+            or initiate_data.get('research_project_id')
+        )
+        research_node_id = (
+            self.request.POST.get('research_node_id')
+            or initiate_data.get('research_node_id')
+        )
 
         if project_id:
             from app_project.models import Project
@@ -580,10 +588,19 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
             # user_link_fields=['creator'] 对 Project 探测不到 owner，
             # owner 模式下会 fail-closed 拒绝所有新建。
             TrialProductionAccessMixin.check_project_ownership(project, self.request.user)
+        if research_project_id:
+            from app_basic_research.models import ResearchProject
+            from app_basic_research.mixins import BasicResearchAccessMixin
+            research = get_object_or_404(ResearchProject, pk=research_project_id)
+            checker = BasicResearchAccessMixin()
+            checker.request = self.request
+            checker.check_edit_permission(research)
 
         # 构建配方明细
         formulas = list(LabFormula.objects.filter(
-            code=trial_code, project_id=project_id,
+            code=trial_code,
+            **({'research_project_id': research_project_id} if research_project_id
+               else {'project_id': project_id}),
         ).order_by('version'))
 
         formula_details = []
@@ -628,6 +645,8 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
                 trial_code=trial_code,
                 project_id=project_id,
                 project_node_id=project_node_id,
+                research_project_id=research_project_id,
+                research_node_id=research_node_id,
                 process_profile_id=form.instance.process_profile_id,
                 formula_details=formula_details,
                 test_item_ids=test_item_ids,
@@ -840,14 +859,29 @@ class ProductionOrderInitiateView(TrialOrderWriteAccessMixin, View):
         project_id = request.POST.get('project_id')
         project_node_id = request.POST.get('project_node_id')
 
+        research_project_id = request.POST.get('research_project_id')
+        research_node_id = request.POST.get('research_node_id')
+        if research_project_id and project_id:
+            messages.error(request, '不能同时关联商业项目和基础研究项目')
+            return redirect(request.META.get('HTTP_REFERER', '/'))
+
         if project_id:
             from app_project.models import Project
             project = get_object_or_404(Project, pk=project_id)
             # 业务校验（非权限覆写）：同上，走静态方法而非 check_object_permission
             TrialProductionAccessMixin.check_project_ownership(project, request.user)
+        if research_project_id:
+            from app_basic_research.models import ResearchProject
+            from app_basic_research.mixins import BasicResearchAccessMixin
+            research = get_object_or_404(ResearchProject, pk=research_project_id)
+            checker = BasicResearchAccessMixin()
+            checker.request = request
+            checker.check_edit_permission(research)
 
         formulas = LabFormula.objects.filter(
-            code=trial_code, project_id=project_id,
+            code=trial_code,
+            **({'research_project_id': research_project_id} if research_project_id
+               else {'project_id': project_id}),
         ).order_by('version')
 
         if not formulas.exists():
@@ -866,6 +900,8 @@ class ProductionOrderInitiateView(TrialOrderWriteAccessMixin, View):
             'trial_code': trial_code,
             'project_id': int(project_id) if project_id else None,
             'project_node_id': int(project_node_id) if project_node_id else None,
+            'research_project_id': int(research_project_id) if research_project_id else None,
+            'research_node_id': int(research_node_id) if research_node_id else None,
             'project_name': project_name,
             'formula_name': first.name,
             'process_profile_id': first.process_id,

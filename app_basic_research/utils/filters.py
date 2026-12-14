@@ -3,7 +3,7 @@ from django.db.models import Q
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from app_basic_research.models import ResearchProject, ResearchStage
+from app_basic_research.models import ResearchProject, ResearchStage, ResearchCategory
 from common_utils.filters import TablerFilterMixin, DateRangeFilterMixin
 from common_utils.forms import UserPickerWidget
 
@@ -48,10 +48,10 @@ class ResearchProjectFilter(TablerFilterMixin, DateRangeFilterMixin, django_filt
         )
     )
 
-    # 4. 阶段筛选
-    stage = django_filters.ChoiceFilter(
+    # 4. 阶段筛选（按分类下的阶段）
+    stage = django_filters.ModelChoiceFilter(
+        queryset=ResearchStage.objects.filter(is_active=True).select_related('category'),
         field_name='current_stage',
-        choices=ResearchStage.choices,
         label='当前阶段',
         empty_label="所有阶段",
         widget=forms.Select(attrs={'class': 'form-select', 'placeholder': '当前阶段'})

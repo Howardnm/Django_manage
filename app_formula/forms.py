@@ -12,7 +12,7 @@ from .models import LabFormula, FormulaBOM, FormulaTestResult
 from app_process.models import ProcessProfile
 from app_material.models import TestConfig
 from app_raw_material.models import RawMaterial
-from app_basic_research.models import ResearchProject
+from app_basic_research.models import ResearchProject, ResearchProjectNode
 from app_project.models import Project, ProjectNode
 
 
@@ -54,14 +54,15 @@ class _IsInvalidMixin:
 class LabFormulaForm(_IsInvalidMixin, TablerFormMixin, forms.ModelForm):
     class Meta:
         model = LabFormula
-        fields = ['code', 'name', 'material_type', 'process', 'project', 'project_node', 'research_projects', 'is_mature', 'description', 'material_color_name', 'pantone_code', 'rgb_value']
+        fields = ['code', 'name', 'material_type', 'process', 'project', 'project_node', 'research_project', 'research_node', 'is_mature', 'description', 'material_color_name', 'pantone_code', 'rgb_value']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3}),
             'material_type': forms.Select(attrs={'class': 'form-select'}),
             'process': forms.HiddenInput(attrs={'class': 'search-picker-value'}),
             'project': forms.Select(attrs={'class': 'form-select'}),
             'project_node': forms.Select(attrs={'class': 'form-select'}),
-            'research_projects': forms.SelectMultiple(attrs={'class': 'form-select remote-search', 'data-model': 'research_project'}),
+            'research_project': forms.Select(attrs={'class': 'form-select'}),
+            'research_node': forms.Select(attrs={'class': 'form-select'}),
             'is_mature': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'material_color_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '例如：哑光黑、亮白'}),
             'pantone_code': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '例如：PANTONE 19-4052'}),
@@ -82,6 +83,11 @@ class LabFormulaForm(_IsInvalidMixin, TablerFormMixin, forms.ModelForm):
         self.fields['project'].required = False
         self.fields['project_node'].disabled = True
         self.fields['project_node'].required = False
+        # 基础研究项目和节点同样由流程写入，页面上不改
+        self.fields['research_project'].disabled = True
+        self.fields['research_project'].required = False
+        self.fields['research_node'].disabled = True
+        self.fields['research_node'].required = False
 
         if not self.data:
             instance = kwargs.get('instance')
@@ -123,18 +129,28 @@ class LabFormulaForm(_IsInvalidMixin, TablerFormMixin, forms.ModelForm):
             else:
                 self.fields['project_node'].queryset = ProjectNode.objects.none()
 
-            # 4. 关联预研项目 (多对多)
-            qs_projects = ResearchProject.objects.none()
+            # 4. 关联基础研究项目
+            if instance and instance.research_project_id:
+                self.fields['research_project'].queryset = ResearchProject.objects.filter(
+                    pk=instance.research_project_id,
+                )
+            elif initial.get('research_project'):
+                self.fields['research_project'].queryset = ResearchProject.objects.filter(
+                    pk=initial['research_project'],
+                )
+            else:
+                self.fields['research_project'].queryset = ResearchProject.objects.none()
 
-            if instance and instance.pk:
-                qs_projects = instance.research_projects.all()
-
-            if 'research_projects' in initial:
-                ids = initial['research_projects']
-                if ids:
-                    qs_projects = qs_projects | ResearchProject.objects.filter(pk__in=ids)
-
-            self.fields['research_projects'].queryset = qs_projects
+            if instance and instance.research_node_id:
+                self.fields['research_node'].queryset = ResearchProjectNode.objects.filter(
+                    pk=instance.research_node_id,
+                )
+            elif initial.get('research_node'):
+                self.fields['research_node'].queryset = ResearchProjectNode.objects.filter(
+                    pk=initial['research_node'],
+                )
+            else:
+                self.fields['research_node'].queryset = ResearchProjectNode.objects.none()
 
             # 6. 客户小试之后的阶段可标记为成熟配方
             node = None
@@ -166,6 +182,19 @@ class LabFormulaForm(_IsInvalidMixin, TablerFormMixin, forms.ModelForm):
         if not pk:
             return None
         return ProcessProfile.objects.filter(pk=pk).only('name').first()
+
+    def clean(self):
+        cleaned = super().clean()
+        project = cleaned.get('project')
+        research = cleaned.get('research_project')
+        node = cleaned.get('research_node')
+        if project and research:
+            raise forms.ValidationError('不能同时关联商业项目和基础研究项目')
+        if node and research and node.project_id != research.pk:
+            raise forms.ValidationError('所选节点不属于该基础研究项目')
+        if node and not research:
+            raise forms.ValidationError('选择了节点就必须选择基础研究项目')
+        return cleaned
 
     def clean_is_mature(self):
         is_mature = self.cleaned_data.get('is_mature')

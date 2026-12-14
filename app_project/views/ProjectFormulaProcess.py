@@ -752,6 +752,12 @@ class FormulaMeanWritebackView(ProjectAccessMixin, View):
 
     def post(self, request, pk, formula_code):
         formulas = self._formulas_for_code(pk, formula_code)
+        return self.write_back(request, formulas, self._redirect_url(pk, formulas[0]))
+
+    @staticmethod
+    def write_back(request, formulas, redirect_url):
+        """把提交的格子写入手动测试结果。返回跳转响应。"""
+        from django.contrib import messages
         formula = formulas[0]
         allowed_ids = {item.pk for item in formulas}
         from decimal import Decimal, InvalidOperation
@@ -761,7 +767,7 @@ class FormulaMeanWritebackView(ProjectAccessMixin, View):
         # 没有这个标记就无法区分「用户删光了行」和「请求被裁剪」，后者会把手动录入清空。
         if request.POST.get('writeback_form') != '1':
             messages.error(request, '提交的数据不完整，请刷新页面后重试。')
-            return redirect(self._redirect_url(pk, formula))
+            return redirect(redirect_url)
 
         # 只处理本次真正提交的格子。没出现的测试项不动 —— 不能从「没提交」推断成「删掉」，
         # 否则并发时别人刚加的项会被清掉。空值才删这一格。
@@ -857,7 +863,7 @@ class FormulaMeanWritebackView(ProjectAccessMixin, View):
                 f'测试数据已保存：新增 {created} 项、更新 {updated} 项、清除 {removed} 项')
         else:
             messages.info(request, '没有需要保存的改动')
-        return redirect(self._redirect_url(pk, formula))
+        return redirect(redirect_url)
 
     @staticmethod
     def _redirect_url(project_pk, formula):
