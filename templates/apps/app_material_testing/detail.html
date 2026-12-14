@@ -25,8 +25,8 @@
             </h2>
             <div class="text-muted mt-1">
                 实验单号: {{ testing_task.production_order.trial_code }}
-                {% if testing_task.production_order.project %}
-                | 项目: {{ testing_task.production_order.project.name }}
+                {% if testing_task.production_order.linked_project_name %}
+                | 项目: {{ testing_task.production_order.linked_project_name }}
                 {% endif %}
             </div>
         </div>
@@ -78,6 +78,8 @@
                             <td>
                                 {% if testing_task.production_order.project %}
                                 <a href="{% url 'project_detail' testing_task.production_order.project.pk %}">{{ testing_task.production_order.project.name }}</a>
+                                {% elif testing_task.production_order.research_project %}
+                                <a href="{% url 'basic_research_detail' testing_task.production_order.research_project.pk %}">{{ testing_task.production_order.research_project.name }}</a>
                                 {% else %}-{% endif %}
                             </td>
                         </tr>

@@ -95,7 +95,6 @@ class MenuModule:
             "module_access_code": "basic_research",
             "sub_items": [
                 {"name": "基础研究项目", "url_name": "basic_research_list"},
-                {"name": "分类与阶段", "url_name": "basic_research_category_list"},
             ],
         }
 

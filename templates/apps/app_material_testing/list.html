@@ -50,9 +50,9 @@
                         <td class="fw-bold">{{ obj.production_order.code }}</td>
                         <td><span class="badge bg-azure-lt">{{ obj.formula_count }}</span></td>
                         <td>
-                            {% if obj.production_order and obj.production_order.project %}
-                            <span class="text-truncate d-block" style="max-width: 400px;" title="{{ obj.production_order.project.name }}">
-                                {{ obj.production_order.project.name }}
+                            {% if obj.production_order.linked_project_name %}
+                            <span class="text-truncate d-block" style="max-width: 400px;" title="{{ obj.production_order.linked_project_name }}">
+                                {{ obj.production_order.linked_project_name }}
                             </span>
                             {% else %}<span class="text-muted">-</span>{% endif %}
                         </td>

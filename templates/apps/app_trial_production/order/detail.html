@@ -32,6 +32,11 @@
                    class="btn btn-outline-secondary">
                     <i class="ti ti-arrow-left me-1"></i>返回配方过程
                 </a>
+                {% elif order.research_project %}
+                <a href="{% url 'basic_research_formula_process' order.research_project.pk %}{% if order.research_node %}?stage={{ order.research_node.stage_id }}&round={{ order.research_node.round }}{% if formulas %}&formula_id={{ formulas.0.pk }}{% endif %}{% endif %}"
+                   class="btn btn-outline-secondary">
+                    <i class="ti ti-arrow-left me-1"></i>返回配方过程
+                </a>
                 {% endif %}
                 <a href="{% url 'trial_order_print' order.pk %}" target="_blank"
                    class="btn btn-outline-secondary d-print-none">

@@ -49,6 +49,29 @@
                     <div class="alert alert-danger">{{ form.non_field_errors }}</div>
                 {% endif %}
 
+                {% if not form.instance.pk and not has_category %}
+                    <div class="alert alert-warning">
+                        还没有启用的分类。请先在后台「基础研究分类」里建好分类和阶段，再新建项目。
+                    </div>
+                {% endif %}
+
+                {% if not form.instance.pk %}
+                <div class="mb-3">
+                    <label class="form-label required">分类</label>
+                    {{ form.category }}
+                    {% if form.category.errors %}
+                        <div class="invalid-feedback d-block">{{ form.category.errors.0 }}</div>
+                    {% endif %}
+                    <small class="form-hint">分类在后台维护，创建后不能改。</small>
+                </div>
+                {% else %}
+                <div class="mb-3">
+                    <label class="form-label">分类</label>
+                    <input class="form-control" value="{{ form.instance.category.name }}" disabled>
+                    <span class="d-none">{{ form.category }}</span>
+                </div>
+                {% endif %}
+
                 <!-- 项目名称 -->
                 <div class="mb-3">
                     <label class="form-label required">项目名称</label>
@@ -68,7 +91,8 @@
 
             <div class="card-footer text-end">
                 <a href="javascript:history.back()" class="btn btn-link link-secondary">取消</a>
-                <button type="submit" class="btn {% if form.instance.pk %}btn-orange{% else %}btn-primary{% endif %} ms-auto">
+                <button type="submit" class="btn {% if form.instance.pk %}btn-orange{% else %}btn-primary{% endif %} ms-auto"
+                        {% if not form.instance.pk and not has_category %}disabled{% endif %}>
                     {% if form.instance.pk %}
                         <i class="ti ti-device-floppy me-2"></i> 保存修改
                     {% else %}

@@ -10,7 +10,9 @@ from django.views.generic import CreateView, UpdateView, DetailView
 from django.http import HttpResponse
 
 from app_basic_research.forms import ResearchProjectForm, ResearchProjectNodeUpdateForm
-from app_basic_research.models import ResearchProject, ResearchStage, ResearchProjectNode
+from app_basic_research.models import (
+    ResearchCategory, ResearchProject, ResearchProjectNode,
+)
 from app_basic_research.utils.filters import ResearchProjectFilter
 from app_basic_research.mixins import BasicResearchAccessMixin
 from common_utils.constants import STD_TABS
@@ -70,6 +72,11 @@ class ResearchProjectCreateView(BasicResearchAccessMixin, CreateView):
     form_class = ResearchProjectForm
     template_name = 'apps/app_basic_research/project_form.html'
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['has_category'] = ResearchCategory.objects.filter(is_active=True).exists()
+        return context
+
     def form_valid(self, form):
         form.instance.manager = self.request.user
         response = super().form_valid(form)
@@ -87,6 +94,8 @@ class ResearchProjectCreateView(BasicResearchAccessMixin, CreateView):
             for idx, stage in enumerate(stages)
         ]
         ResearchProjectNode.objects.bulk_create(nodes)
+        from app_basic_research.utils.signals import _update_project_current_stage
+        _update_project_current_stage(project)
         return response
 
     def get_success_url(self):

@@ -43,15 +43,15 @@
                 <tr>
                     <td class="fw-bold text-nowrap">关联项目</td>
                     <td>
-                        {% if order.project %}
-                        <span class="fw-bold">{{ order.project.name }}</span>
+                        {% if order.linked_project_name %}
+                        <span class="fw-bold">{{ order.linked_project_name }}</span>
                         {% else %}-{% endif %}
                     </td>
                 </tr>
                 <tr>
                     <td class="fw-bold text-nowrap">牌号</td>
                     <td>
-                        {% if order.project.material %}
+                        {% if order.project_id and order.project.material %}
                         <span class="fw-bold">{{ order.project.material.grade_name }}</span>
                         {% else %}-{% endif %}
                     </td>
@@ -59,9 +59,8 @@
                 <tr>
                     <td class="fw-bold text-nowrap">项目节点</td>
                     <td>
-                        {% if order.project_node %}
-                        <span class="badge bg-purple-lt">{{ order.project_node.get_stage_display }}</span>
-                        {% if order.project_node.round %}<span class="small ms-1">Round {{ order.project_node.round }}</span>{% endif %}
+                        {% if order.linked_stage_label %}
+                        <span class="badge bg-purple-lt">{{ order.linked_stage_label }}</span>
                         {% else %}-{% endif %}
                     </td>
                 </tr>

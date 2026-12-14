@@ -63,9 +63,9 @@
                             </a>
                         </td>
                         <td>
-                            {% if task.production_order.project %}
+                            {% if task.production_order.linked_project_name %}
                             <span class="text-truncate d-inline-block fw-bold" style="max-width: 400px;">
-                                {{ task.production_order.project.name }}
+                                {{ task.production_order.linked_project_name }}
                             </span>
                             {% else %}-{% endif %}
                         </td>

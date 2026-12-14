@@ -17,8 +17,8 @@ class AppTrialProductionConfig(AppConfig):
 
         def _order_display_name(obj):
             # 项目可空（SET_NULL）；无关联项目时仍只显示工单号
-            if obj.project_id:
-                return f"{obj.code} · {obj.project.name}"
+            if obj.linked_project_name:
+                return f"{obj.code} · {obj.linked_project_name}"
             return obj.code
 
         related_object_router.register(

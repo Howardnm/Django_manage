@@ -56,8 +56,10 @@
                         <tr>
                             <td class="fw-bold text-nowrap">关联项目</td>
                             <td>
-                                {% if injection_task.production_order and injection_task.production_order.project %}
+                                {% if injection_task.production_order.project %}
                                 <a href="{% url 'project_detail' injection_task.production_order.project.pk %}">{{ injection_task.production_order.project.name }}</a>
+                                {% elif injection_task.production_order.research_project %}
+                                <a href="{% url 'basic_research_detail' injection_task.production_order.research_project.pk %}">{{ injection_task.production_order.research_project.name }}</a>
                                 {% else %}-{% endif %}
                             </td>
                         </tr>

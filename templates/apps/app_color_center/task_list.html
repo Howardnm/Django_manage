@@ -44,6 +44,10 @@
                             <a href="{% url 'project_detail' order.project.pk %}" class="text-reset text-truncate d-block fw-bold" style="max-width: 400px;" title="{{ order.project.name }}">
                                 {{ order.project.name }}
                             </a>
+                            {% elif order.research_project %}
+                            <a href="{% url 'basic_research_detail' order.research_project.pk %}" class="text-reset text-truncate d-block fw-bold" style="max-width: 400px;">
+                                {{ order.research_project.name }}
+                            </a>
                             {% else %}<span class="text-muted">-</span>{% endif %}
                         </td>
                         <td>

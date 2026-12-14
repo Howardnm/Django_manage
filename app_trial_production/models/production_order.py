@@ -136,6 +136,22 @@ class ProductionOrder(models.Model):
         """工单号 [实验单号]"""
         return f"{self.code} [{self.trial_code}]"
 
+    @property
+    def linked_project_name(self):
+        if self.project_id:
+            return self.project.name
+        if self.research_project_id:
+            return self.research_project.name
+        return ''
+
+    @property
+    def linked_stage_label(self):
+        if self.project_node_id:
+            return f'{self.project_node.get_stage_display()} 第{self.project_node.round}轮'
+        if self.research_node_id:
+            return f'{self.research_node.stage.name} 第{self.research_node.round}轮'
+        return ''
+
     def save(self, *args, **kwargs):
         """保存时自动生成工单号，并在创建时快照创建人基地。"""
         if not self.code:

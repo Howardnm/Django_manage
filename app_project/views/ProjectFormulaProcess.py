@@ -774,7 +774,7 @@ class FormulaMeanWritebackView(ProjectAccessMixin, View):
         by_test = defaultdict(dict)
         dates, remarks, origins = {}, {}, {}
         for key, raw in request.POST.items():
-            parsed = self._parse_value_key(key)
+            parsed = FormulaMeanWritebackView._parse_value_key(key)
             if parsed:
                 kind, formula_id, test_config_id = parsed
                 if formula_id in allowed_ids:
@@ -896,7 +896,9 @@ class FormulaTestReturnView(ProjectAccessMixin, View):
     permission_required = 'app_project.view_project'
 
     def post(self, request, pk, formula_pk, order_pk):
-        FormulaMeanWritebackView._get_formula(self, pk, formula_pk)
+        writer = FormulaMeanWritebackView()
+        writer.request = request
+        writer._get_formula(pk, formula_pk)
 
         def finish(level, text, ok):
             getattr(messages, level)(request, text)

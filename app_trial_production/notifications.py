@@ -17,9 +17,11 @@ User = get_user_model()
 def _order_project_recipients(context: dict):
     """排产工单状态 → 关联项目负责人 + 项目协同成员 + 协同销售成员。"""
     order = context['order']
-    project = order.project
+    project = order.project or order.research_project
     if not project:
         return []
+    if order.research_project_id and not order.project_id:
+        return User.objects.filter(pk=project.manager_id) if project.manager_id else []
     user_ids = {project.manager_id} if project.manager_id else set()
     user_ids.update(project.members.values_list('user_id', flat=True))
     user_ids.update(project.sales_members.values_list('user_id', flat=True))

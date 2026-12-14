@@ -143,7 +143,7 @@ def build_extrusion_calendar_events(start_str, end_str, production_base_id=None,
             'borderColor': order.extrusion_calendar_border,
             'extendedProps': {
                 'trial_code': order.trial_code,
-                'project_name': order.project.name if order.project else '',
+                'project_name': order.linked_project_name,
                 'production_base': order.production_base.name if order.production_base_id else '',
                 'process_profile_name': order.process_profile.name if order.process_profile else '',
                 'customer_due_date': (
@@ -154,10 +154,7 @@ def build_extrusion_calendar_events(start_str, end_str, production_base_id=None,
                 'quantity': str(order.quantity_planned),
                 'formula_count': len(formula_versions),
                 'needs_color': has_color,
-                'stage_node': (
-                    f"{order.project_node.get_stage_display()} 第{order.project_node.round}轮"
-                    if order.project_node else ''
-                ),
+                'stage_node': order.linked_stage_label,
                 'order_pk': order.pk,
                 'status_label': order.extrusion_status_label,
                 'status_badge': order.extrusion_status_badge,

@@ -39,8 +39,8 @@
                         <div class="text-muted small">{{ order.trial_code|default:"-" }}</div>
                     </td>
                     <td class="text-nowrap">
-                        {% if order.project %}
-                            <span class="fw-bold">{{ order.project.name }}</span>
+                        {% if order.linked_project_name %}
+                            <span class="fw-bold">{{ order.linked_project_name }}</span>
                         {% else %}
                             <span class="text-muted">-</span>
                         {% endif %}

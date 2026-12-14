@@ -889,7 +889,9 @@ class ProductionOrderInitiateView(TrialOrderWriteAccessMixin, View):
             return redirect(request.META.get('HTTP_REFERER', '/'))
 
         first = formulas.first()
-        project_name = first.project.name if first.project else ''
+        project_name = first.project.name if first.project else (
+            first.research_project.name if first.research_project_id else ''
+        )
 
         # 沿 配方→项目→成品材料 链查找 SAP 物料编码
         sap_material_code = ''

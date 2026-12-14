@@ -134,7 +134,9 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
         self._formulas = list(
             LabFormula.objects.filter(
                 code=self.order.trial_code,
-                project=self.order.project,
+                **({'research_project': self.order.research_project}
+                   if self.order.research_project_id else
+                   {'project': self.order.project}),
             )
             .prefetch_related('bom_lines__raw_material__category')
             .order_by('version')
@@ -176,8 +178,8 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
 
     def _build_header_info(self) -> dict[str, Any]:
         order = self.order
-        project = order.project
-        material = project.material if project else None
+        project = order.project or order.research_project
+        material = order.project.material if order.project_id else None
         profile = order.process_profile
 
         # ── 配方颜色字段（取自第一个配方版本）──
@@ -204,10 +206,7 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
                 if order.created_at else ''
             ),
             'customer': self._get_customer_name(),
-            'project_stage': (
-                order.project_node.get_stage_display()
-                if order.project_node else ''
-            ),
+            'project_stage': order.linked_stage_label,
             'needs_color_display': self._format_needs_color(),
             'material_color_name': (
                 first_formula.material_color_name

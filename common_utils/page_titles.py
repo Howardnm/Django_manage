@@ -80,6 +80,7 @@ PAGE_TITLES = {
     'basic_research_detail': '{project.name}',
     'basic_research_edit': '编辑基础研究项目: {form.instance.name}',
     'basic_research_create': '新建基础研究项目',
+    'basic_research_formula_process': '{project.name}',
 
     # 工作流
     'workflow_definition_list': '流程定义管理',
