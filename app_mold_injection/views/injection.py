@@ -173,10 +173,10 @@ class InjectionCompleteView(InjectionTaskAccessMixin, View):
             messages.error(request, '备注未通过校验，注塑任务未完成')
             return redirect('mold_injection:task_detail', pk=pk)
 
-        task.remark = form.cleaned_data.get('remark', '')
         try:
-            task.save(update_fields=['remark'])
-            InjectionTaskService.complete_task(task, request.user)
+            InjectionTaskService.complete_task(
+                task, request.user, remark=form.cleaned_data.get('remark', ''),
+            )
             messages.success(request, '注塑任务已完成')
         except InvalidStateTransition as e:
             logger.exception(f"Injection complete failed: pk={pk}")

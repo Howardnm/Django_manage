@@ -18,7 +18,8 @@ from typing import Any
 from common_utils.printing.base import BasePrintRenderer, PrintConfig
 from app_workflow.models import ApprovalHistory
 from app_formula.models import AbstractBOMEntry
-from app_formula.services.alt_groups import dose_index, dose_shares
+from app_formula.services.alt_groups import dose_shares
+from app_trial_production.utils.bom_merge import dose_row_skeleton
 
 
 class TrialProductionSheetRenderer(BasePrintRenderer):
@@ -309,16 +310,11 @@ class TrialProductionSheetRenderer(BasePrintRenderer):
             return []
 
         rows = []
-        base_formula = formulas[0]
-
         row_index = 0
-        indexes = {f.pk: dose_index(list(f.bom_lines.all())) for f in formulas}
-        base_lines = [
-            line for line, _share in dose_shares(list(base_formula.bom_lines.all()))
-        ]
+        base_lines, indexes = dose_row_skeleton(formulas)
         base_lines.sort(key=lambda line: (
-            line.feeding_port,
-            line.weighing_scale,
+            line.feeding_port or '',
+            line.weighing_scale or '',
             line.raw_material.category.order,
             line.raw_material.name,
         ))

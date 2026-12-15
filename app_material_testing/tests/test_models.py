@@ -16,9 +16,9 @@ class TestingTaskTests(TestCase):
         task.status = TestingTask.Status.IN_PROGRESS
         self.assertEqual(task.status_css_class, 'bg-yellow-lt')
         task.status = TestingTask.Status.COMPLETED
-        self.assertEqual(task.status_css_class, 'bg-green-lt')
+        self.assertEqual(task.status_css_class, 'bg-azure-lt')
         task.status = TestingTask.Status.RESULTS_WRITTEN_BACK
-        self.assertEqual(task.status_css_class, 'bg-info-lt')
+        self.assertEqual(task.status_css_class, 'bg-green-lt')
 
     def test_status_label(self):
         """状态中文显示"""

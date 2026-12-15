@@ -7,9 +7,9 @@
     StateMachine.register(ProductionOrder, {
         'DRAFT': ['WORKFLOW_RUNNING', 'CANCELED'],
         'WORKFLOW_RUNNING': ['ACCEPTED', 'DRAFT', 'CANCELED'],
-        'ACCEPTED': ['EXTRUDING'],
-        'EXTRUDING': ['INJECTION_MOLDING', 'COMPLETED'],
-        'INJECTION_MOLDING': ['TESTING'],
+        'ACCEPTED': ['EXTRUDING', 'INJECTION_MOLDING', 'TESTING', 'COMPLETED'],
+        'EXTRUDING': ['INJECTION_MOLDING', 'TESTING', 'COMPLETED'],
+        'INJECTION_MOLDING': ['TESTING', 'COMPLETED'],
         'TESTING': ['COMPLETED'],
         'COMPLETED': [],
         'CANCELED': [],

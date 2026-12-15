@@ -41,13 +41,16 @@ class AppTrialProductionConfig(AppConfig):
             ProductionOrder, ExtrusionTask,
         )
 
-        # ProductionOrder: 8 状态 → 7 条转换规则
+        # ProductionOrder：正常链是挤出 → 注塑 → 测试 → 完成。
+        # 没有模具或没有测试项时，check_and_advance / accept_order 会跳过该工序，
+        # 所以 EXTRUDING 可以直接到 TESTING/COMPLETED，INJECTION_MOLDING 可以直接到 COMPLETED。
+        # ACCEPTED 的 TESTING/COMPLETED 只给竞品单（skip_extrusion）用。
         StateMachine.register(ProductionOrder, {
             'DRAFT': ['WORKFLOW_RUNNING', 'CANCELED'],
             'WORKFLOW_RUNNING': ['ACCEPTED', 'DRAFT', 'CANCELED'],
-            'ACCEPTED': ['EXTRUDING', 'INJECTION_MOLDING'],  # INJECTION_MOLDING for skip_extrusion orders
-            'EXTRUDING': ['INJECTION_MOLDING', 'COMPLETED'],
-            'INJECTION_MOLDING': ['TESTING'],
+            'ACCEPTED': ['EXTRUDING', 'INJECTION_MOLDING', 'TESTING', 'COMPLETED'],
+            'EXTRUDING': ['INJECTION_MOLDING', 'TESTING', 'COMPLETED'],
+            'INJECTION_MOLDING': ['TESTING', 'COMPLETED'],
             'TESTING': ['COMPLETED'],
             'COMPLETED': [],
             'CANCELED': [],

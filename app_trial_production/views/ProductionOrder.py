@@ -12,7 +12,6 @@ from django.core.exceptions import PermissionDenied
 
 from app_formula.models import LabFormula
 from app_formula.views.LabFormula import formula_process_url
-from app_formula.services.alt_groups import dose_index, dose_shares
 from app_material.models import TestConfig
 from app_mold_injection.models import MoldRequirement, MoldRequirementFormulaDetail, MoldType
 from app_project.models import Project
@@ -26,6 +25,7 @@ from app_trial_production.forms import (
     OrderProcessParamsForm,
 )
 from app_trial_production.services import ProductionOrderService
+from app_trial_production.utils.bom_merge import dose_row_skeleton
 from common_utils.state_machine import InvalidStateTransition
 
 logger = logging.getLogger(__name__)
@@ -117,13 +117,12 @@ def _build_merged_bom(formulas, details_map=None):
     if not formulas:
         return [], {}, 0
     details_map = details_map or {}
-    base_formula = formulas[0]
     rows = []
     formula_totals = {f.pk: 0 for f in formulas}
     grand_total = 0
-    # 行骨架只用基准配方实际领用的那几笔。策略 2 只领优先级最小的一行。
-    indexes = {f.pk: dose_index(list(f.bom_lines.all())) for f in formulas}
-    for base_line, _share in dose_shares(list(base_formula.bom_lines.all())):
+    # 行骨架是各版本实际领用行的并集。策略 2 只领优先级最小的一行。
+    skeleton, indexes = dose_row_skeleton(formulas)
+    for base_line in skeleton:
         raw_id = base_line.raw_material_id
         pct_columns = []
         row_total = 0
@@ -160,15 +159,14 @@ def _build_merged_bom(formulas, details_map=None):
 def _build_bom_data(formulas):
     """构建供前端JS动态计算配料表的Python字典（由模板 json_script 序列化）。
 
-    与 _build_merged_bom() 遍历相同的 BOM lines，但输出格式为前端 JS 优化。
-    两者之间的 BOM line 遍历逻辑有重合，保持分离以避免 HTML 渲染数据过于复杂。
+    与 _build_merged_bom() 使用同一行骨架，行下标必须对齐。
+    输出只保留各版本比例，避免把 HTML 渲染字段塞进 JS。
     """
     if not formulas:
         return {'formulas': [], 'rows': []}
     rows = []
-    base_formula = formulas[0]
-    indexes = {f.pk: dose_index(list(f.bom_lines.all())) for f in formulas}
-    for base_line, _share in dose_shares(list(base_formula.bom_lines.all())):
+    skeleton, indexes = dose_row_skeleton(formulas)
+    for base_line in skeleton:
         raw_id = base_line.raw_material_id
         percentages = {}
         for f in formulas:

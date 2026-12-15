@@ -5,7 +5,7 @@ from django.test import TestCase
 from django.contrib.auth import get_user_model
 from common_utils.state_machine import InvalidStateTransition, StateMachine
 from app_formula.models import LabFormula
-from app_material.models import MaterialType
+from app_material.models import MaterialType, MetricCategory, TestConfig
 from app_trial_production.models import ExtrusionTask, ProductionOrder, ProductionOrderFormulaDetail
 from app_trial_production.services import ExtrusionTaskService, ProductionOrderService
 
@@ -148,3 +148,59 @@ class ExtrusionOperatorTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.task.operator_id, finisher.pk)
         self.assertEqual(self.order.extruder_operator_id, finisher.pk)
+
+    def test_complete_without_mold_but_with_tests_advances_to_testing(self):
+        """挤出完成、没有模具、有测试项：工单跳过注塑，进入测试。"""
+        self.task.status = ExtrusionTask.Status.IN_PROGRESS
+        self.task.save(update_fields=['status'])
+        self.order.status = ProductionOrder.Status.EXTRUDING
+        self.order.save(update_fields=['status'])
+        category = MetricCategory.objects.create(name='力学-挤出', order=1)
+        test_config = TestConfig.objects.create(
+            category=category, name='冲击强度', standard='ISO 179',
+            data_type='NUMBER', unit='kJ/m2', order=1)
+        self.order.test_items.add(test_config)
+
+        ExtrusionTaskService.complete_task(self.task, self.user)
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, ProductionOrder.Status.TESTING)
+        self.assertTrue(self.order.testing_tasks.filter(status='PENDING').exists())
+
+
+class SkipExtrusionAcceptTests(TestCase):
+    """竞品单审批通过后按模具/测试项跳工序。"""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='skip_owner', email='skip@trial.dev', password='test')
+
+    def _accepted_competitor_order(self, code):
+        return ProductionOrder.objects.create(
+            code=code, trial_code=code, creator=self.user,
+            status=ProductionOrder.Status.WORKFLOW_RUNNING,
+            skip_extrusion=True,
+        )
+
+    def test_no_mold_and_no_tests_completes(self):
+        order = self._accepted_competitor_order('TP-SKIP-DONE')
+
+        ProductionOrderService.accept_order(order, self.user)
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, ProductionOrder.Status.COMPLETED)
+        self.assertIsNotNone(order.completed_at)
+
+    def test_no_mold_with_tests_goes_to_testing(self):
+        order = self._accepted_competitor_order('TP-SKIP-TEST')
+        category = MetricCategory.objects.create(name='力学-竞品', order=1)
+        test_config = TestConfig.objects.create(
+            category=category, name='弯曲模量', standard='ISO 178',
+            data_type='NUMBER', unit='MPa', order=1)
+        order.test_items.add(test_config)
+
+        ProductionOrderService.accept_order(order, self.user)
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, ProductionOrder.Status.TESTING)
+        self.assertEqual(order.testing_tasks.get().test_items.get(), test_config)
