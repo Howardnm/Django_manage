@@ -64,11 +64,16 @@
                                     {{ project.repository.product_name }}
                                 </div>
                                 {% if project.repository.product_code %}
-                                    <div class="text-muted small text-truncate" style="max-width: 150px;" title="{{ project.repository.product_code }}">
+                                    <div class="text-muted small text-truncate mt-1" style="max-width: 150px;" title="{{ project.repository.product_code }}">
                                         {{ project.repository.product_code }}
                                     </div>
                                 {% endif %}
-                            {% else %}
+                            {% endif %}
+                            {% if project.material.sap_material_code %}
+                                <div class="text-muted small font-monospace text-truncate{% if project.repository.product_name %} mt-1{% endif %}" style="max-width: 150px;" title="成品SAP编码">
+                                    {{ project.material.sap_material_code }}
+                                </div>
+                            {% elif not project.repository.product_name %}
                                 <span class="text-muted small">-</span>
                             {% endif %}
                         </td>
