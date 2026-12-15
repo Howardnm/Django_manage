@@ -32,6 +32,9 @@
             <dt class="col-5 text-muted">购入日期</dt>
             <dd class="col-7">{{ material.purchase_date|date:"Y-m-d"|default:"-" }}</dd>
 
+            <dt class="col-5 text-muted">创建人</dt>
+            <dd class="col-7">{{ material.created_by|default:"-" }}</dd>
+
             <dt class="col-5 text-muted">适用体系</dt>
             <dd class="col-7">
                 {% for mat_type in material.suitable_materials.all %}

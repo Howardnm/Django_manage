@@ -1,5 +1,6 @@
 import uuid
 
+from django.conf import settings
 from django.db import models
 
 from app_material.models import MaterialType, TestConfig
@@ -103,6 +104,8 @@ class RawMaterial(models.Model):
 
     # 【新增】创建时间 (用于排序和筛选)
     created_at = models.DateTimeField("录入时间", auto_now_add=True)
+    # 只记录手工录入人。SAP 同步的行保持空。不要改名为 creator：那个名字在权限名单里，会被当成所有者。
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_raw_materials', verbose_name="创建人")
     updated_at = models.DateTimeField("更新时间", auto_now=True)
 
     def __str__(self):

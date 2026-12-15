@@ -318,3 +318,49 @@ class PageRenderTests(PropertyRangeTestBase):
         # DecimalField(decimal_places=3) 渲染为 5.000 / 15.000
         self.assertRegex(html, r'name="properties-0-min_value" value="5\.000"')
         self.assertRegex(html, r'name="properties-0-max_value" value="15\.000"')
+
+    def test_create_records_current_user(self):
+        resp = self.client.post(reverse('raw_material_add'),
+                                self._create_payload(min_value='5', max_value='15'))
+        self.assertEqual(resp.status_code, 302)
+        created = RawMaterial.objects.get(name='待校验原材料')
+        self.assertEqual(created.created_by_id, self.user.pk)
+
+    def test_edit_keeps_created_by(self):
+        author = User.objects.create_user(
+            username='author', email='author@test.dev', password='x')
+        self.material.created_by = author
+        self.material.save(update_fields=['created_by'])
+        payload = {
+            'name': '改过的名字', 'category': self.rm_type.pk, 'model_name': '',
+            'warehouse_code': '', 'purchase_date': '', 'usage_method': '', 'supplier': '',
+            'properties-TOTAL_FORMS': '0', 'properties-INITIAL_FORMS': '0',
+            'properties-MIN_NUM_FORMS': '0', 'properties-MAX_NUM_FORMS': '1000',
+        }
+        resp = self.client.post(
+            reverse('raw_material_edit', kwargs={'pk': self.material.pk}), payload)
+        self.assertEqual(resp.status_code, 302)
+        self.material.refresh_from_db()
+        self.assertEqual(self.material.name, '改过的名字')
+        self.assertEqual(self.material.created_by_id, author.pk)
+
+    def test_duplicate_records_current_user_not_source(self):
+        author = User.objects.create_user(
+            username='source-author', email='source-author@test.dev', password='x')
+        self.material.created_by = author
+        self.material.save(update_fields=['created_by'])
+        resp = self.client.post(
+            reverse('raw_material_duplicate', kwargs={'pk': self.material.pk}),
+            self._create_payload(min_value='5', max_value='15'))
+        self.assertEqual(resp.status_code, 302)
+        copy = RawMaterial.objects.get(name='待校验原材料')
+        self.assertEqual(copy.created_by_id, self.user.pk)
+        self.material.refresh_from_db()
+        self.assertEqual(self.material.created_by_id, author.pk)
+
+    def test_detail_shows_creator(self):
+        self.material.created_by = self.user
+        self.material.save(update_fields=['created_by'])
+        resp = self.client.get(reverse('raw_material_detail', kwargs={'pk': self.material.pk}))
+        self.assertContains(resp, '创建人')
+        self.assertContains(resp, self.user.username)

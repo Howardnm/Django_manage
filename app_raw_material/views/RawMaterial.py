@@ -114,7 +114,7 @@ class RawMaterialDetailView(RawMaterialAccessMixin, DetailView):
     context_object_name = 'material'
 
     def get_queryset(self):
-        return super().get_queryset().select_related('category', 'supplier').prefetch_related(
+        return super().get_queryset().select_related('category', 'supplier', 'created_by').prefetch_related(
             'plants', 'properties__test_config', 'price_records__plant', 'stock_snapshots__plant'
         )
 
@@ -233,6 +233,7 @@ class RawMaterialCreateView(RawMaterialAccessMixin, CreateView):
     def form_valid(self, form):
         context = self.get_context_data()
         property_formset = context['property_formset']
+        form.instance.created_by = self.request.user
         with transaction.atomic():
             self.object = form.save()
             if property_formset.is_valid():
@@ -306,6 +307,8 @@ class RawMaterialDuplicateView(RawMaterialAccessMixin, UpdateView):
         property_formset = context['property_formset']
         with transaction.atomic():
             form.instance.pk = None
+            # 复制带出的是源记录的创建人（SAP 行经常是空的），新行记当前用户。
+            form.instance.created_by = self.request.user
             self.object = form.save()
             if property_formset.is_valid():
                 property_formset.instance = self.object

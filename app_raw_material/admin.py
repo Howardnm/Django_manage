@@ -35,12 +35,17 @@ class RawMaterialStockSnapshotInline(admin.TabularInline):
 
 @admin.register(RawMaterial)
 class RawMaterialAdmin(admin.ModelAdmin):
-    list_display = ('name', 'model_name', 'warehouse_code', 'category', 'supplier', 'latest_price', 'created_at')
+    list_display = ('name', 'model_name', 'warehouse_code', 'category', 'supplier', 'latest_price', 'created_by', 'created_at')
     search_fields = ('name', 'model_name', 'warehouse_code')
     list_filter = ('category', 'supplier', 'created_at')
     filter_horizontal = ('suitable_materials', 'plants')
     inlines = [RawMaterialPropertyInline, RawMaterialPriceRecordInline, RawMaterialStockSnapshotInline]
-    autocomplete_fields = ['category', 'supplier']
+    autocomplete_fields = ['category', 'supplier', 'created_by']
+
+    def save_model(self, request, obj, form, change):
+        if not change and not obj.created_by_id:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
 
 @admin.register(RawMaterialProperty)
 class RawMaterialPropertyAdmin(admin.ModelAdmin):

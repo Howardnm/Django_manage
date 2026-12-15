@@ -236,6 +236,7 @@ class Command(BaseCommand):
                         continue
 
                     with transaction.atomic():
+                        # defaults 不含 created_by：新建保持空，更新不得覆盖手工录入人。
                         obj, is_new = RawMaterial.objects.update_or_create(
                             warehouse_code=matnr,
                             defaults={

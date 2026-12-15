@@ -34,7 +34,8 @@ class RawMaterialForm(TablerFormMixin, forms.ModelForm):
     class Meta:
         model = RawMaterial
         # plants 只由 SAP 同步写入。放进表单的话，文员保存时没勾选会把已同步的工厂清掉。
-        exclude = ['updated_at', 'plants']
+        # created_by 由视图在新建时写入。放进表单且页面不渲染时，每次编辑都会被存成空。
+        exclude = ['updated_at', 'plants', 'created_by']
         widgets = {
             'usage_method': forms.Textarea(attrs={'rows': 3}),
             'purchase_date': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),

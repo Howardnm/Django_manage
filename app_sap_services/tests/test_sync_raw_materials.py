@@ -1,6 +1,7 @@
 """原材料同步的工厂写入。不连接 SAP。"""
 
 import polars as pl
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from app_raw_material.models import Plant, RawMaterial, RawMaterialType
@@ -69,3 +70,26 @@ class SyncRawMaterialPlantTests(TestCase):
             set(material.plants.values_list("code", flat=True)),
             {"3011", "3031"},
         )
+
+    def test_new_row_has_no_creator(self):
+        self.command._live_sync(_frame([
+            ("A010099999", "新料", "3011"),
+        ]), self.default)
+
+        material = RawMaterial.objects.get(warehouse_code="A010099999")
+        self.assertIsNone(material.created_by_id)
+
+    def test_sync_does_not_clear_existing_creator(self):
+        user = get_user_model().objects.create_user(
+            username='clerk', email='clerk@test.dev', password='x')
+        material = RawMaterial.objects.create(
+            name="旧名", warehouse_code="A010020256", category=self.default, created_by=user,
+        )
+
+        self.command._live_sync(_frame([
+            ("A010020256", "SAP新描述", "3011"),
+        ]), self.default)
+
+        material.refresh_from_db()
+        self.assertEqual(material.name, "SAP新描述")
+        self.assertEqual(material.created_by_id, user.pk)
