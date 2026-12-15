@@ -36,10 +36,16 @@ class ResearchFormulaProcessView(BasicResearchAccessMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        from django.core.exceptions import ObjectDoesNotExist
+        from app_raw_material.models import PriceAvgConfig, RawMaterial
+        from app_trial_production.models.production_order import ProductionOrderFormulaDetail
+
         project = self.object
         formulas = list(
             LabFormula.objects.filter(research_project=project)
-            .select_related('material_type', 'creator', 'process', 'research_node__stage')
+            .select_related(
+                'research_node__stage', 'material_type', 'creator', 'process',
+            )
             .prefetch_related(*_FORMULA_PREFETCH)
             .order_by('research_node__order', 'version')
         )
@@ -49,15 +55,16 @@ class ResearchFormulaProcessView(BasicResearchAccessMixin, DetailView):
             node = formula.research_node
             if node is None or not node.stage.allows_formula:
                 continue
-            key = (node.stage_id, node.round)
-            grouped.setdefault(key, {
+            grouped.setdefault(node.stage_id, OrderedDict()).setdefault(node.round, {
                 'stage': node.stage_id,
                 'stage_display': node.stage.name,
                 'round': node.round,
                 'node': node,
                 'formulas': [],
             })['formulas'].append(formula)
-        stage_round_items = list(grouped.values())
+        stage_round_items = [
+            item for rounds in grouped.values() for item in rounds.values()
+        ]
 
         active_stage = self.request.GET.get('stage')
         try:
@@ -69,7 +76,6 @@ class ResearchFormulaProcessView(BasicResearchAccessMixin, DetailView):
             active_round = int(active_round) if active_round else None
         except (ValueError, TypeError):
             active_round = None
-
         active_item = next(
             (item for item in stage_round_items
              if item['stage'] == active_stage
@@ -88,7 +94,6 @@ class ResearchFormulaProcessView(BasicResearchAccessMixin, DetailView):
                 key=lambda f: f.code,
             )
         ]
-
         compare_mode = self.request.GET.get('compare') == '1'
         global_compare = compare_mode and not self.request.GET.get('stage')
         selected_formula = None
@@ -101,18 +106,56 @@ class ResearchFormulaProcessView(BasicResearchAccessMixin, DetailView):
                 for group in formula_groups:
                     if any(f.pk == selected_formula.pk for f in group['formulas']):
                         group['is_collapsed'] = False
-                        break
+
+        related_orders = []
+        if not compare_mode and active_formulas:
+            details = ProductionOrderFormulaDetail.objects.filter(
+                formula_id__in=[f.pk for f in active_formulas],
+                production_order__research_project=project,
+            ).select_related('production_order__creator').order_by(
+                '-production_order__created_at',
+            )
+            seen = set()
+            for detail in details:
+                order = detail.production_order
+                if order.pk in seen:
+                    continue
+                seen.add(order.pk)
+                related_orders.append({
+                    'code': order.code,
+                    'status': order.get_status_display(),
+                    'status_css': order.STATUS_CSS_MAP.get(order.status, 'bg-secondary-lt'),
+                    'status_dot': order.STATUS_DOT_MAP.get(order.status, 'bg-secondary'),
+                    'creator': order.creator.username,
+                    'trial_code': order.trial_code,
+                    'created_at': order.created_at,
+                    'scheduled_date': order.extrusion_scheduled_date,
+                    'scheduled_end': order.extrusion_scheduled_end,
+                    'pk': order.pk,
+                })
+
+        test_result_tabs, has_test_results = [], False
+        if selected_formula:
+            test_result_tabs, has_test_results = (
+                ProjectFormulaProcessView._build_test_result_tabs(selected_formula)
+            )
+            for tab in test_result_tabs:
+                if tab.get('can_return'):
+                    tab['return_url'] = reverse('basic_research_formula_test_return', kwargs={
+                        'pk': project.pk, 'formula_pk': selected_formula.pk,
+                        'order_pk': tab['order'].pk,
+                    })
 
         compare_formulas = formulas if global_compare else active_formulas
         compare_data = None
         price_trend_series = []
-        from app_raw_material.models import PriceAvgConfig
         if compare_mode and compare_formulas:
             from common_utils.comparison_matrix import build_compare_matrices
             from common_utils.serializers.compare import serialize_compare
-            columns, bom_matrix, test_matrix, cpbom_matrix = build_compare_matrices(
-                compare_formulas, material=None,
-            )
+            columns = [{'type': 'formula', 'obj': f} for f in sorted(
+                compare_formulas, key=lambda f: f.created_at,
+            )]
+            bom_matrix, cpbom_matrix, test_matrix = build_compare_matrices(columns)
             compare_data = serialize_compare(
                 columns, (bom_matrix, cpbom_matrix, test_matrix),
                 PriceAvgConfig.get().months, None,
@@ -126,48 +169,9 @@ class ResearchFormulaProcessView(BasicResearchAccessMixin, DetailView):
                     selected_formula, list(Plant.objects.filter(is_active=True)),
                 )['series']
 
-        test_result_tabs, has_test_results = [], False
-        if selected_formula:
-            test_result_tabs, has_test_results = (
-                ProjectFormulaProcessView._build_test_result_tabs(selected_formula)
-            )
-            for tab in test_result_tabs:
-                if tab.get('can_return'):
-                    tab['return_url'] = reverse(
-                        'basic_research_formula_test_return',
-                        kwargs={
-                            'pk': project.pk,
-                            'formula_pk': selected_formula.pk,
-                            'order_pk': tab['order'].pk,
-                        },
-                    )
-
-        related_orders = []
-        if not compare_mode and selected_formula and selected_formula.code:
-            from app_trial_production.models.production_order import ProductionOrder
-            orders = ProductionOrder.objects.filter(
-                research_project=project, trial_code=selected_formula.code,
-            ).select_related('creator').order_by('-created_at')
-            related_orders = [
-                {
-                    'code': order.code,
-                    'status': order.get_status_display(),
-                    'status_dot': order.status_dot_color,
-                    'status_css': '',
-                    'creator': order.creator.username,
-                    'trial_code': order.trial_code,
-                    'created_at': order.created_at,
-                    'scheduled_date': order.extrusion_scheduled_date,
-                    'scheduled_end': order.extrusion_scheduled_end,
-                    'pk': order.pk,
-                }
-                for order in orders
-            ]
-
         bom_lines, stock_totals = [], {}
         bom_clipboard_main = bom_clipboard_powder = ''
         if selected_formula and not compare_mode:
-            from app_raw_material.models import RawMaterial
             from common_utils.formatting import bom_lines_clipboard, exact_decimal, smart_decimal
             bom_lines = ordered_bom_lines(selected_formula)
             material_ids = [line.raw_material_id for line in bom_lines]
@@ -219,8 +223,8 @@ class ResearchFormulaPrepareView(BasicResearchAccessMixin, View):
     permission_required = 'app_basic_research.change_researchproject'
     model = ResearchProject
 
-    def post(self, request):
-        project = get_object_or_404(ResearchProject, pk=request.POST.get('project_id'))
+    def post(self, request, pk):
+        project = get_object_or_404(ResearchProject, pk=pk)
         self.check_object_permission(project)
         self.check_edit_permission(project)
         node = get_object_or_404(

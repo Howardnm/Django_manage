@@ -40,16 +40,16 @@
 
     <div class="{% if compare_mode %}col-lg-12{% else %}col-lg-9{% endif %}">
         {% if compare_mode and compare_data %}
-            {% include 'apps/app_project/detail/_formula_compare_panel.html' %}
+            {% include 'apps/app_basic_research/formula_process/_compare_panel.html' %}
         {% elif selected_formula %}
             {% include 'apps/app_basic_research/formula_process/_formula_header.html' %}
             {% include 'apps/app_project/formula_process/_bom.html' %}
             {% include 'apps/app_project/formula_process/_color_powder_bom.html' %}
-            {% include 'apps/app_project/detail/_test_result_tabs.html' with formula=selected_formula %}
+            {% include 'apps/app_basic_research/formula_process/_test_result_tabs.html' with formula=selected_formula %}
             {% include 'apps/app_project/formula_process/_process.html' %}
             {% include 'apps/app_formula/include/_price_trend_card.html' %}
         {% else %}
-            <div class="card"><div class="card-body text-center text-muted py-5">该阶段还没有配方</div></div>
+            {% include 'apps/app_basic_research/formula_process/_empty.html' %}
         {% endif %}
     </div>
 </div>

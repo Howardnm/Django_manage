@@ -77,6 +77,13 @@ def _formula_after_save_url(formula):
     return formula_process_url(formula) or reverse('formula_list')
 
 
+def _research_node_display(node):
+    """基础研究节点的展示文案。"""
+    if not node:
+        return None
+    return f"{node.stage.name} 第{node.round}轮"
+
+
 def _alt_kwargs(cleaned):
     """从一行 BOM 的 cleaned_data 取出替代组四列。没有就全部空着。"""
     cleaned = cleaned or {}
@@ -517,6 +524,22 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
             if project_id:
                 session_data.pop('project_id', None)
                 self.request.session['formula_prepare'] = session_data
+
+        # 锁定显示：基础研究项目和节点
+        research_project_id = session_data.get('research_project_id')
+        research_node_id = session_data.get('research_node_id')
+        research_project = None
+        research_node = None
+        if research_project_id:
+            from app_basic_research.models import ResearchProject, ResearchProjectNode
+            research_project = ResearchProject.objects.filter(pk=research_project_id).only('name').first()
+            if research_project and research_node_id:
+                research_node = (
+                    ResearchProjectNode.objects.filter(pk=research_node_id, project_id=research_project.pk)
+                    .select_related('stage').first()
+                )
+        context['research_project_name'] = research_project.name if research_project else None
+        context['research_node_display'] = _research_node_display(research_node)
         if self.request.POST:
             context['bom_formset'] = FormulaBOMFormSet(self.request.POST, prefix='bom')
             context['test_formset'] = FormulaTestResultFormSet(self.request.POST, prefix='test')
@@ -748,6 +771,8 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
                     process=form.cleaned_data.get('process'),
                     project=project,
                     project_node=project_node,
+                    research_project=form.cleaned_data.get('research_project'),
+                    research_node=form.cleaned_data.get('research_node'),
                     is_mature=form.cleaned_data.get('is_mature', False),
                     is_group_mode=self._group_mode(),
                     description=form.cleaned_data.get('description', ''),
@@ -967,6 +992,12 @@ class LabFormulaUpdateView(FormulaAccessMixin, UpdateView):
         context['can_be_mature'] = self.object.project_node.can_be_mature if self.object.project_node else True
         context['project_name'] = self.object.project.name if self.object.project else None
         context['project_node_display'] = str(self.object.project_node) if self.object.project_node else None
+        context['research_project_name'] = (
+            self.object.research_project.name if self.object.research_project_id else None
+        )
+        context['research_node_display'] = (
+            _research_node_display(self.object.research_node) if self.object.research_node_id else None
+        )
         context['formula_process_url'] = formula_process_url(self.object)
         context['group_mode'] = self._group_mode()
         context['group_locked'] = self._experiment_has_group()
@@ -1238,6 +1269,8 @@ class LabFormulaUpdateView(FormulaAccessMixin, UpdateView):
                         # 那里可能残留着上一次「新增配方」留下的别的项目。
                         project=form.cleaned_data.get('project'),
                         project_node=form.cleaned_data.get('project_node'),
+                        research_project=form.cleaned_data.get('research_project'),
+                        research_node=form.cleaned_data.get('research_node'),
                         is_group_mode=existing[0].is_group_mode,
                     )
                 else:
@@ -1375,9 +1408,9 @@ class LabFormulaUpdateView(FormulaAccessMixin, UpdateView):
                 formula.material_color_name = cleaned.get('material_color_name', '')
                 formula.pantone_code = cleaned.get('pantone_code', '')
                 formula.rgb_value = cleaned.get('rgb_value', '')
-                formula.save()
                 formula.research_project = cleaned.get('research_project')
                 formula.research_node = cleaned.get('research_node')
+                formula.save()
 
             target.bom_lines.all().delete()
             target.test_results.filter(production_order__isnull=True).delete()

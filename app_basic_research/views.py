@@ -15,7 +15,6 @@ from app_basic_research.models import (
 )
 from app_basic_research.utils.filters import ResearchProjectFilter
 from app_basic_research.mixins import BasicResearchAccessMixin
-from common_utils.constants import STD_TABS
 
 logger = logging.getLogger(__name__)
 
@@ -133,56 +132,14 @@ class ResearchProjectDetailView(BasicResearchAccessMixin, DetailView):
 
     queryset = ResearchProject.objects.select_related(
         'manager', 'current_stage', 'category',
-    ).prefetch_related(
-        'nodes', 'formulas', 'formulas__test_results', 'formulas__test_results__test_config',
-        # 成本计算需要 BOM 行与色粉条目（价格由 FormulaCostCalculator 批量装载）
-        'formulas__bom_lines', 'formulas__color_powder_bom__entries',
-    )
+    ).prefetch_related('nodes__stage')
 
     def get_object(self, queryset=None):
         return self.get_object_or_deny()
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        project = self.object
-        current_std = self.request.GET.get('std', 'ISO')
-
-        from app_raw_material.models import PriceAvgConfig
-
-        # 挂载配方物性 (逻辑保持不变)
-        # 用 sorted 而非 .order_by()：后者会新建查询、丢掉上面 prefetch 的
-        # formulas / test_results / bom_lines 缓存
-        related_formulas = sorted(
-            project.formulas.all(), key=lambda f: f.created_at, reverse=True
-        )
-        for f in related_formulas:
-            props = {}
-            for res in f.test_results.all():
-                if res.production_order_id is not None:
-                    continue
-                if current_std not in res.test_config.standard and 'OTHER' not in res.test_config.standard: continue
-                name = res.test_config.name
-                if '密度' in name: props['density'] = res.value
-                elif '熔融' in name: props['melt'] = res.value
-                elif '拉伸' in name: props['tensile'] = res.value
-                elif '弯曲强度' in name: props['flex_strength'] = res.value
-                elif '弯曲模量' in name: props['flex_modulus'] = res.value
-                elif '冲击' in name: props['impact'] = res.value
-                elif '热变形' in name: props['hdt'] = res.value
-            f.display_props = props
-
-        # 预热成本计算器：模板逐个读 f.unit_cost，共用一次价格装载
-        from app_formula.services import FormulaCostCalculator
-        FormulaCostCalculator.for_formulas(related_formulas)
-
-        context.update({
-            'nodes': project.cached_nodes,
-            'related_formulas': related_formulas,
-            'current_std': current_std,
-            'std_tabs': STD_TABS,
-            'cart_formula_ids': self.request.session.get('compare_cart', {}).get('formula', []),
-            'avg_months': PriceAvgConfig.get().months,
-        })
+        context['nodes'] = self.object.cached_nodes
         return context
 
 

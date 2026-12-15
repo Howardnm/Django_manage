@@ -1,0 +1,19 @@
+<div class="card">
+    <div class="card-header bg-teal-lt d-flex justify-content-between align-items-center">
+        <h3 class="card-title text-teal mb-0">
+            <i class="ti ti-columns me-2"></i>配方对比 —
+            {% if global_compare %}全部阶段{% else %}
+                {% for item in stage_round_items %}
+                    {% if item.stage == active_stage and item.round == active_round %}{{ item.stage_display }} 第{{ item.round }}轮{% endif %}
+                {% endfor %}
+            {% endif %}
+            ({% if global_compare %}{{ total_formula_count }}{% else %}{{ active_formulas|length }}{% endif %}配方)
+        </h3>
+        <a href="{% if global_compare %}?{% else %}?stage={{ active_stage }}&round={{ active_round }}{% endif %}" class="btn btn-sm btn-outline-secondary">
+            <i class="ti ti-arrow-back-up me-1"></i>退出对比
+        </a>
+    </div>
+    <div class="table-responsive">
+        {% include 'apps/app_project/detail/_formula_compare_table.html' %}
+    </div>
+</div>

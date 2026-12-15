@@ -1,6 +1,11 @@
 <div class="card">
-    <div class="card-header">
+    <div class="card-header d-flex justify-content-between align-items-center">
         <h3 class="card-title">执行进度追踪</h3>
+        <div class="btn-list">
+            <a href="{% url 'basic_research_formula_process' project.pk %}" class="btn btn-outline-teal btn-sm">
+                <i class="ti ti-flask me-1"></i>查看配方
+            </a>
+        </div>
     </div>
     <div class="card-body">
         <ul class="steps steps-vertical">
@@ -69,6 +74,18 @@
                                     hx-target="#modal-content-placeholder">
                                 实验调整/迭代
                             </button>
+                        {% endif %}
+
+                        {% if node.can_add_formula %}
+                            <form method="post" action="{% url 'basic_research_formula_prepare' project.pk %}" style="display:inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="project_id" value="{{ project.id }}">
+                                <input type="hidden" name="node_id" value="{{ node.id }}">
+                                <input type="hidden" name="name" value="{{ project.name }} — {{ node.stage.name }} 第{{ node.round }}轮">
+                                <button type="submit" class="btn btn-sm btn-outline-teal">
+                                    <i class="ti ti-plus me-1"></i>新增配方
+                                </button>
+                            </form>
                         {% endif %}
                     </div>
                 </li>

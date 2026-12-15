@@ -184,11 +184,19 @@
                                 </tr>
                                 <tr>
                                     <td class="fw-bold text-nowrap">关联基础研究项目</td>
-                                    <td class="p-1" colspan="3">
-                                        {{ form.research_project }}
-                                        <span class="d-none">{{ form.research_node }}</span>
+                                    <td class="p-1">
+                                        <input type="text" class="form-control" value="{{ research_project_name|default:'-' }}" readonly disabled>
+                                        <span class="d-none">{{ form.research_project }}</span>
                                         {% if form.research_project.errors %}
                                             <div class="invalid-feedback d-block">{{ form.research_project.errors.0 }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="fw-bold text-nowrap">基础研究节点</td>
+                                    <td class="p-1">
+                                        <input type="text" class="form-control" value="{{ research_node_display|default:'-' }}" readonly disabled>
+                                        <span class="d-none">{{ form.research_node }}</span>
+                                        {% if form.research_node.errors %}
+                                            <div class="invalid-feedback d-block">{{ form.research_node.errors.0 }}</div>
                                         {% endif %}
                                     </td>
                                 </tr>
