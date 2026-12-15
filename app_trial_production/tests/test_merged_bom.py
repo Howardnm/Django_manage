@@ -130,8 +130,41 @@ class MergedBomSkeletonTests(SimpleTestCase):
             ]),
         ]
         rows, _totals, _grand = _build_merged_bom(formulas)
-        self.assertEqual(_keys(rows), [(1, '1_MAIN'), (10, '1_MAIN')])
-        self.assertEqual(rows[1]['pct_columns'][1]['value'], Decimal('60'))
+        # 有替代组的原料排在无组原料前面，即使它只出现在二号版本。
+        self.assertEqual(_keys(rows), [(10, '1_MAIN'), (1, '1_MAIN')])
+        self.assertEqual(rows[0]['pct_columns'][1]['value'], Decimal('60'))
+
+    def test_later_version_material_sorts_by_category_not_appended(self):
+        early = _material(2, '前类')
+        early.category.order = 1
+        late = _material(1, '后类')
+        late.category.order = 9
+        formulas = [
+            _formula(1, [_line(raw_material_id=1, raw_material=late)]),
+            _formula(2, [_line(
+                raw_material_id=2, raw_material=early, percentage=Decimal('25'),
+            )]),
+        ]
+        rows, _totals, _grand = _build_merged_bom(formulas)
+        self.assertEqual(_keys(rows), [(2, '1_MAIN'), (1, '1_MAIN')])
+
+    def test_smallest_priority_across_versions_beats_category(self):
+        late = _material(1, '后类')
+        late.category.order = 9
+        early = _material(2, '前类')
+        early.category.order = 1
+        formulas = [
+            _formula(1, [
+                _line(raw_material_id=1, raw_material=late, alt_group='A', alt_priority=5),
+                _line(raw_material_id=2, raw_material=early, alt_group='A', alt_priority=2),
+            ]),
+            _formula(2, [
+                _line(raw_material_id=1, raw_material=late, alt_group='A', alt_priority=1),
+                _line(raw_material_id=2, raw_material=early, alt_group='A', alt_priority=2),
+            ]),
+        ]
+        rows, _totals, _grand = _build_merged_bom(formulas)
+        self.assertEqual(_keys(rows), [(1, '1_MAIN'), (2, '1_MAIN')])
 
     def test_bom_data_rows_stay_aligned_with_merged_rows(self):
         formulas = [

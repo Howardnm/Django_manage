@@ -22,6 +22,38 @@ def _listed_priority(value):
         return None
 
 
+def note_compare_alt(group_of, priority_of, raw_id, alt_group, alt_priority):
+    """汇总一个原料在各列上的替代组信息。
+
+    组号留第一次出现的非空值。优先级留各列里更小的那个。
+    """
+    group = (alt_group or '').strip().upper()
+    if group and not group_of.get(raw_id):
+        group_of[raw_id] = group
+    number = _listed_priority(alt_priority)
+    if number is None:
+        return
+    current = priority_of.get(raw_id)
+    if current is None or number < current:
+        priority_of[raw_id] = number
+
+
+def compare_bom_sort_key(material, alt_group='', alt_priority=None):
+    """配方对比表的原料行序：有组在前，组内按优先级，再按类别和名称。"""
+    group = (alt_group or '').strip().upper()
+    priority = _listed_priority(alt_priority)
+    category = getattr(material, 'category', None)
+    order = getattr(category, 'order', None) if category is not None else None
+    return (
+        0 if group else 1,
+        group,
+        0 if priority is not None else 1,
+        0 if priority is None else priority,
+        0 if order is None else order,
+        getattr(material, 'name', None) or '',
+    )
+
+
 def build_compare_matrices(columns):
     """构建配方对比矩阵。
 
@@ -56,23 +88,14 @@ def build_compare_matrices(columns):
     priority_of = {}
     for per_formula in bom_map.values():
         for raw_id, cell in per_formula.items():
-            if cell['alt_group'] and not group_of.get(raw_id):
-                group_of[raw_id] = cell['alt_group']
-            number = _listed_priority(cell['alt_priority'])
-            if number is None:
-                continue
-            current = priority_of.get(raw_id)
-            if current is None or number < current:
-                priority_of[raw_id] = number
+            note_compare_alt(
+                group_of, priority_of, raw_id,
+                cell['alt_group'], cell['alt_priority'],
+            )
     sorted_raw_materials = sorted(
         all_raw_materials,
-        key=lambda x: (
-            0 if group_of.get(x.id) else 1,
-            group_of.get(x.id, ''),
-            0 if x.id in priority_of else 1,
-            priority_of.get(x.id, 0),
-            x.category.order,
-            x.name,
+        key=lambda x: compare_bom_sort_key(
+            x, group_of.get(x.id, ''), priority_of.get(x.id),
         ),
     )
 
