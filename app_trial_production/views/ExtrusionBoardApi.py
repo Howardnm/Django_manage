@@ -153,7 +153,7 @@ class PendingOrdersCardView(ExtrusionTaskAccessMixin, ListView):
         qs = qs.filter(
             status='ACCEPTED', extrusion_scheduled_date__isnull=True,
         ).select_related(
-            'project', 'process_profile',
+            'project', 'process_profile', 'production_base',
         ).annotate(
             formula_count=Count('formula_details'),
         )

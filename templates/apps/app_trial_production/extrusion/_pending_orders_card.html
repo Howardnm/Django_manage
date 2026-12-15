@@ -22,8 +22,8 @@
                 <tr>
                     <th>工单号 / 实验单号</th>
                     <th class="text-nowrap">关联项目</th>
-                    <th>配方数量</th>
-                    <th class="text-end">计划产量</th>
+                    <th class="text-nowrap">配方数量 / 计划产量</th>
+                    <th class="text-nowrap">生产基地</th>
                     <th>客户交期</th>
                     <th>创建时间</th>
                     <th style="width:280px;">排期操作</th>
@@ -45,14 +45,17 @@
                             <span class="text-muted">-</span>
                         {% endif %}
                     </td>
-                    <td>
+                    <td class="text-nowrap">
                         {% if order.formula_count %}
                             <span class="badge bg-azure-lt">{{ order.formula_count }} 个</span>
                         {% else %}
                             <span class="text-muted">-</span>
                         {% endif %}
+                        <span class="fw-bold ms-1">{{ order.quantity_planned }} kg</span>
                     </td>
-                    <td class="text-end fw-bold">{{ order.quantity_planned }} kg</td>
+                    <td class="text-nowrap">
+                        {% if order.production_base %}<span class="fw-bold">{{ order.production_base }}</span>{% else %}<span class="text-muted">-</span>{% endif %}
+                    </td>
                     <td class="fw-bold">
                         {% if order.customer_due_date %}{{ order.customer_due_date|date:"Y-m-d" }}{% else %}<span class="text-muted">-</span>{% endif %}
                     </td>
