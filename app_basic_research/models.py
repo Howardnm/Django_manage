@@ -10,7 +10,6 @@ class ResearchCategory(models.Model):
     """基础研究分类。每个分类下面维护自己的一套阶段。"""
 
     name = models.CharField("分类名称", max_length=100, unique=True)
-    code = models.CharField("分类编码", max_length=50, unique=True, help_text="全局唯一")
     order = models.PositiveIntegerField("排序", default=0)
     description = models.TextField("描述", blank=True)
     is_active = models.BooleanField("启用", default=True, help_text="关闭后不再用它新建项目")
@@ -32,7 +31,6 @@ class ResearchStage(models.Model):
         related_name='stages', verbose_name="所属分类",
     )
     name = models.CharField("阶段名称", max_length=100)
-    code = models.CharField("阶段编码", max_length=20)
     order = models.PositiveIntegerField("排序", default=0)
     description = models.TextField("描述", blank=True)
     is_active = models.BooleanField("启用", default=True, help_text="关闭后不再出现在新建项目中")
@@ -52,14 +50,9 @@ class ResearchStage(models.Model):
         verbose_name = "基础研究阶段"
         verbose_name_plural = "基础研究阶段"
         ordering = ['category', 'order']
-        constraints = [
-            models.UniqueConstraint(
-                fields=['category', 'code'], name='uq_research_stage_category_code',
-            ),
-        ]
 
     def __str__(self):
-        return f"{self.code} {self.name}"
+        return self.name
 
 
 class ResearchProject(models.Model):

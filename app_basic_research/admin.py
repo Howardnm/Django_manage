@@ -7,7 +7,7 @@ class ResearchStageInline(admin.TabularInline):
     model = ResearchStage
     extra = 0
     fields = (
-        'name', 'code', 'order', 'is_active',
+        'name', 'order', 'is_active',
         'allows_iteration', 'counts_progress', 'allows_formula',
     )
     ordering = ('order',)
@@ -15,9 +15,9 @@ class ResearchStageInline(admin.TabularInline):
 
 @admin.register(ResearchCategory)
 class ResearchCategoryAdmin(admin.ModelAdmin):
-    list_display = ('name', 'code', 'order', 'is_active')
+    list_display = ('name', 'order', 'is_active')
     list_filter = ('is_active',)
-    search_fields = ('name', 'code')
+    search_fields = ('name',)
     inlines = [ResearchStageInline]
 
 
