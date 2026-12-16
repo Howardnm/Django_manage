@@ -12,6 +12,9 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from app_basic_research.models import (
+    ResearchCategory, ResearchProject, ResearchProjectNode, ResearchStage,
+)
 from app_material.models import MaterialType
 from app_formula.models import LabFormula
 from app_process.models import ProcessProfile
@@ -229,3 +232,68 @@ class OrderCreatePlannedQuantityTests(TestCase):
         html = resp.content.decode('utf-8')
         self.assertIn('value="-5.0"', html, '应回显用户填的 -5，而不是重置为 0')
         self.assertIn('value="5.0"', html, '应回显用户填的 5')
+
+
+class ResearchOrderCreateTests(TestCase):
+    """基础研究没有商业项目。空 id 不能再被渲染成字符串 None 写进外键。"""
+
+    def setUp(self):
+        self.user = User.objects.create_superuser(
+            username='research_creator', email='rc@trial.dev', password='x')
+        self.mt = MaterialType.objects.create(name='PA66-BR')
+        category = ResearchCategory.objects.create(name='排产分类')
+        stage = ResearchStage.objects.create(
+            category=category, name='配方试验', allows_formula=True)
+        self.research = ResearchProject.objects.create(
+            name='课题R', code='RP-8100', manager=self.user, category=category)
+        self.node = ResearchProjectNode.objects.create(
+            project=self.research, stage=stage, status='DOING')
+        self.trial_code = 'T-BR-8100'
+        self.formula = LabFormula.objects.create(
+            code=self.trial_code, name='课题配方', material_type=self.mt,
+            research_project=self.research, research_node=self.node,
+            creator=self.user, version=1)
+        self.profile = ProcessProfile.objects.create(name='课题挤出', creator=self.user)
+        self.client.force_login(self.user)
+        session = self.client.session
+        session['trial_initiate_data'] = {
+            'trial_code': self.trial_code,
+            'project_id': None,
+            'project_node_id': None,
+            'research_project_id': self.research.pk,
+            'research_node_id': self.node.pk,
+            'project_name': self.research.name,
+            'formula_name': self.formula.name,
+            'process_profile_id': self.profile.pk,
+        }
+        session.save()
+
+    def test_none_project_ids_create_research_order(self):
+        resp = self.client.post(reverse('trial_order_create'), {
+            'quantity_planned': '0',
+            'process_profile': self.profile.pk,
+            'trial_code': self.trial_code,
+            'project_id': 'None',
+            'project_node_id': 'None',
+            f'planned_qty_{self.formula.pk}': '12',
+            'mold-TOTAL_FORMS': '0',
+            'mold-INITIAL_FORMS': '0',
+            'mold-MIN_NUM_FORMS': '0',
+            'mold-MAX_NUM_FORMS': '1000',
+        })
+        self.assertEqual(resp.status_code, 302, '字符串 None 不得再被当成主键')
+
+        order = ProductionOrder.objects.get(trial_code=self.trial_code)
+        self.assertIsNone(order.project_id)
+        self.assertIsNone(order.project_node_id)
+        self.assertEqual(order.research_project_id, self.research.pk)
+        self.assertEqual(order.research_node_id, self.node.pk)
+        self.assertEqual(
+            list(order.formula_details.values_list('formula_id', flat=True)),
+            [self.formula.pk])
+
+        detail = self.client.get(resp['Location'])
+        self.assertContains(detail, self.research.name)
+        self.assertContains(detail, '1 个配方版本')
+        edit = self.client.get(reverse('trial_order_edit', kwargs={'pk': order.pk}))
+        self.assertContains(edit, '1 个版本')

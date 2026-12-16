@@ -22,7 +22,7 @@ from app_trial_production.mixins import (
 from app_trial_production.models import ProductionOrder, TrialProductionConfig
 from app_trial_production.forms import (
     ProductionOrderForm, ProductionOrderUpdateForm, MoldRequirementRowFormSet,
-    OrderProcessParamsForm,
+    OrderProcessParamsForm, _coerce_pk,
 )
 from app_trial_production.services import ProductionOrderService
 from app_trial_production.utils.bom_merge import dose_row_skeleton
@@ -35,6 +35,20 @@ _ORDER_EXTRA_FIELDS = (
     'injection_temperature', 'injection_pretreatment',
     'customer_due_date',
 )
+
+
+def _posted_or_session_pk(post, session, key):
+    """隐藏域提交了就以提交值为准。空值、'None' 和非数字都视为没有关联。"""
+    if key in post:
+        return _coerce_pk(post.get(key))
+    return _coerce_pk(session.get(key))
+
+
+def _formula_project_lookup(research_project_id, project_id):
+    """同一实验单号按所属项目收窄。基础研究优先，避免商业项目 id 为空时串单。"""
+    if research_project_id:
+        return {'research_project_id': research_project_id}
+    return {'project_id': project_id}
 
 
 def _existing_process_params(order):
@@ -347,7 +361,9 @@ class ProductionOrderDetailView(TrialOrderViewAccessMixin, DetailView):
         if qs is None:
             qs = self.model.objects.all()
         return qs.select_related(
-            'project__material', 'project_node', 'process_profile',
+            'project__material', 'project_node',
+            'research_project', 'research_node',
+            'process_profile',
             'creator', 'production_base', 'extruder_operator', 'workflow_instance',
         ).prefetch_related(
             'formula_details__formula',
@@ -395,7 +411,8 @@ class ProductionOrderDetailView(TrialOrderViewAccessMixin, DetailView):
 
         # 配方信息
         formulas = list(LabFormula.objects.filter(
-            code=order.trial_code, project=order.project,
+            code=order.trial_code,
+            **_formula_project_lookup(order.research_project_id, order.project_id),
         ).select_related(
             'material_type', 'process',
         ).prefetch_related(
@@ -507,7 +524,10 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
             context['trial_code'] = initiate_data.get('trial_code', '')
             formulas = list(LabFormula.objects.filter(
                 code=initiate_data.get('trial_code', ''),
-                project_id=initiate_data.get('project_id'),
+                **_formula_project_lookup(
+                    _coerce_pk(initiate_data.get('research_project_id')),
+                    _coerce_pk(initiate_data.get('project_id')),
+                ),
             ).prefetch_related('bom_lines__raw_material__category').order_by('version'))
             context['trial_formulas'] = formulas
             context['formula_process_url'] = formula_process_url(formulas[0]) if formulas else ''
@@ -566,17 +586,12 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
 
     def form_valid(self, form):
         initiate_data = self.request.session.get('trial_initiate_data') or {}
-        trial_code = self.request.POST.get('trial_code') or initiate_data.get('trial_code', '')
-        project_id = self.request.POST.get('project_id') or initiate_data.get('project_id')
-        project_node_id = self.request.POST.get('project_node_id') or initiate_data.get('project_node_id')
-        research_project_id = (
-            self.request.POST.get('research_project_id')
-            or initiate_data.get('research_project_id')
-        )
-        research_node_id = (
-            self.request.POST.get('research_node_id')
-            or initiate_data.get('research_node_id')
-        )
+        post = self.request.POST
+        trial_code = post.get('trial_code') or initiate_data.get('trial_code', '')
+        project_id = _posted_or_session_pk(post, initiate_data, 'project_id')
+        project_node_id = _posted_or_session_pk(post, initiate_data, 'project_node_id')
+        research_project_id = _posted_or_session_pk(post, initiate_data, 'research_project_id')
+        research_node_id = _posted_or_session_pk(post, initiate_data, 'research_node_id')
 
         if project_id:
             from app_project.models import Project
@@ -597,8 +612,7 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
         # 构建配方明细
         formulas = list(LabFormula.objects.filter(
             code=trial_code,
-            **({'research_project_id': research_project_id} if research_project_id
-               else {'project_id': project_id}),
+            **_formula_project_lookup(research_project_id, project_id),
         ).order_by('version'))
 
         formula_details = []
@@ -697,7 +711,7 @@ class ProductionOrderUpdateView(TrialOrderWriteAccessMixin, UpdateView):
         # 配方信息（从订单的 trial_code + project 查找）
         formulas = list(LabFormula.objects.filter(
             code=order.trial_code,
-            project_id=order.project_id,
+            **_formula_project_lookup(order.research_project_id, order.project_id),
         ).prefetch_related('bom_lines__raw_material__category').order_by('version'))
         context['trial_formulas'] = formulas
 

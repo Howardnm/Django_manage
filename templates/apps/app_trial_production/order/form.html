@@ -42,8 +42,18 @@
     {% csrf_token %}
     {% if page_mode == 'create' and initiate_data %}
     <input type="hidden" name="trial_code" value="{{ initiate_data.trial_code }}">
+    {% if initiate_data.project_id %}
     <input type="hidden" name="project_id" value="{{ initiate_data.project_id }}">
+    {% endif %}
+    {% if initiate_data.project_node_id %}
     <input type="hidden" name="project_node_id" value="{{ initiate_data.project_node_id }}">
+    {% endif %}
+    {% if initiate_data.research_project_id %}
+    <input type="hidden" name="research_project_id" value="{{ initiate_data.research_project_id }}">
+    {% endif %}
+    {% if initiate_data.research_node_id %}
+    <input type="hidden" name="research_node_id" value="{{ initiate_data.research_node_id }}">
+    {% endif %}
     {% endif %}
     {% if page_mode == 'edit' %}
     <input type="hidden" name="quantity_planned" id="id_quantity_planned" value="{{ object.quantity_planned }}">
