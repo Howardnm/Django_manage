@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header d-print-none">
+    <div class="container-xl">
+        <div class="row g-2 align-items-center">
+            <div class="col">
+                <div class="page-pretitle">基础研究</div>
+                <h2 class="page-title">{{ project.name }} - 项目资料</h2>
+            </div>
+            <div class="col-auto ms-auto d-print-none">
+                <div class="btn-list">
+                    <a href="{% url 'basic_research_detail' project.id %}" class="btn btn-outline-secondary">
+                        <i class="ti ti-arrow-left me-1"></i>返回项目
+                    </a>
+                    {% if user_can_edit %}
+                    <button type="button" class="btn btn-primary"
+                            hx-get="{% url 'attachment:upload' ct_id project.pk %}{% if active_node_id %}?group_key={{ active_node_id }}{% endif %}"
+                            hx-target="#modal-attachment-upload .modal-content"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modal-attachment-upload">
+                        <i class="ti ti-upload me-1"></i>上传附件
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="page-body">
+    <div class="container-xl">
+
+        <div class="card mb-3">
+            <div class="card-header">
+                <h3 class="card-title">
+                    <i class="ti ti-files me-2"></i>通用项目资料
+                    <span class="badge bg-blue-lt ms-2">{{ general_files|length }}</span>
+                </h3>
+            </div>
+            {% if general_files %}
+            <div class="table-responsive">
+                <table class="table card-table table-vcenter">
+                    <thead>
+                        <tr>
+                            <th>文件名称</th>
+                            <th>分类</th>
+                            <th>版本</th>
+                            <th>大小</th>
+                            <th>上传时间</th>
+                            <th class="w-1"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for att in general_files %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'attachment:download' token=att.download_token %}" target="_blank" class="text-reset fw-bold">
+                                    <i class="{{ att.file_icon_class }} me-1"></i>{{ att.display_name }}
+                                </a>
+                            </td>
+                            <td><span class="badge bg-azure-lt">{{ att.category|default:"-" }}</span></td>
+                            <td class="text-muted">v{{ att.version }}</td>
+                            <td class="text-muted">{{ att.file_size|filesizeformat }}</td>
+                            <td class="text-muted">{{ att.uploaded_at|date:"Y-m-d H:i" }}</td>
+                            <td class="text-end text-nowrap">
+                                {% include 'apps/app_attachment/_cad_preview_button.html' %}
+                                {% if user_can_edit %}
+                                <button class="btn btn-sm btn-icon btn-ghost-danger"
+                                        hx-post="{% url 'attachment:delete' att.pk %}"
+                                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                                        hx-confirm="确定要删除此附件吗？"
+                                        hx-swap="none"
+                                        hx-target="body"
+                                        title="删除">
+                                    <i class="ti ti-trash"></i>
+                                </button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="card-body text-muted text-center py-4">暂无通用资料</div>
+            {% endif %}
+        </div>
+
+        {% for group in grouped_files %}
+        <div class="card mb-3">
+            <div class="card-header {{ group.node.status_css_class }} {% if group.node.status == 'TERMINATED' %}text-white{% endif %}">
+                <h3 class="card-title">
+                    {{ forloop.counter }}、{{ group.node.stage.name }}
+                    {% if group.node.round > 1 %}
+                        <span class="badge bg-secondary-lt ms-1">第{{ group.node.round }}轮</span>
+                    {% endif %}
+                    <small class="ms-2 fw-normal opacity-75">[{{ group.node.get_status_display }}]</small>
+                    <span class="badge bg-white-lt ms-2">{{ group.files|length }}</span>
+                </h3>
+            </div>
+            <div class="table-responsive">
+                <table class="table card-table table-vcenter">
+                    <thead>
+                        <tr>
+                            <th>文件名称</th>
+                            <th>分类</th>
+                            <th>版本</th>
+                            <th>大小</th>
+                            <th>上传时间</th>
+                            <th class="w-1"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for att in group.files %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'attachment:download' token=att.download_token %}" target="_blank" class="text-reset fw-bold">
+                                    <i class="{{ att.file_icon_class }} me-1"></i>{{ att.display_name }}
+                                </a>
+                            </td>
+                            <td><span class="badge bg-azure-lt">{{ att.category|default:"-" }}</span></td>
+                            <td class="text-muted">v{{ att.version }}</td>
+                            <td class="text-muted">{{ att.file_size|filesizeformat }}</td>
+                            <td class="text-muted">{{ att.uploaded_at|date:"Y-m-d H:i" }}</td>
+                            <td class="text-end text-nowrap">
+                                {% include 'apps/app_attachment/_cad_preview_button.html' %}
+                                {% if user_can_edit %}
+                                <button class="btn btn-sm btn-icon btn-ghost-danger"
+                                        hx-post="{% url 'attachment:delete' att.pk %}"
+                                        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                                        hx-confirm="确定要删除此附件吗？"
+                                        hx-swap="none"
+                                        hx-target="body"
+                                        title="删除">
+                                    <i class="ti ti-trash"></i>
+                                </button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% empty %}
+        <div class="card">
+            <div class="card-body text-muted text-center py-5">
+                <i class="ti ti-mood-empty fs-1 d-block mb-2 opacity-25"></i>
+                暂无节点关联资料
+            </div>
+        </div>
+        {% endfor %}
+
+    </div>
+</div>
+
+<div class="modal modal-blur fade" id="modal-attachment-upload" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">上传附件</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center py-4">
+                <span class="spinner-border spinner-border-sm text-secondary"></span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

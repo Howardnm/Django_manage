@@ -14,7 +14,7 @@ from app_basic_research.models import (
     ResearchCategory, ResearchProject, ResearchProjectNode,
 )
 from app_basic_research.utils.filters import ResearchProjectFilter
-from app_basic_research.mixins import BasicResearchAccessMixin
+from app_basic_research.mixins import BasicResearchAccessMixin, user_can_edit_research
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +45,7 @@ class ResearchProjectListView(BasicResearchAccessMixin, View):
     def get(self, request):
         # 自动探测 'manager' 并执行过滤
         base_qs = self.get_queryset().select_related(
-            'manager', 'current_stage',
+            'manager', 'current_stage', 'grade', 'category',
         ).prefetch_related('nodes').order_by('-created_at')
 
         filter_set = ResearchProjectFilter(request.GET, queryset=base_qs, request=request)
@@ -54,10 +54,17 @@ class ResearchProjectListView(BasicResearchAccessMixin, View):
         paginator = Paginator(queryset, 10)
         page_obj = paginator.get_page(request.GET.get('page'))
 
+        category_tabs = [{'value': '', 'label': '全部'}]
+        category_tabs.extend(
+            {'value': str(category.pk), 'label': category.name}
+            for category in ResearchCategory.objects.filter(is_active=True)
+        )
+
         return render(request, 'apps/app_basic_research/list.html', {
             'page_obj': page_obj,
             'filter': filter_set,
             'current_sort': request.GET.get('sort', ''),
+            'category_tabs': category_tabs,
         })
 
 
@@ -131,7 +138,7 @@ class ResearchProjectDetailView(BasicResearchAccessMixin, DetailView):
     context_object_name = 'project'
 
     queryset = ResearchProject.objects.select_related(
-        'manager', 'current_stage', 'category',
+        'manager', 'current_stage', 'category', 'grade',
     ).prefetch_related('nodes__stage')
 
     def get_object(self, queryset=None):
@@ -139,7 +146,90 @@ class ResearchProjectDetailView(BasicResearchAccessMixin, DetailView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['nodes'] = self.object.cached_nodes
+        project = self.object
+
+        from django.contrib.contenttypes.models import ContentType
+        from django.db.models import Count
+        from app_form_management.models import FormSubmission
+
+        project_ct = ContentType.objects.get_for_model(ResearchProject)
+        node_ct = ContentType.objects.get_for_model(ResearchProjectNode)
+
+        project_form_count = FormSubmission.objects.filter(
+            content_type=project_ct, object_id=project.pk,
+        ).count()
+
+        node_ids = list(project.nodes.values_list('pk', flat=True))
+        node_count_pairs = (
+            FormSubmission.objects
+            .filter(content_type=node_ct, object_id__in=node_ids)
+            .values_list('object_id')
+            .annotate(cnt=Count('id'))
+            .values_list('object_id', 'cnt')
+        ) if node_ids else []
+        node_form_counts = dict(node_count_pairs)
+
+        nodes = project.cached_nodes
+        for node in nodes:
+            node.form_count = node_form_counts.get(node.pk, 0)
+
+        context.update({
+            'nodes': nodes,
+            'total_form_count': project_form_count + sum(node_form_counts.values()),
+            'user_can_edit': user_can_edit_research(self.request, project),
+            'research_ct_id': project_ct.id,
+        })
+        return context
+
+
+class ResearchProjectFileView(BasicResearchAccessMixin, DetailView):
+    """项目资料总览：通用资料 + 按节点分组。"""
+    permission_required = 'app_basic_research.view_researchproject'
+    model = ResearchProject
+    template_name = 'apps/app_basic_research/detail/file_list.html'
+    context_object_name = 'project'
+
+    queryset = ResearchProject.objects.prefetch_related('nodes__stage')
+
+    def get_object(self, queryset=None):
+        return self.get_object_or_deny()
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        project = self.object
+
+        from django.contrib.contenttypes.models import ContentType
+        from app_attachment.models import Attachment
+
+        ct = ContentType.objects.get_for_model(ResearchProject)
+        attachments = Attachment.objects.filter(
+            content_type=ct, object_id=project.pk, is_deleted=False,
+        ).order_by('-uploaded_at')
+
+        nodes = project.cached_nodes
+        node_map = {f'node:{n.pk}': n for n in nodes}
+        node_index = {n.pk: i for i, n in enumerate(nodes)}
+        grouped_files = [{'node': n, 'files': []} for n in nodes]
+        general_files = []
+        for att in attachments:
+            node = node_map.get(att.group_key)
+            if node is not None:
+                grouped_files[node_index[node.pk]]['files'].append(att)
+            else:
+                general_files.append(att)
+        grouped_files = [g for g in grouped_files if g['files']]
+
+        active = next(
+            (n for n in nodes if n.status in ('PENDING', 'DOING', 'PAUSED')),
+            None,
+        )
+        context.update({
+            'grouped_files': grouped_files,
+            'general_files': general_files,
+            'ct_id': ct.id,
+            'active_node_id': f'node:{active.pk}' if active else '',
+            'user_can_edit': user_can_edit_research(self.request, project),
+        })
         return context
 
 

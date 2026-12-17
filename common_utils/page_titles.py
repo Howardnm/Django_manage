@@ -78,6 +78,8 @@ PAGE_TITLES = {
     # 基础研究
     'basic_research_list': '基础研究项目管理',
     'basic_research_detail': '{project.name}',
+    'basic_research_form_list': '{project.name}',
+    'basic_research_file_list': '{project.name}',
     'basic_research_edit': '编辑基础研究项目: {form.instance.name}',
     'basic_research_create': '新建基础研究项目',
     'basic_research_formula_process': '{project.name}',

@@ -14,6 +14,8 @@ from django.middleware.csrf import get_token
 
 from .models import FormTemplate, FormSubmission
 from app_workflow.models import WorkflowDefinition
+from app_basic_research.mixins import BasicResearchAccessMixin, user_can_edit_research
+from app_basic_research.models import ResearchProject, ResearchProjectNode
 from app_project.models import Project, ProjectNode
 from app_project.mixins import ProjectAccessMixin
 from .mixins import FormManagementAccessMixin
@@ -178,8 +180,19 @@ class FormSubmissionCreateView(FormManagementAccessMixin, View):
         return None
 
     def _check_target_access(self, obj):
-        """验证用户对目标对象的访问权限（仅项目负责人可将表单关联到项目/项目节点）"""
+        """验证用户对目标对象的访问权限。
+
+        商业项目仍仅负责人可绑定。基础研究走后台 edit_mode，不写死负责人。
+        """
+        from app_basic_research.models import ResearchProject, ResearchProjectNode
         from app_project.models import Project, ProjectNode
+        if isinstance(obj, ResearchProject):
+            if user_can_edit_research(self.request, obj):
+                return
+            raise PermissionDenied("您没有权限将表单关联到该基础研究项目")
+        if isinstance(obj, ResearchProjectNode):
+            self._check_target_access(obj.project)
+            return
         if self.request.user.is_superuser:
             return
         if isinstance(obj, Project):
@@ -864,15 +877,21 @@ class FormCreateWizardView(FormManagementAccessMixin, View):
                 initial_module_label = cfg.label if cfg else ''
                 try:
                     obj = target_model.objects.get(pk=int(initial_entity_pk))
-                    # 项目/项目节点预绑定仅限负责人可用，否则清除预绑定（仍可创建独立表单）
+                    # 无绑定权则清除预填（仍可创建独立表单）。
+                    # 商业项目仅负责人；基础研究走后台 edit_mode。
+                    from app_basic_research.models import ResearchProject, ResearchProjectNode
                     from app_project.models import Project, ProjectNode
-                    if isinstance(obj, (Project, ProjectNode)):
+                    if isinstance(obj, (ResearchProject, ResearchProjectNode)):
+                        research = obj if isinstance(obj, ResearchProject) else obj.project
+                        allowed = user_can_edit_research(request, research)
+                    elif isinstance(obj, (Project, ProjectNode)):
                         proj = obj if isinstance(obj, Project) else obj.project
-                        if not (request.user.is_superuser or proj.manager_id == request.user.pk):
-                            initial_module = ''
-                            initial_entity_pk = ''
-                        else:
-                            initial_entity_label = cfg.display(obj) if cfg else str(obj)
+                        allowed = request.user.is_superuser or proj.manager_id == request.user.pk
+                    else:
+                        allowed = True
+                    if not allowed:
+                        initial_module = ''
+                        initial_entity_pk = ''
                     else:
                         initial_entity_label = cfg.display(obj) if cfg else str(obj)
                 except Exception:
@@ -1037,4 +1056,54 @@ class ProjectFormListView(ProjectAccessMixin, View):
             'project': project,
             'grouped_list': grouped_list,
             'project_submissions': project_submissions,
+        })
+
+
+class ResearchFormListView(BasicResearchAccessMixin, View):
+    """查看基础研究项目下所有关联的表单提交（按节点分组）"""
+    permission_required = 'app_basic_research.view_researchproject'
+
+    def get(self, request, pk):
+        project = get_object_or_404(
+            ResearchProject.objects.prefetch_related('nodes__stage'),
+            pk=pk,
+        )
+        self.check_object_permission(project)
+
+        project_ct = ContentType.objects.get_for_model(ResearchProject)
+        node_ct = ContentType.objects.get_for_model(ResearchProjectNode)
+
+        node_ids = list(project.nodes.values_list('pk', flat=True))
+
+        node_submissions = list(
+            FormSubmission.objects
+            .filter(content_type=node_ct, object_id__in=node_ids)
+            .select_related('template', 'workflow_instance', 'submitted_by')
+            .order_by('-created_at')
+        )
+
+        project_submissions = list(
+            FormSubmission.objects
+            .filter(content_type=project_ct, object_id=project.pk)
+            .select_related('template', 'workflow_instance', 'submitted_by')
+            .order_by('-created_at')
+        )
+
+        grouped = {}
+        for sub in node_submissions:
+            grouped.setdefault(sub.object_id, []).append(sub)
+
+        grouped_list = []
+        for node in project.cached_nodes:
+            if node.pk in grouped:
+                grouped_list.append({
+                    'node': node,
+                    'submissions': grouped[node.pk],
+                })
+
+        return render(request, 'apps/app_form_management/research_form_list.html', {
+            'project': project,
+            'grouped_list': grouped_list,
+            'project_submissions': project_submissions,
+            'user_can_edit': user_can_edit_research(request, project),
         })

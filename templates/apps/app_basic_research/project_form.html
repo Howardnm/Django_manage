@@ -72,6 +72,15 @@
                 </div>
                 {% endif %}
 
+                <div class="mb-3">
+                    <label class="form-label">项目等级</label>
+                    {{ form.grade }}
+                    {% if form.grade.errors %}
+                        <div class="invalid-feedback d-block">{{ form.grade.errors.0 }}</div>
+                    {% endif %}
+                    <small class="form-hint">在后台「基础研究项目等级」里维护，可以不选。</small>
+                </div>
+
                 <!-- 项目名称 -->
                 <div class="mb-3">
                     <label class="form-label required">项目名称</label>

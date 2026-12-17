@@ -9,6 +9,7 @@ from django.test import Client
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 
+from app_basic_research.models import ResearchCategory, ResearchProject, ResearchProjectNode, ResearchStage
 from app_form_management.models import FormSubmission, FormTemplate
 from app_form_management.registry import resolve_form_target
 from app_project.models import Project
@@ -46,6 +47,36 @@ class ResolveFormTargetTest(TestCase):
         self.assertEqual(display, '某某新品项目')
         self.assertIsNotNone(url)
         self.assertIn(f'/project/{self.project.pk}', url)
+
+    def test_research_project_association_resolves_module_content_url(self):
+        """关联 ResearchProject 时返回基础研究标签、项目名称、详情链接。"""
+        category = ResearchCategory.objects.create(name='材料机理')
+        research = ResearchProject.objects.create(
+            name='某某基础研究', manager=self.user, category=category,
+        )
+        s = self._submission(research)
+        module, display, url = resolve_form_target(s)
+        self.assertEqual(module, '基础研究项目')
+        self.assertEqual(display, '某某基础研究')
+        self.assertIsNotNone(url)
+        self.assertIn(f'/research/{research.pk}', url)
+
+    def test_research_node_association_resolves_stage_and_project_url(self):
+        """关联 ResearchProjectNode 时展示阶段与轮次，并链回项目详情。"""
+        category = ResearchCategory.objects.create(name='工艺探索')
+        research = ResearchProject.objects.create(
+            name='节点研究', manager=self.user, category=category,
+        )
+        stage = ResearchStage.objects.create(category=category, name='配方探索')
+        node = ResearchProjectNode.objects.create(
+            project=research, stage=stage, order=1,
+        )
+        s = self._submission(node)
+        module, display, url = resolve_form_target(s)
+        self.assertEqual(module, '基础研究节点')
+        self.assertEqual(display, '节点研究 — 配方探索 (第1轮)')
+        self.assertIsNotNone(url)
+        self.assertIn(f'/research/{research.pk}', url)
 
 
 class FormListViewsRegressionTest(TestCase):

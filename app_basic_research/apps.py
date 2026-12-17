@@ -40,4 +40,31 @@ class AppBasicResearchConfig(AppConfig):
                 ('OTHER', '其他文件'),
             ],
             folder_id_resolver=lambda p: str(p.pk),
+            group_field='node_id',
+            group_label='关联研究节点',
+            write_requires_edit_permission=True,
+            group_choices_resolver=lambda project: [
+                (
+                    f'node:{n.pk}',
+                    n.stage.name + (f' (第{n.round}轮)' if n.round > 1 else ''),
+                )
+                for n in project.nodes.select_related('stage').order_by('order')
+            ],
         ))
+
+        from django.urls import reverse
+        from app_workflow.utils import related_object_router
+        from app_basic_research.models import ResearchProjectNode
+
+        related_object_router.register(
+            ResearchProject,
+            url_resolver=lambda obj: reverse('basic_research_detail', kwargs={'pk': obj.pk}),
+            display_name_resolver=lambda obj: obj.name,
+            person_resolver=lambda obj: obj.manager,
+        )
+        related_object_router.register(
+            ResearchProjectNode,
+            url_resolver=lambda obj: reverse('basic_research_detail', kwargs={'pk': obj.project_id}),
+            display_name_resolver=lambda obj: str(obj),
+            person_resolver=lambda obj: obj.project.manager,
+        )

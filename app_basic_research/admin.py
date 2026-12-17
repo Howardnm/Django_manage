@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import ResearchCategory, ResearchProject, ResearchProjectNode, ResearchStage
+from .models import ResearchCategory, ResearchGrade, ResearchProject, ResearchProjectNode, ResearchStage
 
 
 class ResearchStageInline(admin.TabularInline):
@@ -29,13 +29,21 @@ class ResearchProjectNodeInline(admin.TabularInline):
     ordering = ('order',)
 
 
+@admin.register(ResearchGrade)
+class ResearchGradeAdmin(admin.ModelAdmin):
+    list_display = ('name', 'factor', 'order', 'is_active')
+    list_filter = ('is_active',)
+    search_fields = ('name',)
+    list_editable = ('factor', 'order', 'is_active')
+
+
 @admin.register(ResearchProject)
 class ResearchProjectAdmin(admin.ModelAdmin):
     list_display = (
-        'code', 'name', 'category', 'manager', 'current_stage',
+        'code', 'name', 'category', 'grade', 'manager', 'current_stage',
         'progress_percent', 'is_terminated', 'created_at',
     )
-    list_filter = ('category', 'is_terminated', 'created_at', 'manager')
+    list_filter = ('category', 'grade', 'is_terminated', 'created_at', 'manager')
     search_fields = ('name', 'code', 'manager__username', 'description')
     readonly_fields = (
         'code', 'created_at', 'current_stage', 'progress_percent',
@@ -44,7 +52,7 @@ class ResearchProjectAdmin(admin.ModelAdmin):
     inlines = [ResearchProjectNodeInline]
 
     fieldsets = (
-        ('基本信息', {'fields': ('name', 'code', 'category', 'manager', 'description')}),
+        ('基本信息', {'fields': ('name', 'code', 'category', 'grade', 'manager', 'description')}),
         ('进度概览 (自动更新)', {
             'fields': (
                 'current_stage', 'progress_percent', 'is_terminated',

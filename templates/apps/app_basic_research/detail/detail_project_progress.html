@@ -2,6 +2,15 @@
     <div class="card-header d-flex justify-content-between align-items-center">
         <h3 class="card-title">执行进度追踪</h3>
         <div class="btn-list">
+            <a href="{% url 'basic_research_form_list' project.pk %}" class="btn btn-outline-info btn-sm">
+                <i class="ti ti-forms me-1"></i>查看全部表单
+                {% if total_form_count %}
+                <span class="badge bg-info-lt ms-1">{{ total_form_count }}</span>
+                {% endif %}
+            </a>
+            <a href="{% url 'basic_research_file_list' project.pk %}" class="btn btn-outline-purple btn-sm">
+                <i class="ti ti-files me-1"></i>查看全部资料
+            </a>
             <a href="{% url 'basic_research_formula_process' project.pk %}" class="btn btn-outline-teal btn-sm">
                 <i class="ti ti-flask me-1"></i>查看配方
             </a>
@@ -55,7 +64,7 @@
                     {% endif %}
 
                     <!-- 按钮组 -->
-                    <div class="mt-2 btn-list">
+                    <div class="mt-2 btn-list d-flex">
                         {% if node.can_update_status %}
                             <button class="btn btn-sm btn-outline-secondary"
                                     data-bs-toggle="modal"
@@ -86,6 +95,25 @@
                                     <i class="ti ti-plus me-1"></i>新增配方
                                 </button>
                             </form>
+                        {% endif %}
+
+                        {% if node.can_manage_content and user_can_edit %}
+                        <a href="{% url 'form_create_wizard' %}?module=research-node&entity={{ node.pk }}"
+                           class="btn btn-sm btn-outline-info ms-auto">
+                            <i class="ti ti-forms me-1"></i>创建表单
+                            {% if node.form_count %}
+                            <span class="badge bg-info-lt ms-1">{{ node.form_count }}</span>
+                            {% endif %}
+                        </a>
+                        {% if research_ct_id %}
+                        <button class="btn btn-sm btn-outline-purple"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modal-generic"
+                                hx-get="{% url 'attachment:upload' research_ct_id project.pk %}?group_key=node:{{ node.pk }}"
+                                hx-target="#modal-content-placeholder">
+                            <i class="ti ti-upload me-1"></i>上传资料
+                        </button>
+                        {% endif %}
                         {% endif %}
                     </div>
                 </li>

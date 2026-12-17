@@ -1,3 +1,4 @@
+from app_basic_research.models import ResearchProject, ResearchProjectNode
 from app_project.models import Project, ProjectNode
 from app_workflow.utils import related_object_router
 
@@ -27,6 +28,16 @@ class ProjectNodeTarget(ProjectNode):
         proxy = True
 
 
+class ResearchProjectTarget(ResearchProject):
+    class Meta:
+        proxy = True
+
+
+class ResearchProjectNodeTarget(ResearchProjectNode):
+    class Meta:
+        proxy = True
+
+
 # 别名 → TargetConfig（扩展只需新增一条记录）
 _TARGET_REGISTRY = {
     'project': TargetConfig(
@@ -38,6 +49,16 @@ _TARGET_REGISTRY = {
         model=ProjectNodeTarget,
         label='项目节点',
         display=lambda obj: f'{obj.project.name} — {obj.get_stage_display()} (第{obj.round}轮)',
+    ),
+    'research': TargetConfig(
+        model=ResearchProjectTarget,
+        label='基础研究项目',
+        display=lambda obj: obj.name,
+    ),
+    'research-node': TargetConfig(
+        model=ResearchProjectNodeTarget,
+        label='基础研究节点',
+        display=lambda obj: f'{obj.project.name} — {obj.stage.name} (第{obj.round}轮)',
     ),
 }
 
