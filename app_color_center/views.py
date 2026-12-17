@@ -5,6 +5,7 @@ from itertools import groupby
 from urllib.parse import urlencode
 
 from django.db import transaction
+from django.db.models import Case, IntegerField, Value, When
 from django.http import JsonResponse
 from django.views.generic import ListView, View
 from django.shortcuts import render, redirect, get_object_or_404
@@ -288,7 +289,9 @@ class TaskListView(ColorCenterAccessMixin, ListView):
             status__in=[ProductionOrder.Status.EXTRUDING,
                         ProductionOrder.Status.INJECTION_MOLDING,
                         ProductionOrder.Status.TESTING],
-        ).select_related('project', 'creator').distinct()
+        ).select_related(
+            'project', 'creator', 'production_base', 'color_task',
+        ).distinct()
         from app_color_center.filters import ColorTaskFilter
         self.filter = ColorTaskFilter(self.request.GET, queryset=qs)
         qs = self.filter.qs
@@ -302,7 +305,16 @@ class TaskListView(ColorCenterAccessMixin, ListView):
             qs = qs.filter(color_task__status=status_param)
 
         if not self.request.GET.get('sort'):
-            qs = qs.order_by('-created_at')
+            qs = qs.annotate(
+                _status_rank=Case(
+                    When(color_task__status=ColorMatchingTask.Status.PENDING, then=Value(0)),
+                    When(color_task__status=ColorMatchingTask.Status.IN_PROGRESS, then=Value(1)),
+                    When(color_task__status=ColorMatchingTask.Status.COMPLETED, then=Value(2)),
+                    When(color_task__status=ColorMatchingTask.Status.NOT_REQUIRED, then=Value(3)),
+                    default=Value(9),
+                    output_field=IntegerField(),
+                ),
+            ).order_by('_status_rank', 'created_at')
         return qs
 
     def get_context_data(self, **kwargs):
