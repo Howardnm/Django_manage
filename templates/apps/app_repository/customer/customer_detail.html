@@ -81,7 +81,7 @@
 
                         <div class="mt-4">
                             <div class="subheader mb-2" style="color:#000;font-weight:700;">客户简介</div>
-                            {% if customer.description %}<span class="badge rounded-pill bg-cyan-lt text-wrap text-start">{{ customer.description }}</span>{% else %}<span class="badge rounded-pill bg-secondary-lt">暂无描述</span>{% endif %}
+                            {% if customer.description %}<div class="text-body" style="white-space: pre-wrap;">{{ customer.description }}</div>{% else %}<div class="text-secondary">暂无描述</div>{% endif %}
                         </div>
                     </div>
                 </div>
