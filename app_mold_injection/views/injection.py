@@ -1,6 +1,6 @@
 import logging
 
-from django.db.models import Count
+from django.db.models import Case, Count, IntegerField, Value, When
 from django.views.generic import ListView, DetailView, View
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -88,10 +88,12 @@ class InjectionTaskListView(InjectionTaskAccessMixin, ListView):
             qs = self.model.objects.all()
         qs = qs.select_related(
             'production_order', 'production_order__project',
+            'production_order__production_base',
         ).prefetch_related(
             'mold_requirements__mold',
         ).annotate(
-            mold_count=Count('mold_requirements'),
+            mold_count=Count('mold_requirements', distinct=True),
+            formula_count=Count('production_order__formula_details', distinct=True),
         )
         self.filter = InjectionTaskFilter(self.request.GET, queryset=qs)
         qs = self.filter.qs
@@ -102,7 +104,14 @@ class InjectionTaskListView(InjectionTaskAccessMixin, ListView):
             qs = qs.filter(status=status_param)
 
         if not self.request.GET.get('sort'):
-            qs = qs.order_by('-created_at')
+            qs = qs.annotate(
+                _status_rank=Case(
+                    When(status=InjectionTask.Status.PENDING, then=Value(0)),
+                    When(status=InjectionTask.Status.COMPLETED, then=Value(1)),
+                    default=Value(9),
+                    output_field=IntegerField(),
+                ),
+            ).order_by('_status_rank', 'created_at')
         return qs
 
     def get_context_data(self, **kwargs):

@@ -4,7 +4,7 @@ from django.views.generic import ListView, DetailView, View
 from django.shortcuts import redirect, render, get_object_or_404
 from django.contrib import messages
 from django.db import models
-from django.db.models import Count, OuterRef, Subquery
+from django.db.models import Case, Count, OuterRef, Subquery, Value, When
 from app_material_testing.mixins import TestingAccessMixin
 from app_material_testing.models import TestingTask, TrialTestResult
 from app_material_testing.services import TestingTaskService
@@ -42,7 +42,8 @@ class TestingTaskListView(TestingAccessMixin, ListView):
         ).values('production_order_id').annotate(
             _count=Count('id')).values('_count')
         qs = qs.select_related(
-            'production_order', 'production_order__project', 'assigned_to',
+            'production_order', 'production_order__project',
+            'production_order__production_base', 'assigned_to',
         ).prefetch_related('test_items').annotate(
             test_item_count=Count('test_items'),
             formula_count=Subquery(formula_count_sub, output_field=models.IntegerField()),
@@ -59,7 +60,16 @@ class TestingTaskListView(TestingAccessMixin, ListView):
             qs = qs.filter(status=status_param)
 
         if not self.request.GET.get('sort'):
-            qs = qs.order_by('-created_at')
+            qs = qs.annotate(
+                _status_rank=Case(
+                    When(status=TestingTask.Status.PENDING, then=Value(0)),
+                    When(status=TestingTask.Status.IN_PROGRESS, then=Value(1)),
+                    When(status=TestingTask.Status.COMPLETED, then=Value(2)),
+                    When(status=TestingTask.Status.RESULTS_WRITTEN_BACK, then=Value(3)),
+                    default=Value(9),
+                    output_field=models.IntegerField(),
+                ),
+            ).order_by('_status_rank', 'created_at')
         return qs
 
     def get_context_data(self, **kwargs):
