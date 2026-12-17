@@ -1,6 +1,6 @@
 import logging
 
-from django.db.models import Case, F, IntegerField, Value, When
+from django.db.models import Case, Count, F, IntegerField, Value, When
 from django.views.generic import ListView, View
 from django.shortcuts import redirect, get_object_or_404
 from django.contrib import messages
@@ -28,7 +28,10 @@ class ExtrusionTaskListView(ExtrusionTaskAccessMixin, ListView):
             qs = self.model.objects.all()
         qs = qs.select_related(
             'production_order', 'production_order__project',
+            'production_order__production_base',
             'operator',
+        ).annotate(
+            formula_count=Count('production_order__formula_details'),
         ).filter(
             production_order__extrusion_scheduled_date__isnull=False,
             production_order__status__in=[
