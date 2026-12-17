@@ -4,27 +4,24 @@
     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
 </div>
 
-<!-- hx-post 指向 update 路径 -->
-<form hx-post="{% url 'basic_research_node_update' node.id %}" hx-swap="none">
+<form hx-post="{% url 'basic_research_node_update' node.id %}"
+      hx-target="#modal-content-placeholder"
+      hx-swap="innerHTML">
     {% csrf_token %}
     <div class="modal-body">
         <div class="mb-3">
             <label class="form-label">状态</label>
-            <select name="status" class="form-select">
-                <!-- 循环 View 传过来的 choices -->
-                {% for code, label in status_choices %}
-                    <!-- 过滤掉特殊状态 -->
-                    {% if code != 'FAILED' and code != 'TERMINATED' %}
-                        <option value="{{ code }}" {% if node.status == code %}selected{% endif %}>
-                            {{ label }}
-                        </option>
-                    {% endif %}
-                {% endfor %}
-            </select>
+            {{ form.status }}
+            {% for error in form.status.errors %}
+                <div class="invalid-feedback d-block">{{ error }}</div>
+            {% endfor %}
         </div>
         <div class="mb-3">
             <label class="form-label">备注</label>
-            <textarea name="remark" class="form-control" rows="3">{{ node.remark|default:'' }}</textarea>
+            {{ form.remark }}
+            {% for error in form.remark.errors %}
+                <div class="invalid-feedback d-block">{{ error }}</div>
+            {% endfor %}
         </div>
     </div>
     <div class="modal-footer">

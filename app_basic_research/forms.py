@@ -41,11 +41,29 @@ class ResearchProjectNodeUpdateForm(TablerFormMixin, forms.ModelForm):
         fields = ['status', 'remark']
         widgets = {
             'status': forms.Select(attrs={'class': 'form-select'}),
-            'remark': forms.Textarea(attrs={'class': 'form-control', 'rows': 12, 'placeholder': '填写备注信息...'}),
+            'remark': forms.Textarea(attrs={'class': 'form-control', 'rows': 3, 'placeholder': '状态为已完成时必填。'}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # 【修复】如果节点状态是 FAILED，则禁止修改状态，只允许修改备注
-        if self.instance and self.instance.status == 'FAILED':
+        hidden = {'FAILED', 'TERMINATED'}
+        current = self.instance.status if self.instance and self.instance.pk else None
+        if current in hidden:
+            self.fields['status'].choices = [
+                (value, label) for value, label in ResearchProjectNode.STATUS_CHOICES if value == current
+            ]
             self.fields['status'].disabled = True
+        else:
+            self.fields['status'].choices = [
+                (value, label) for value, label in ResearchProjectNode.STATUS_CHOICES if value not in hidden
+            ]
+
+    def clean(self):
+        cleaned = super().clean()
+        status = cleaned.get('status')
+        remark = (cleaned.get('remark') or '').strip()
+        if status == 'DONE' and not remark:
+            self.add_error('remark', '状态为已完成时必须填写备注')
+        elif 'remark' in cleaned:
+            cleaned['remark'] = remark
+        return cleaned

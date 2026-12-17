@@ -252,7 +252,8 @@ class ResearchProjectNodeUpdateView(BasicResearchObjectView):
     def get(self, request, pk):
         node = get_object_or_404(ResearchProjectNode, pk=pk)
         self.check_object_permission(node.project)
-        return render(request, self.template_name, {'node': node, 'status_choices': ResearchProjectNode.STATUS_CHOICES})
+        form = ResearchProjectNodeUpdateForm(instance=node)
+        return render(request, self.template_name, {'node': node, 'form': form})
 
     def post(self, request, pk):
         node = get_object_or_404(ResearchProjectNode, pk=pk)
@@ -265,7 +266,7 @@ class ResearchProjectNodeUpdateView(BasicResearchObjectView):
         if form.is_valid():
             form.save()
             return HttpResponse(status=204, headers={'HX-Refresh': 'true'})
-        return render(request, self.template_name, {'node': node, 'status_choices': ResearchProjectNode.STATUS_CHOICES, 'form': form})
+        return render(request, self.template_name, {'node': node, 'form': form})
 
 class ResearchNodeFailedView(BasicResearchObjectView):
     template_name = 'apps/app_basic_research/detail/modal_box/_project_progress_failed.html'
