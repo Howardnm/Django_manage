@@ -26,25 +26,14 @@ class ResearchCategory(models.Model):
 class ResearchStage(models.Model):
     """阶段定义。挂在分类下，后台可增删改。"""
 
-    category = models.ForeignKey(
-        ResearchCategory, on_delete=models.CASCADE,
-        related_name='stages', verbose_name="所属分类",
-    )
+    category = models.ForeignKey(ResearchCategory, on_delete=models.CASCADE, related_name='stages', verbose_name="所属分类")
     name = models.CharField("阶段名称", max_length=100)
     order = models.PositiveIntegerField("排序", default=0)
     description = models.TextField("描述", blank=True)
     is_active = models.BooleanField("启用", default=True, help_text="关闭后不再出现在新建项目中")
-    allows_iteration = models.BooleanField(
-        "允许迭代", default=False,
-        help_text="失败后自动插入同一阶段的下一轮",
-    )
-    counts_progress = models.BooleanField(
-        "计入进度", default=True, help_text="是否计入项目进度分母",
-    )
-    allows_formula = models.BooleanField(
-        "允许配方", default=False,
-        help_text="出现在配方过程页，并能从该节点新建配方",
-    )
+    allows_iteration = models.BooleanField("允许迭代", default=False, help_text="失败后自动插入同一阶段的下一轮")
+    counts_progress = models.BooleanField("计入进度", default=True, help_text="是否计入项目进度分母")
+    allows_formula = models.BooleanField("允许配方", default=False, help_text="出现在配方过程页，并能从该节点新建配方")
 
     class Meta:
         verbose_name = "基础研究阶段"
@@ -59,33 +48,17 @@ class ResearchProject(models.Model):
     """基础研究项目。"""
 
     name = models.CharField("项目名称", max_length=100)
-    code = models.CharField(
-        "项目编号", max_length=50, unique=True, blank=True,
-        help_text="自动生成，如：RP20231001-01",
-    )
-    manager = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, verbose_name="项目负责人",
-    )
+    code = models.CharField("项目编号", max_length=50, unique=True, blank=True, help_text="自动生成，如：RP20231001-01")
+    manager = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, verbose_name="项目负责人")
     description = models.TextField("项目背景/描述", blank=True)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
 
-    category = models.ForeignKey(
-        ResearchCategory, on_delete=models.PROTECT,
-        related_name='projects', verbose_name="基础研究分类",
-        help_text="创建后不可修改",
-    )
+    category = models.ForeignKey(ResearchCategory, on_delete=models.PROTECT, related_name='projects', verbose_name="基础研究分类", help_text="创建后不可修改")
 
-    current_stage = models.ForeignKey(
-        ResearchStage, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='current_projects', verbose_name="当前阶段",
-        help_text="由节点信号自动回写",
-    )
+    current_stage = models.ForeignKey(ResearchStage, on_delete=models.SET_NULL, null=True, blank=True, related_name='current_projects', verbose_name="当前阶段", help_text="由节点信号自动回写")
     progress_percent = models.PositiveIntegerField("进度百分比", default=0)
     is_terminated = models.BooleanField("是否终止", default=False)
-    latest_remark = models.CharField(
-        "最新进展", max_length=200, blank=True,
-        help_text="自动同步当前活跃节点的备注",
-    )
+    latest_remark = models.CharField("最新进展", max_length=200, blank=True, help_text="自动同步当前活跃节点的备注")
 
     class Meta:
         verbose_name = "基础研究项目"
@@ -159,18 +132,11 @@ class ResearchProjectNode(models.Model):
     ]
     INACTIVE_STATUSES = ('DONE', 'PAUSED', 'TERMINATED', 'FAILED')
 
-    project = models.ForeignKey(
-        ResearchProject, on_delete=models.CASCADE, related_name='nodes',
-    )
-    stage = models.ForeignKey(
-        ResearchStage, on_delete=models.PROTECT,
-        related_name='nodes', verbose_name="阶段",
-    )
+    project = models.ForeignKey(ResearchProject, on_delete=models.CASCADE, related_name='nodes')
+    stage = models.ForeignKey(ResearchStage, on_delete=models.PROTECT, related_name='nodes', verbose_name="阶段")
     round = models.PositiveIntegerField("轮次", default=1)
     order = models.IntegerField("排序权重", default=0)
-    status = models.CharField(
-        "状态", max_length=10, choices=STATUS_CHOICES, default='PENDING',
-    )
+    status = models.CharField("状态", max_length=10, choices=STATUS_CHOICES, default='PENDING')
     updated_at = models.DateTimeField("更新时间", auto_now=True)
     remark = models.TextField("备注/批注", blank=True, null=True)
 
