@@ -308,6 +308,15 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
         if selected_formula:
             test_result_tabs, has_test_results = self._build_test_result_tabs(selected_formula)
 
+        # 均值回写同时是手动录入入口。关联了排产工单即可进入，不要求该工单已有测试任务
+        # 或已回写结果。实验单号为空时地址无法生成，不显示。
+        show_mean_writeback = False
+        if selected_formula and selected_formula.code:
+            has_linked_order = ProductionOrderFormulaDetail.objects.filter(
+                formula_id=selected_formula.pk,
+            ).exists()
+            show_mean_writeback = has_linked_order or len(test_result_tabs) > 1
+
         # 对比矩阵 (全局对比用全阶段配方，单tab对比用当前tab) → DRF 序列化为 JSON 数据契约
         compare_formulas = all_stage_formulas if global_compare else active_formulas
         compare_data = None
@@ -387,6 +396,7 @@ class ProjectFormulaProcessView(ProjectAccessMixin, DetailView):
             'selected_formula': selected_formula,
             'test_result_tabs': test_result_tabs,
             'has_test_results': has_test_results,
+            'show_mean_writeback': show_mean_writeback,
             'compare_mode': compare_mode,
             'global_compare': global_compare,
             'compare_data': compare_data,

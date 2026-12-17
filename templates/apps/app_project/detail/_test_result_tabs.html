@@ -1,19 +1,23 @@
 {# 测试结果（含手动录入 + 各工单回写） — 用于 _test_result_tabs.html include #}
-{% if has_test_results %}
+{% if has_test_results or show_mean_writeback %}
 <div class="card card-sm mb-2" id="test-result-card">
     <div class="card-header bg-purple-lt py-1 d-flex justify-content-between align-items-center">
         <h3 class="card-title text-purple mb-0"><i class="ti ti-flask me-2"></i>测试结果</h3>
-        {% if formula and test_result_tabs|length > 1 %}
+        {% if show_mean_writeback or test_result_tabs|length > 1 %}
         <div class="btn-list">
+            {% if show_mean_writeback %}
             <a href="{% if mean_writeback_url %}{{ mean_writeback_url }}{% else %}{% url 'project_formula_mean_writeback' project.pk formula.code %}{% endif %}"
                class="btn btn-sm btn-outline-purple">
                 <i class="ti ti-calculator me-1"></i>均值回写
             </a>
+            {% endif %}
+            {% if formula and test_result_tabs|length > 1 %}
             <button type="button" id="btn-test-return"
                     class="btn btn-sm btn-outline-warning" disabled title="请先选择工单"
                     data-csrf="{{ csrf_token }}">
                 <i class="ti ti-arrow-back-up me-1"></i>测试退回
             </button>
+            {% endif %}
         </div>
         {% endif %}
     </div>

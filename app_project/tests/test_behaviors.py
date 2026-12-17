@@ -612,6 +612,71 @@ class MeanWritebackTests(TestCase):
         self.assertIsNone(self._manual_value(self.tc_manual))
 
 
+class FormulaProcessMeanWritebackButtonTests(TestCase):
+    """配方过程页的均值回写按钮：关联了工单即可显示，不要求已有测试任务。"""
+
+    def setUp(self):
+        self.user = User.objects.create_superuser(
+            username='wb_btn', email='wb_btn@test.local', password='x')
+        self.project = Project.objects.create(name='项目按钮', manager=self.user)
+        self.node = self.project.nodes.get(stage=ProjectStage.RND, round=1)
+        self.mt = MaterialType.objects.create(name='PA6')
+        self.formula = LabFormula.objects.create(
+            code='T-7000', name='配方', material_type=self.mt,
+            project=self.project, project_node=self.node,
+            creator=self.user, version=1)
+        self.client.force_login(self.user)
+
+    def _page(self):
+        return self.client.get(reverse(
+            'project_formula_process', kwargs={'pk': self.project.pk},
+        ))
+
+    def _writeback_url(self):
+        return reverse('project_formula_mean_writeback', kwargs={
+            'pk': self.project.pk, 'formula_code': self.formula.code,
+        })
+
+    def test_button_shows_when_linked_order_has_no_testing_task(self):
+        """关联排产工单但没有测试任务、也没有测试结果时，仍显示均值回写。"""
+        order = ProductionOrder.objects.create(
+            code='TP-7000', trial_code=self.formula.code, creator=self.user)
+        ProductionOrderFormulaDetail.objects.create(
+            production_order=order, formula=self.formula, planned_quantity=10)
+
+        resp = self._page()
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '均值回写')
+        self.assertContains(resp, self._writeback_url())
+        self.assertNotContains(resp, '测试退回')
+        self.assertFalse(TestingTask.objects.filter(production_order=order).exists())
+
+    def test_button_hidden_without_linked_order_or_results(self):
+        resp = self._page()
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, '均值回写')
+
+    def test_button_still_shows_when_order_results_exist(self):
+        """已有工单回写结果时按钮保持显示，测试退回也仍在。"""
+        category = MetricCategory.objects.create(name='力学', order=1)
+        config = TestConfig.objects.create(
+            category=category, name='拉伸强度', standard='ISO 527',
+            data_type='NUMBER', unit='MPa', order=1)
+        order = ProductionOrder.objects.create(
+            code='TP-7001', trial_code=self.formula.code, creator=self.user)
+        ProductionOrderFormulaDetail.objects.create(
+            production_order=order, formula=self.formula, planned_quantity=10)
+        FormulaTestResult.objects.create(
+            formula=self.formula, test_config=config,
+            production_order=order, value=Decimal('50.000'))
+
+        resp = self._page()
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '均值回写')
+        self.assertContains(resp, self._writeback_url())
+        self.assertContains(resp, '测试退回')
+
+
 class OrgLeaderProjectAccessTests(TestCase):
     """组/部门/子公司组织负责人只读穿透，不放开编辑。"""
 
