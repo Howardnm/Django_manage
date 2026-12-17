@@ -138,6 +138,33 @@ def _calculate_node_final_score(node):
     )
 
 
+def select_progress_anchor(all_nodes):
+    """进展锚点：终止节点，否则第一个未结束节点，都没有则按 order 的最后一个。
+
+    返回 (anchor, terminated_node)。terminated_node 仅用于「是否终止」。
+    """
+    terminated_node = all_nodes.filter(status='TERMINATED').last()
+    if terminated_node:
+        return terminated_node, terminated_node
+    current_node = all_nodes.exclude(status__in=['DONE', 'FAILED', 'FEEDBACK']).first()
+    if current_node:
+        return current_node, None
+    return all_nodes.last(), None
+
+
+def resolve_latest_remark(all_nodes, anchor):
+    """应写入的最新进展（已截断）。锚点与上一节点备注都为空时返回 None，表示不覆盖。"""
+    if anchor is None:
+        return None
+    text = (anchor.remark or '').strip()
+    if not text:
+        previous = all_nodes.filter(order__lt=anchor.order).last()
+        text = (previous.remark or '').strip() if previous is not None else ''
+    if not text:
+        return None
+    return text[:190]
+
+
 def _update_project_current_stage(project):
     """
     重新计算并更新 Project 的冗余字段。
@@ -145,22 +172,9 @@ def _update_project_current_stage(project):
     all_nodes = project.nodes.all().order_by('order')
 
     # --- A. 定位当前阶段 ---
-    terminated_node = all_nodes.filter(status='TERMINATED').last()
-    if terminated_node:
-        current_node = terminated_node
-    else:
-        current_node = all_nodes.exclude(status__in=['DONE', 'FAILED', 'FEEDBACK']).first()
-
-    new_stage = ProjectStage.INIT
-    new_remark = ""
-    if current_node:
-        new_stage = current_node.stage
-        new_remark = current_node.remark or ""
-    else:
-        last_node = all_nodes.last()
-        if last_node:
-            new_stage = last_node.stage
-            new_remark = last_node.remark or ""
+    anchor, terminated_node = select_progress_anchor(all_nodes)
+    new_stage = anchor.stage if anchor else ProjectStage.INIT
+    new_remark = resolve_latest_remark(all_nodes, anchor)
 
     # --- B. 计算进度百分比 ---
     # 分母与 create_project_nodes 同一口径：标准流程阶段数（排除 FEEDBACK / MASS_TRACK）
@@ -201,8 +215,7 @@ def _update_project_current_stage(project):
         project.sales_quality_score = current_sales_quality_score
         update_fields.append('sales_quality_score')
 
-    new_remark = new_remark[:190]
-    if project.latest_remark != new_remark:
+    if new_remark is not None and project.latest_remark != new_remark:
         project.latest_remark = new_remark
         update_fields.append('latest_remark')
 

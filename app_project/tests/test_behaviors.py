@@ -1,6 +1,7 @@
 """app_project 通知接线测试：ProjectNode 更新 → 项目负责人与成员收到通知。"""
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
 from django.test import TestCase
 
 from app_notification.models import Notification
@@ -255,6 +256,80 @@ class ProjectStagePipelineTests(TestCase):
 
         form = ProjectNodeUpdateForm({'status': 'PAUSED', 'remark': '暂停跟进'}, instance=track)
         self.assertTrue(form.is_valid())
+
+
+class LatestRemarkFallbackTests(TestCase):
+    def _project(self, username, name):
+        manager = _make_user(username)
+        return Project.objects.create(name=name, manager=manager)
+
+    def test_done_with_remark_keeps_previous_node_text(self):
+        project = self._project('remark_done', '完成带回备注')
+        init = project.nodes.get(stage=ProjectStage.INIT)
+        init.status = 'DONE'
+        init.remark = '立项说明'
+        init.save()
+
+        project.refresh_from_db()
+        rnd = project.nodes.get(stage=ProjectStage.RND)
+        self.assertFalse((rnd.remark or '').strip())
+        self.assertEqual(project.current_stage, ProjectStage.RND)
+        self.assertEqual(project.latest_remark, '立项说明')
+
+    def test_current_remark_wins_over_previous(self):
+        project = self._project('remark_current', '当前备注优先')
+        init = project.nodes.get(stage=ProjectStage.INIT)
+        init.status = 'DONE'
+        init.remark = '立项说明'
+        init.save()
+        rnd = project.nodes.get(stage=ProjectStage.RND)
+        rnd.remark = '研发进展'
+        rnd.save()
+
+        project.refresh_from_db()
+        self.assertEqual(project.latest_remark, '研发进展')
+
+    def test_blank_current_remark_uses_previous(self):
+        project = self._project('remark_blank', '空白回退')
+        init = project.nodes.get(stage=ProjectStage.INIT)
+        init.status = 'DONE'
+        init.remark = '立项说明'
+        init.save()
+        rnd = project.nodes.get(stage=ProjectStage.RND)
+        rnd.remark = '   '
+        rnd.save()
+
+        project.refresh_from_db()
+        self.assertEqual(project.latest_remark, '立项说明')
+
+    def test_both_empty_keeps_existing_latest_remark(self):
+        project = self._project('remark_keep', '空则保留')
+        init = project.nodes.get(stage=ProjectStage.INIT)
+        init.status = 'DONE'
+        init.remark = ''
+        init.save()
+        Project.objects.filter(pk=project.pk).update(latest_remark='旧进展')
+        rnd = project.nodes.get(stage=ProjectStage.RND)
+        rnd.save()
+
+        project.refresh_from_db()
+        self.assertEqual(project.latest_remark, '旧进展')
+
+    def test_backfill_command_writes_previous_and_dry_run_does_not(self):
+        project = self._project('remark_cmd', '命令回填')
+        init = project.nodes.get(stage=ProjectStage.INIT)
+        init.status = 'DONE'
+        init.remark = '立项说明'
+        init.save()
+        Project.objects.filter(pk=project.pk).update(latest_remark='')
+
+        call_command('backfill_latest_remark', '--dry-run')
+        project.refresh_from_db()
+        self.assertEqual(project.latest_remark, '')
+
+        call_command('backfill_latest_remark')
+        project.refresh_from_db()
+        self.assertEqual(project.latest_remark, '立项说明')
 
 
 # ── 测试数据回写页（FormulaMeanWritebackView）──
