@@ -28,10 +28,10 @@
                 {% for project in page_obj %}
                     <tr>
                         <td>
-                            <a href="{% url 'project_detail' project.pk %}" target="_blank" rel="noopener" class="text-reset fw-bold d-block text-truncate" style="max-width: 350px;" data-float="{{ project.name }}">
+                            <a href="{% url 'project_detail' project.pk %}" target="_blank" rel="noopener" class="text-reset fw-bold d-block text-truncate" style="max-width: 320px;" data-float="{{ project.name }}">
                                 {{ project.name }}
                             </a>
-                            <div class="text-muted small mt-1 text-truncate" style="max-width: 350px;" title="{{ project.created_at|date:'Y-m-d' }}{% if project.code %} | {{ project.code }}{% endif %}">
+                            <div class="text-muted small mt-1 text-truncate" style="max-width: 320px;" title="{{ project.created_at|date:'Y-m-d' }}{% if project.code %} | {{ project.code }}{% endif %}">
                                 <i class="ti ti-calendar-event me-1"></i>{{ project.created_at|date:"Y-m-d" }}
                                 {% if project.code %}
                                 <span class="mx-1">|</span>
