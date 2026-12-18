@@ -35,7 +35,7 @@ class CustomerForm(TablerFormMixin, forms.ModelForm):
             'posting_blocked', 'sales_area_blocked', 'group_deleted',
             'sales_order_block', 'delivery_block', 'billing_block',
             'sap_created_by', 'sap_created_on',
-            'logo', 'description',
+            'description',
         ]
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3, 'placeholder': '请输入客户公司简介...'}),
@@ -53,7 +53,7 @@ class CustomerForm(TablerFormMixin, forms.ModelForm):
 class OEMForm(TablerFormMixin, forms.ModelForm):
     class Meta:
         model = OEM
-        fields = ['name', 'short_name', 'logo', 'website', 'description']
+        fields = ['name', 'name_en', 'short_name', 'website', 'description']
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3, 'placeholder': '请输入主机厂品牌简介...'}),
             'website': forms.URLInput(attrs={'placeholder': 'https://...'}),

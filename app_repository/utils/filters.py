@@ -178,6 +178,7 @@ class OEMFilter(TablerFilterMixin, django_filters.FilterSet):
     def filter_search(self, queryset, name, value):
         return queryset.filter(
             Q(name__icontains=value) |
+            Q(name_en__icontains=value) |
             Q(short_name__icontains=value) |
             Q(members__first_name__icontains=value)
         ).distinct()

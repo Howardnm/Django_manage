@@ -48,9 +48,7 @@
                                     </td>
                                     <td data-label="客户公司">
                                         <div class="d-flex py-1 align-items-center">
-                                            <span class="avatar me-2" {% if ranking.logo %}style="background-image: url({{ ranking.logo.url }})"{% endif %}>
-                                                {% if not ranking.logo %}{{ ranking.company_name|slice:":1" }}{% endif %}
-                                            </span>
+                                            <span class="avatar me-2">{{ ranking.company_name|slice:":1" }}</span>
                                             <div class="flex-fill">
                                                 <div class="font-weight-medium">{{ ranking.company_name }}</div>
                                                 <div class="text-muted"><a href="{% url 'repo_customer_detail' ranking.pk %}" class="text-reset">查看详情</a></div>

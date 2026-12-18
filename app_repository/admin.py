@@ -46,7 +46,7 @@ class OEMUserInline(UserContactInline):
 @admin.register(OEM)
 class OEMAdmin(admin.ModelAdmin):
     list_display = ('name', 'short_name', 'website', 'contact_count', 'created_at')
-    search_fields = ('name', 'short_name')
+    search_fields = ('name', 'name_en', 'short_name')
     inlines = [OEMUserInline]
 
     def contact_count(self, obj):

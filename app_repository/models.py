@@ -33,8 +33,8 @@ class OEM(models.Model):
     主机厂公司档案 (如：吉利汽车、长城汽车)
     """
     name = models.CharField("主机厂全称", max_length=100, unique=True)
+    name_en = models.CharField("主机厂英文全称", max_length=200, blank=True)
     short_name = models.CharField("品牌简称", max_length=20, blank=True)
-    logo = models.ImageField("品牌Logo", upload_to='oem/logos/', blank=True, null=True)
     description = models.TextField("公司简介/备注", blank=True)
     website = models.URLField("官方网站", blank=True)
     
@@ -97,7 +97,6 @@ class Customer(models.Model):
     sap_created_by = models.CharField("集团级创建者", max_length=20, blank=True)
     sap_created_on = models.DateField("集团级创建日期", null=True, blank=True)
 
-    logo = models.ImageField("公司Logo", upload_to='customer/logos/', blank=True, null=True)
     description = models.TextField("客户简介", blank=True)
     created_at = models.DateTimeField("录入时间", auto_now_add=True)
 
