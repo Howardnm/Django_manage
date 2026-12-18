@@ -73,6 +73,70 @@
         treeEl.innerHTML = html;
     }
 
+    // 搜索结果已由接口滤掉不匹配分支，展开剩余节点才能看到命中的人
+    function expandAllNodes(nodes) {
+        (nodes || []).forEach(function (node) {
+            if (node.children && node.children.length) {
+                node.collapsed = false;
+                expandAllNodes(node.children);
+            }
+        });
+    }
+
+    // 同一人可能同时出现在工作组与审核组，按 id 去重
+    function collectUniqueUsers(nodes) {
+        var seen = {};
+        var users = [];
+        function walk(list) {
+            (list || []).forEach(function (node) {
+                if (node.type === 'user') {
+                    var userId = String(node.id);
+                    if (!seen[userId]) {
+                        seen[userId] = true;
+                        users.push({ id: userId, label: node.label });
+                    }
+                }
+                if (node.children) walk(node.children);
+            });
+        }
+        walk(nodes);
+        return users;
+    }
+
+    // 关键词把结果收窄到唯一用户时预选；多人只展开，不批量勾选
+    function preselectUniqueSearchHit(inst, query) {
+        if (!query) return;
+        expandAllNodes(inst.treeData);
+        var users = collectUniqueUsers(inst.treeData);
+        if (users.length !== 1) return;
+        var user = users[0];
+        if (inst.multi) {
+            if (inst.selectedIds.indexOf(user.id) === -1) {
+                inst.selectedIds.push(user.id);
+                inst.selectedUsers.push(user);
+            }
+        } else {
+            inst.selectedIds = [user.id];
+            inst.selectedUsers = [user];
+        }
+    }
+
+    function syncSelectionUi(id, scrollToSelected) {
+        var inst = getInstance(id);
+        if (!inst) return;
+        updateSelectedText(id);
+        var confirmBtn = document.getElementById('pickerConfirm_' + id);
+        if (confirmBtn) {
+            confirmBtn.disabled = (inst.selectedUsers || []).length === 0;
+        }
+        if (!scrollToSelected) return;
+        var treeEl = document.getElementById('pickerTree_' + id);
+        var selected = treeEl && treeEl.querySelector('.tree-leaf.selected');
+        if (selected && selected.scrollIntoView) {
+            selected.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
     // ── 更新选中状态显示的 Footer 文本 ──
     function updateSelectedText(id) {
         var inst = getInstance(id);
@@ -97,6 +161,9 @@
 
         var treeEl = document.getElementById('pickerTree_' + id);
         if (!treeEl) return;
+        // 快速输入时丢弃过期响应，避免旧结果覆盖新的预选
+        inst._loadSeq = (inst._loadSeq || 0) + 1;
+        var seq = inst._loadSeq;
         treeEl.innerHTML = '<div class="user-picker-empty">加载中...</div>';
         try {
             var overlay = document.getElementById('pickerOverlay_' + id);
@@ -104,10 +171,15 @@
                 (window.USER_PICKER_API_URL || '/common/api/user-tree/');
             var url = baseUrl + '?q=' + encodeURIComponent(query);
             var resp = await fetch(url);
+            if (inst._loadSeq !== seq) return;
             var data = await resp.json();
+            if (inst._loadSeq !== seq) return;
             inst.treeData = data.nodes || [];
+            preselectUniqueSearchHit(inst, query);
             renderTree(id);
+            syncSelectionUi(id, !!query);
         } catch (e) {
+            if (inst._loadSeq !== seq) return;
             treeEl.innerHTML = '<div class="user-picker-empty">加载失败，请重试</div>';
         }
     }
