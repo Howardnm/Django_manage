@@ -52,6 +52,7 @@ class TestingDetailAccessTests(TestCase):
             module_code='material_testing', module_name='材料测试中心',
             enforce_dept_isolation=True, enforce_group_isolation=False,
             edit_mode='open',
+            share_read=True,
         )
         main_cfg.role_groups.add(self.rnd_group, self.testing_group)
         main_cfg.bypass_role_groups.add(self.testing_group)
@@ -177,7 +178,7 @@ class TestingDetailMixinUnitTests(TestCase):
         main_cfg = ModuleAccessConfig.objects.create(
             module_code='material_testing', module_name='材料测试中心',
             enforce_dept_isolation=True, enforce_group_isolation=False,
-            edit_mode='open')
+            edit_mode='open', share_read=True)
         main_cfg.role_groups.add(self.rnd_group, self.testing_group)
         main_cfg.bypass_role_groups.add(self.testing_group)
         IdentityService.invalidate_cache()

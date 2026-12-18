@@ -449,8 +449,7 @@ class ModuleAccessConfig(models.Model):
         "所有者隔离", default=False,
         help_text="最严格：仅数据所有者本人可见/可操作。优先级高于 L4/L5，开启后 L4/L5 门控失效。"
                   "探测不到 owner 字段时 fail-closed：列表返回空，对象级抛 PermissionDenied。"
-                  "注意：覆写了 get_queryset/check_object_permission 做并集穿透的模块"
-                  "（如 project、repository）不适用本开关。",
+                  "若同时打开「共享只读」，协同成员仍可查看，但其他人不行。",
     )
     edit_mode = models.CharField(
         "编辑隔离模式", max_length=20,
@@ -473,6 +472,16 @@ class ModuleAccessConfig(models.Model):
         related_name='bypass_module_configs',
         help_text="命中任一组的角色，跳过全部数据隔离（L4/L5/所有者/项目视野），可见全部数据。"
                   "用于「车间共享 / 团队共享」。留空 = 不豁免。",
+    )
+    share_read = models.BooleanField(
+        "共享只读", default=False,
+        help_text="打开后，模块声明的协同成员可以查看记录，加在 L4/L5/所有者隔离的结果上。"
+                  "关闭 = 不按协同成员放行。全开放或豁免隔离的角色本来就能看全部，此开关无额外效果。",
+    )
+    share_edit = models.BooleanField(
+        "共享编辑", default=False,
+        help_text="打开后，协同成员可以编辑，与编辑隔离模式、可编辑角色组是或关系。"
+                  "必须同时打开共享只读，否则看不见记录，编辑开关无效。关闭 = 协同成员只读（若共享只读开着）。",
     )
     is_active = models.BooleanField("启用", default=True)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
@@ -498,6 +507,10 @@ class ModuleAccessConfig(models.Model):
             raise ValidationError({
                 'edit_mode': '开启所有者隔离时，编辑隔离模式只能是「仅数据所有者」——'
                              '非所有者看不见该记录，放宽编辑权只会造成越权。',
+            })
+        if self.share_edit and not self.share_read:
+            raise ValidationError({
+                'share_edit': '打开共享编辑必须同时打开共享只读，否则协同成员看不见记录，编辑开关无效。',
             })
 
     def __str__(self):

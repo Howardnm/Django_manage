@@ -65,8 +65,8 @@ class ColorCenterAccessTests(TestCase):
         read_cfg = ModuleAccessConfig.objects.create(
             module_code='color_center', module_name='材料配色中心',
             enforce_dept_isolation=True, enforce_group_isolation=True,
-            # 与生产回填值一致：user_link_fields=['operator'] 对 Project 探测不到
             edit_mode='open',
+            share_read=True,
         )
         read_cfg.role_groups.add(color_group)
         read_cfg.bypass_role_groups.add(color_group)

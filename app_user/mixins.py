@@ -62,6 +62,10 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
     edit_role_codes = []
     bypass_role_codes = []
     edit_mode = 'owner'
+    share_read = False
+    share_edit = False
+    # union：隔离结果并上协同成员。replace：共享只读打开且分层时，只认所有者或协同成员。
+    share_style = 'union'
 
     # —— 辅助配置 ——
     user_link_fields = ['manager', 'creator', 'user', 'owner', 'uploader', 'salesperson']
@@ -171,7 +175,7 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
              'l4_bypass_min_level': int|None, 'l5_bypass_min_level': int|None,
              'enforce_owner_isolation': bool,
              'edit_role_codes': [...], 'bypass_role_codes': [...],
-             'edit_mode': str}
+             'edit_mode': str, 'share_read': bool, 'share_edit': bool}
 
         注意：module_code 模式下返回的是 IdentityService 的共享缓存对象，只读、禁止 mutate。
         """
@@ -190,6 +194,8 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
                     'edit_role_codes': self.edit_role_codes,
                     'bypass_role_codes': self.bypass_role_codes,
                     'edit_mode': self.edit_mode,
+                    'share_read': self.share_read,
+                    'share_edit': self.share_edit,
                 }
         return self._cached_config
 
@@ -344,6 +350,12 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
         if mode in (self.ISOLATION_SUPERUSER, self.ISOLATION_BYPASS, self.ISOLATION_OPEN):
             return qs
 
+        share = self.member_share_for(qs.model)
+        if (share is not None and cfg.get('share_read')
+                and self.share_style == 'replace'
+                and mode == self.ISOLATION_LAYERED):
+            return self._filter_participants(qs, user, share)
+
         user_field = self._isolation_field_name(qs.model)
 
         # —— 所有者隔离（优先级高于 L4/L5）：fail-closed ——
@@ -354,8 +366,33 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
                     "but enforce_owner_isolation is ON. Returning empty queryset (fail-closed).",
                     qs.model.__name__, self.user_link_fields,
                 )
-                return qs.none()
-            return qs.filter(**{user_field: user})
+                qs = qs.none()
+            else:
+                qs = qs.filter(**{user_field: user})
+        else:
+            qs = self._apply_layered_isolation(qs, user, cfg, user_field)
+
+        if (share is not None and cfg.get('share_read')
+                and self.share_style != 'replace'
+                and mode in (self.ISOLATION_LAYERED, self.ISOLATION_OWNER)):
+            extra = qs.model.objects.filter(share.q(user))
+            return (qs.distinct() | extra.distinct()).distinct()
+        return qs
+
+    def member_share_for(self, model):
+        """子类返回 MemberShare，声明这个模型的协同成员路径。默认没有。"""
+        return None
+
+    def _filter_participants(self, qs, user, share):
+        """replace 风格：所有者本人或协同成员，不走部门/工作组。"""
+        participant = share.q(user)
+        owner_field = self._isolation_field_name(qs.model)
+        if owner_field:
+            participant = Q(**{owner_field: user}) | participant
+        return qs.filter(participant).distinct()
+
+    def _apply_layered_isolation(self, qs, user, cfg, user_field):
+        """L4 部门 + L5 工作组。调用方已确认 mode == LAYERED。"""
 
         # —— LAYERED：现有 L4/L5 逻辑，行为逐字保持不变 ——
 
@@ -495,6 +532,33 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
         if mode in (self.ISOLATION_SUPERUSER, self.ISOLATION_BYPASS, self.ISOLATION_OPEN):
             return True
 
+        share = self.member_share_for(type(obj))
+        if (share is not None and cfg.get('share_read')
+                and self.share_style == 'replace'
+                and mode == self.ISOLATION_LAYERED):
+            if self._participant_allows(obj, user, share):
+                return True
+            raise PermissionDenied("您不是该项目的负责人或成员，无权操作此项目")
+
+        try:
+            return self._check_base_object_permission(obj, user, cfg, mode)
+        except PermissionDenied:
+            if (share is not None and cfg.get('share_read')
+                    and self.share_style != 'replace'
+                    and mode in (self.ISOLATION_LAYERED, self.ISOLATION_OWNER)
+                    and share.matches(obj, user)):
+                return True
+            raise
+
+    def _participant_allows(self, obj, user, share):
+        """replace 风格的对象级：所有者本人，或协同成员。"""
+        owner = self._resolve_owner(obj)
+        if owner is not None and owner == user:
+            return True
+        return share.matches(obj, user)
+
+    def _check_base_object_permission(self, obj, user, cfg, mode):
+        """不含协同成员的对象级检查。"""
         owner = self._resolve_owner(obj)
 
         # —— 所有者隔离（优先级高于 L4/L5）：fail-closed ——
@@ -631,6 +695,10 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
         elif mode == self.EDIT_GROUP:
             if self._bypass_level(cfg, 'l5', user) or self._shares_work_group(owner, user):
                 return
-        # EDIT_OWNER / EDIT_OWNER_OR_ORPHAN（有 owner 时）→ 落到下面的拒绝
+        # EDIT_OWNER / EDIT_OWNER_OR_ORPHAN（有 owner 时）→ 落到共享编辑或拒绝
+
+        share = self.member_share_for(type(obj))
+        if share is not None and cfg.get('share_edit') and share.matches(obj, user):
+            return
 
         raise PermissionDenied("仅数据所有者可编辑此记录。")

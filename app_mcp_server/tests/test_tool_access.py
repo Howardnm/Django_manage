@@ -73,6 +73,7 @@ class McpToolFixtureMixin:
         project_cfg = ModuleAccessConfig.objects.create(
             module_code="project", module_name="项目管理中心",
             enforce_dept_isolation=True, enforce_group_isolation=False,
+            share_read=True,
         )
         project_cfg.role_groups.add(rnd_group)
 

@@ -779,6 +779,7 @@ class OrgLeaderProjectAccessTests(TestCase):
             module_name='项目',
             enforce_dept_isolation=True,
             enforce_group_isolation=True,
+            share_read=True,
         )
         IdentityService.invalidate_cache('org-leader-access-test')
 

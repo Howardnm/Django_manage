@@ -37,6 +37,7 @@ class EditPermissionMessageTests(TestCase):
                 min_level=1,
                 enforce_dept_isolation=True,
                 enforce_group_isolation=False,
+                share_read=(code == 'project'),
             )
             cfg.role_groups.add(group)
         IdentityService.invalidate_cache('edit-perm-setup')
@@ -160,23 +161,26 @@ class EditPermissionMessageTests(TestCase):
         self.repo.refresh_from_db()
         self.assertEqual(self.repo.product_name, '原产品')
 
-    def test_salesperson_and_manager_can_edit_repository(self):
-        payload = {
-            'salesperson': str(self.salesperson.pk),
-            'submission_comment': '更名',
-        }
+    def test_salesperson_not_on_project_cannot_open_repository(self):
+        """档案跟随项目。只写在 salesperson 上、又不是项目参与人的人进不了编辑页。"""
         self.client.force_login(self.salesperson)
         resp = self.client.post(reverse('repo_project_edit', args=[self.project.pk]), {
-            **payload, 'product_name': '业务员改的',
-        })
-        self.assertEqual(resp.status_code, 302, resp.content.decode()[:500] if resp.status_code != 302 else '')
-        self.repo.refresh_from_db()
-        self.assertEqual(self.repo.product_name, '业务员改的')
-
-        self.client.force_login(self.manager)
-        resp = self.client.post(reverse('repo_project_edit', args=[self.project.pk]), {
-            **payload, 'product_name': '负责人改回',
+            'salesperson': str(self.salesperson.pk),
+            'submission_comment': '更名',
+            'product_name': '业务员改的',
         })
         self.assertEqual(resp.status_code, 302)
+        self.assertTrue(resp.url.endswith('/permission-denied/'))
+        self.repo.refresh_from_db()
+        self.assertEqual(self.repo.product_name, '原产品')
+
+    def test_manager_can_edit_repository(self):
+        self.client.force_login(self.manager)
+        resp = self.client.post(reverse('repo_project_edit', args=[self.project.pk]), {
+            'salesperson': str(self.salesperson.pk),
+            'submission_comment': '更名',
+            'product_name': '负责人改回',
+        })
+        self.assertEqual(resp.status_code, 302, resp.content.decode()[:500] if resp.status_code != 302 else '')
         self.repo.refresh_from_db()
         self.assertEqual(self.repo.product_name, '负责人改回')

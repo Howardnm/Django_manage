@@ -271,7 +271,7 @@ class ConfigShapeTests(EngineTestBase):
     }
     NEW_KEYS = {
         'enforce_owner_isolation', 'edit_role_codes', 'bypass_role_codes',
-        'edit_mode',
+        'edit_mode', 'share_read', 'share_edit',
     }
 
     def test_cached_config_has_all_keys(self):
@@ -469,7 +469,7 @@ class VisibilityPreconditionTests(EngineTestBase):
             module_code = 'engine_test'
             user_link_fields = ['manager']
 
-        self._cfg(enforce_dept_isolation=True, edit_mode='owner')
+        self._cfg(enforce_dept_isolation=True, edit_mode='owner', share_read=True)
         project = Project.objects.create(code='P1', name='甲', manager=self.owner)
         ProjectMember.objects.create(project=project, user=self.other, role='RND')
 
@@ -506,3 +506,12 @@ class CleanValidationTests(EngineTestBase):
             module_code='clean_test3', module_name='校验',
             enforce_owner_isolation=False, edit_mode='dept')
         cfg.full_clean()  # 不抛异常
+
+    def test_share_edit_requires_share_read(self):
+        from django.core.exceptions import ValidationError
+        cfg = ModuleAccessConfig(
+            module_code='clean_share', module_name='校验',
+            share_edit=True, share_read=False)
+        with self.assertRaises(ValidationError) as ctx:
+            cfg.full_clean()
+        self.assertIn('share_edit', ctx.exception.message_dict)

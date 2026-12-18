@@ -1,5 +1,6 @@
-from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 
+from app_user.member_share import MemberShare
 from app_user.mixins import UnifiedAccessMixin
 
 
@@ -38,10 +39,10 @@ class ColorCenterAccessMixin(UnifiedAccessMixin):
   · 跨模块：mixins.py:35,38,40,50,52,56 复用 TrialProductionAccessMixin 的项目视野判定器
 
 【覆写方法】
-  · apply_isolation()：非 LAYERED → 基类；LAYERED → Project 走
-    TrialProductionAccessMixin.project_visibility_q，ProductionOrder 走 order_visibility_q
-  · check_object_permission()：非 LAYERED → 基类；LAYERED → Project 走
-    check_project_ownership；有 project 属性走项目归属；否则 creator_id == user.pk
+  · share_style='replace'。share_read 打开且 L4/L5 分层时，只认项目负责人或协同/销售成员，
+    不认同部门。share_read 关掉则回到基类 L4/L5（所有者路径是项目负责人）
+  · member_share_for：Project 用 members/sales_members；ProductionOrder 用 project__ 前缀。
+    没有项目的工单留给 creator
 
 【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
   role_groups = 配色工程师组 + 研发工程师组 + 研发管理层组
@@ -50,45 +51,48 @@ class ColorCenterAccessMixin(UnifiedAccessMixin):
   无 l4/l5_bypass_min_level
 
 【注意】
-  · 🔴 user_link_fields=['operator'] 对 Project 探测不到 owner → edit_mode
-    配 owner/dept/group 会让保存 BOM 全模块 403，必须用 open
+  · 所有者路径是项目负责人（manager / project__manager），不再用 operator。
+    edit_mode 仍须 open：配色员不是项目负责人，owner 档会让保存 BOM 全拒
   · 🔴 原 ColorCenterWriteMixin（module_code='color_center.write'）已删除，
     读写共用本 code，靠视图层 L3 权限码区分（view_ / change_colormatchingtask）
   · ProjectColorSaveView.post 有 check_edit_permission（views.py:533），
     内部已强制先调 check_object_permission
 """
-    user_link_fields = ['operator']
+    share_style = 'replace'
+    user_link_fields = ['manager']
 
-    def apply_isolation(self, qs):
-        """bypass / 门控关闭 → 基类；门控开启 → 项目视野。"""
-        if self._isolation_mode() != self.ISOLATION_LAYERED:
-            return super().apply_isolation(qs)
-
-        user = self.request.user
+    def _isolation_field_name(self, model):
         from app_project.models import Project
-        from app_trial_production.mixins import TrialProductionAccessMixin
         from app_trial_production.models import ProductionOrder
-        if qs.model is Project:
-            return qs.filter(TrialProductionAccessMixin.project_visibility_q(user)).distinct()
-        if qs.model is ProductionOrder:
-            return qs.filter(TrialProductionAccessMixin.order_visibility_q(user)).distinct()
-        return super().apply_isolation(qs)
+        if model is Project:
+            return 'manager'
+        if model is ProductionOrder:
+            return 'project__manager'
+        return super()._isolation_field_name(model)
 
-    def check_object_permission(self, obj):
-        """bypass / 门控关闭 → 基类；门控开启 → 项目归属。"""
-        if self._isolation_mode() != self.ISOLATION_LAYERED:
-            return super().check_object_permission(obj)
-
-        user = self.request.user
+    def _resolve_owner(self, obj):
         from app_project.models import Project
-        from app_trial_production.mixins import TrialProductionAccessMixin
+        from app_trial_production.models import ProductionOrder
         if isinstance(obj, Project):
-            TrialProductionAccessMixin.check_project_ownership(obj, user)
-            return True
-        project = getattr(obj, 'project', None)
-        if project is not None:
-            TrialProductionAccessMixin.check_project_ownership(project, user)
-            return True
-        if getattr(obj, 'creator_id', None) == user.pk:
-            return True
-        raise PermissionDenied("您不是该项目的负责人或成员，无权操作此项目")
+            return obj.manager
+        if isinstance(obj, ProductionOrder):
+            if obj.project_id:
+                return obj.project.manager
+            return None
+        return super()._resolve_owner(obj)
+
+    def member_share_for(self, model):
+        from app_project.models import Project
+        from app_trial_production.models import ProductionOrder
+        if model is Project:
+            return MemberShare('members__user', 'sales_members__user')
+        if model is ProductionOrder:
+            return MemberShare(
+                'project__members__user',
+                'project__sales_members__user',
+                extra_q=lambda user, prefix='': Q(project__isnull=True, creator=user),
+                extra_match=lambda obj, user: (
+                    obj.project_id is None and obj.creator_id == user.pk
+                ),
+            )
+        return None

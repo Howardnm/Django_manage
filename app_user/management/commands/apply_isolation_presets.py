@@ -80,6 +80,16 @@ OWNER_ISOLATION_PRESETS = [
     'trial_production.detail_write',
 ]
 
+# ── F0. 协同成员共享开关 ──
+# 新字段默认关。不回填的话，项目成员穿透、配色/测试的项目视野会消失。
+# 每次运行都写成这个值：share_read 开、share_edit 关。
+# 超管若在 Admin 改过这两项，再跑本命令会被覆盖。
+SHARE_PRESETS = {
+    'project': (True, False),
+    'color_center': (True, False),
+    'material_testing': (True, False),
+}
+
 # ── F. 编辑隔离模式回填（补 check_edit_permission 后保持行为不变）──
 # 只在「当前值仍是默认 owner」时才写入，避免覆盖超管刻意的收紧配置。
 #
@@ -332,6 +342,32 @@ class Command(BaseCommand):
                 if not dry_run:
                     cfg.enforce_owner_isolation = True
                     cfg.save(update_fields=['enforce_owner_isolation', 'updated_at'])
+                changed += 1
+
+            # F0. 协同成员：共享只读开、共享编辑关
+            for code, (read_on, edit_on) in SHARE_PRESETS.items():
+                if not want(code):
+                    continue
+                cfg = ModuleAccessConfig.objects.filter(module_code=code).first()
+                if cfg is None:
+                    missing.append(code)
+                    continue
+                dirty = []
+                if cfg.share_read != read_on:
+                    dirty.append('share_read')
+                if cfg.share_edit != edit_on:
+                    dirty.append('share_edit')
+                if not dirty:
+                    skipped += 1
+                    continue
+                self.stdout.write(
+                    f'  ~ {code}.{"+".join(dirty)} → '
+                    f'share_read={read_on} share_edit={edit_on}'
+                    f'（协同成员预设；再跑会覆盖 Admin 里的改动）')
+                if not dry_run:
+                    cfg.share_read = read_on
+                    cfg.share_edit = edit_on
+                    cfg.save(update_fields=dirty + ['updated_at'])
                 changed += 1
 
             # F. 编辑隔离模式

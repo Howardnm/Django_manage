@@ -37,10 +37,8 @@ MUST_STAY_OPEN = [
 
 # owner 隔离不适用：并集穿透会绕过它，或模型探测不到 owner 字段
 OWNER_ISOLATION_UNSAFE = {
-    'project': 'ProjectAccessMixin.get_queryset 做并集穿透（协同/销售成员、组织负责人），'
-               'owner 隔离会被绕过',
-    'repository': 'RepositoryAccessMixin.check_object_permission 做备选穿透，'
-                  '且 user_link_fields 含 project__manager（基类精确匹配探测不到）',
+    'repository': '项目档案跟随项目模块；客户/主机厂没有 owner 字段，'
+                  '档案模块自己开所有者隔离会把这两张表滤空',
     'mold_injection.mold': 'MoldType 无任何 owner 字段，owner 隔离会 fail-closed 返回空',
     'raw_material_picker': 'user_link_fields 为空，owner 隔离会 fail-closed 返回空',
 }

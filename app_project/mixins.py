@@ -1,5 +1,5 @@
-from django.core.exceptions import PermissionDenied
 from django.db.models import Q
+from app_user.member_share import MemberShare
 from app_user.mixins import UnifiedAccessMixin
 
 
@@ -39,13 +39,9 @@ class ProjectAccessMixin(UnifiedAccessMixin):
   · app_user/checks.py 标注本模块不适用 owner 隔离
 
 【覆写方法】
-  · _org_leader_project_q(user)：按 OrgRoleAssignment.role.scope 构造
-    workgroup / department / subsidiary 三段 Q（只认指派、不看 User.subsidiary、含副职）
-  · _leads_project_org(user, project)：对象级单查询判组织负责人只读可见
-  · get_queryset()：基类隔离结果 ∪ members__user ∪ sales_members__user
-    ∪（仅 Project 模型）组织负责人穿透 —— 是「并集」，会绕过 owner 隔离
-  · check_object_permission()：基类抛 PermissionDenied 后依次试
-    协同成员 / 销售成员 / 组织负责人，全部失败才 raise
+  · member_share_for(Project)：members__user、sales_members__user，外加组织负责人
+  · 穿透不再写死：Admin 的 share_read / share_edit 控制。share_read 关时所有者隔离就是仅负责人
+  · _org_leader_project_q / _leads_project_org：组织负责人，挂在 MemberShare 的 extra 上
 
 【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
   role_groups = 研发工程师组 + 研发管理层组
@@ -53,8 +49,8 @@ class ProjectAccessMixin(UnifiedAccessMixin):
   l4_bypass_min_level=14  l5_bypass_min_level=14（全库唯一配置等级跳过的模块）
 
 【注意】
-  · 🔴 绝不能配 enforce_owner_isolation：get_queryset 的并集穿透会绕过它，
-    开了也只是「仅 owner + 成员穿透」，与「最严格」承诺不符
+  · 所有者隔离可以开。share_read 也开时，协同成员/销售成员/组织负责人仍可查看；
+    share_read 关则只有负责人。编辑另看 edit_mode 和 share_edit
   · 🔴 edit_mode 不要配 dept/group：l4/l5_bypass_min_level=14 会让等级≥14 的用户
     跨部门编辑；且 test_edit_permissions.py / test_behaviors.py 断言 owner-only
   · 编辑权限只认项目负责人（manager），协同成员/销售成员/组织负责人仅可查看
@@ -64,29 +60,42 @@ class ProjectAccessMixin(UnifiedAccessMixin):
 """
     user_link_fields = ['manager']
 
-    def _org_leader_project_q(self, user):
+    def member_share_for(self, model):
+        """仅 Project 有协同成员。绩效规则和全局配置表返回 None。"""
+        from app_project.models import Project
+        if model is not Project:
+            return None
+        return MemberShare(
+            'members__user',
+            'sales_members__user',
+            extra_q=lambda user, prefix='': self._org_leader_project_q(user, prefix),
+            extra_match=lambda obj, user: self._leads_project_org(user, obj),
+        )
+
+    def _org_leader_project_q(self, user, prefix=''):
         """组织角色指派对应的项目可见范围。
 
         只认 OrgRoleAssignment 的 role.scope，不看 User.subsidiary，也不跨级升级：
         组长只看负责人属于该工作组的项目，部门负责人只看本部门，子公司负责人只看本公司。
         含副职（不筛 is_primary）。空指派是空子查询，匹配不到行。
+        prefix 供 MemberShare 跨关系过滤时使用，项目自身传空串。
         """
         from app_user.models import OrgRoleAssignment
 
         assigned = OrgRoleAssignment.objects.filter(user=user)
         return (
-            Q(manager__work_groups__in=assigned.filter(
+            Q(**{f'{prefix}manager__work_groups__in': assigned.filter(
                 role__scope='workgroup',
                 workgroup__is_active=True,
-            ).values('workgroup_id'))
-            | Q(manager__department_id__in=assigned.filter(
+            ).values('workgroup_id')})
+            | Q(**{f'{prefix}manager__department_id__in': assigned.filter(
                 role__scope='department',
                 department__isnull=False,
-            ).values('department_id'))
-            | Q(manager__subsidiary_id__in=assigned.filter(
+            ).values('department_id')})
+            | Q(**{f'{prefix}manager__subsidiary_id__in': assigned.filter(
                 role__scope='subsidiary',
                 subsidiary__isnull=False,
-            ).values('subsidiary_id'))
+            ).values('subsidiary_id')})
         )
 
     def _leads_project_org(self, user, project):
@@ -106,54 +115,6 @@ class ProjectAccessMixin(UnifiedAccessMixin):
         if manager.subsidiary_id:
             scope_q |= Q(role__scope='subsidiary', subsidiary_id=manager.subsidiary_id)
         return OrgRoleAssignment.objects.filter(user=user).filter(scope_q).exists()
-
-    def get_queryset(self):
-        """L4/L5 隔离结果 ∪ 协同成员/销售成员 ∪ 组织负责人穿透。"""
-        from app_project.models import Project
-
-        user = self.request.user
-        qs = super().get_queryset()
-
-        if qs is None:
-            return None
-
-        if hasattr(qs.model, 'members'):
-            member_q = Q(members__user=user)
-            # 销售成员同样可穿透查看（了解自己的销售项目）
-            if hasattr(qs.model, 'sales_members'):
-                member_q |= Q(sales_members__user=user)
-            # 组织负责人穿透只加在 Project 上，避免绩效规则/全局配置表被误放行
-            if qs.model is Project:
-                member_q |= self._org_leader_project_q(user)
-            # `super().get_queryset()` 的 distinct 状态不确定：
-            #   - 超管路径直接返回 qs（非 distinct）
-            #   - L5 隔离开启时返回 .distinct()
-            # Django 的 `|` 合并要求两侧 distinct 状态一致，故两侧都显式 .distinct()，
-            # 再整体去重（对已 distinct 的查询，.distinct() 幂等）。
-            return (qs.distinct() | qs.model.objects.filter(member_q).distinct()).distinct()
-
-        return qs
-
-    def check_object_permission(self, obj):
-        """对象级检查：(负责人/同部门/同组) OR 协同成员/销售成员 OR 组织负责人。"""
-        from app_project.models import Project
-
-        user = self.request.user
-        if user.is_superuser:
-            return True
-
-        try:
-            return super().check_object_permission(obj)
-        except PermissionDenied:
-            # 协同成员穿透查看
-            if hasattr(obj, 'members') and obj.members.filter(user=user).exists():
-                return True
-            # 销售成员穿透查看（了解自己的销售项目）
-            if hasattr(obj, 'sales_members') and obj.sales_members.filter(user=user).exists():
-                return True
-            if isinstance(obj, Project) and self._leads_project_org(user, obj):
-                return True
-            raise
 
 
 class PerformanceManagementMixin(ProjectAccessMixin):

@@ -300,6 +300,8 @@ class IdentityService:
                     'edit_role_codes': list(edit_role_codes),
                     'bypass_role_codes': list(bypass_role_codes),
                     'edit_mode': cfg.edit_mode,
+                    'share_read': cfg.share_read,
+                    'share_edit': cfg.share_edit,
                 }
             return modules
         return _get_or_reload('_cache_modules', _load)
@@ -314,7 +316,7 @@ class IdentityService:
              'l4_bypass_min_level': int|None, 'l5_bypass_min_level': int|None,
              'enforce_owner_isolation': bool,
              'edit_role_codes': [...], 'bypass_role_codes': [...],
-             'edit_mode': str}
+             'edit_mode': str, 'share_read': bool, 'share_edit': bool}
             若 module_code 不存在则返回空配置（配合 has_permission() 拒绝访问）。
             命中缓存时返回的是共享对象引用，调用方只读、禁止 mutate。
         """
@@ -330,6 +332,8 @@ class IdentityService:
             'edit_role_codes': [],
             'bypass_role_codes': [],
             'edit_mode': 'owner',
+            'share_read': False,
+            'share_edit': False,
         })
 
     @staticmethod

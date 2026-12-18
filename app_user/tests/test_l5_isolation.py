@@ -108,6 +108,7 @@ class ProjectAccessUnionTest(TestCase):
             module_name='项目管理中心',
             enforce_dept_isolation=False,
             enforce_group_isolation=True,
+            share_read=True,
         )
 
         cls.member_user = User.objects.create_user(
@@ -318,6 +319,7 @@ class SalesMemberAccessTest(TestCase):
             module_name='项目管理中心',
             enforce_dept_isolation=False,
             enforce_group_isolation=True,
+            share_read=True,
         )
         cls.owner = User.objects.create_user(
             username='owner', email='so@x.com', password='x', department=cls.dept)

@@ -476,6 +476,7 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
                     'enforce_dept_isolation', 'l4_bypass_min_level',
                     'enforce_group_isolation', 'l5_bypass_min_level',
                     'enforce_owner_isolation',
+                    'share_read', 'share_edit',
                     'edit_mode',
                     'edit_group_codes')
     list_editable = ('l4_bypass_min_level', 'l5_bypass_min_level')
@@ -537,6 +538,13 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
                            '探测不到 owner 字段时 fail-closed：列表返回空、对象级抛 PermissionDenied。'
                            '注意：project / repository 等做并集穿透的模块不适用本开关。'
                            '开启时 edit_mode 只能是「仅数据所有者」（clean() 会拦截其它取值）。',
+        }),
+        ('协同成员 · 共享只读 / 共享编辑', {
+            'fields': ('share_read', 'share_edit'),
+            'description': '只对在 mixin 里声明了成员关系的模块生效（项目、以及用项目成员做视野的配色/测试）。'
+                           '共享只读：协同成员可以看，加在上面的隔离结果上。'
+                           '共享编辑：协同成员可以改，和编辑模式是或关系；必须同时打开共享只读。'
+                           '两个都关 = 不按协同成员放行。',
         }),
         ('写操作 · 编辑隔离模式（数据关系级）', {
             'fields': ('edit_mode',),

@@ -50,9 +50,9 @@ class AppRepositoryConfig(AppConfig):
                 ('OTHER', '其他资料'),
             ],
             permission_parent_chain='project',
-            # 上传/删除额外要求编辑权。与 ProjectRepositoryFileAccessMixin 原有行为等价：
-            # permission_obj 是 Project，project 模块 edit_mode=owner + user_link_fields=['manager']
-            # → 「仅项目负责人」，与该 mixin 原本的 obj.manager != user 拒绝一致。
+            # 上传/删除额外要求编辑权。permission_obj 是 Project。
+            # 项目 edit_mode=owner 且共享编辑关着时，仍是仅负责人。
+            # 打开项目的共享编辑后，协同成员也可以上传/删除。
             write_requires_edit_permission=True,
             group_field='node_id',
             group_label='关联项目节点',
