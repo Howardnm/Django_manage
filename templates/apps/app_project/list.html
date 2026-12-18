@@ -1,5 +1,9 @@
 {% extends "base.html" %}
-{% load project_extras %}
+{% load static project_extras %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'css/apps/app_project/list.css' %}">
+{% endblock %}
 
 {% block content %}
     {% include 'apps/list_modules/header.html' with title="项目进度管理" create_url="project_create" %}
@@ -24,10 +28,10 @@
                 {% for project in page_obj %}
                     <tr>
                         <td>
-                            <a href="{% url 'project_detail' project.pk %}" target="_blank" rel="noopener" class="text-reset fw-bold d-block" title="{{ project.name }}">
+                            <a href="{% url 'project_detail' project.pk %}" target="_blank" rel="noopener" class="text-reset fw-bold d-block text-truncate" style="max-width: 350px;" data-float="{{ project.name }}">
                                 {{ project.name }}
                             </a>
-                            <div class="text-muted small mt-1">
+                            <div class="text-muted small mt-1 text-truncate" style="max-width: 350px;" title="{{ project.created_at|date:'Y-m-d' }}{% if project.code %} | {{ project.code }}{% endif %}">
                                 <i class="ti ti-calendar-event me-1"></i>{{ project.created_at|date:"Y-m-d" }}
                                 {% if project.code %}
                                 <span class="mx-1">|</span>
@@ -64,7 +68,7 @@
                                     {{ project.repository.product_name }}
                                 </div>
                                 {% if project.repository.product_code %}
-                                    <div class="text-muted small text-truncate mt-1" style="max-width: 150px;" title="{{ project.repository.product_code }}">
+                                    <div class="text-muted text-truncate mt-1" style="max-width: 150px;" title="{{ project.repository.product_code }}">
                                         {{ project.repository.product_code }}
                                     </div>
                                 {% endif %}
@@ -124,9 +128,10 @@
                             </div>
                         </td>
                         
-                        <td class="text-muted text-wrap" style="max-width: 360px;">
+                        <td class="text-muted text-wrap project-latest-remark-cell" style="max-width: 360px;"
+                            {% if project.latest_remark %}data-float="{{ project.latest_remark }}"{% endif %}>
                             {% if project.latest_remark %}
-                                <div class="text-truncate" title="{{ project.latest_remark }}">
+                                <div class="project-latest-remark">
                                     <i class="ti ti-message-dots me-1"></i>
                                     {{ project.latest_remark }}
                                 </div>
@@ -160,4 +165,8 @@
     </div>
     <br>
     {% include 'apps/list_modules/paginator.html' %}
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{% static 'js/apps/app_project/list.js' %}"></script>
 {% endblock %}

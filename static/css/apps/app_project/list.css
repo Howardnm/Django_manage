@@ -1,0 +1,37 @@
+/* ==========================================
+   项目列表 — app_project/list.html
+   依赖: Tabler 1.4.0
+   ========================================== */
+
+/* 最新进展：列宽内最多两行，超出省略 */
+.project-latest-remark {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+}
+
+/* 最新进展全文：跟随光标，挂在 body 上以免被表格滚动容器裁剪 */
+.project-latest-remark-float {
+    position: fixed;
+    z-index: 1070;
+    display: none;
+    max-width: 420px;
+    max-height: 50vh;
+    overflow: auto;
+    padding: 0.5rem 0.75rem;
+    pointer-events: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--tblr-body-color);
+    background: var(--tblr-bg-surface);
+    border: 1px solid var(--tblr-border-color);
+    border-radius: var(--tblr-border-radius);
+    box-shadow: 0 .5rem 1.75rem .35rem rgba(var(--tblr-body-color-rgb, 31, 41, 55), .28);
+}
