@@ -16,7 +16,7 @@
                     <th>负责人 / 业务员</th>
                     <th class="text-center">等级 / 得分</th>
                     <th>进度概览</th>
-                    <th style="width: 25%;">最新进展</th>
+                    <th style="width: 36%; min-width: 360px;">最新进展</th>
                     <th>操作</th>
                 </tr>
                 </thead>
@@ -24,7 +24,7 @@
                 {% for project in page_obj %}
                     <tr>
                         <td>
-                            <a href="{% url 'project_detail' project.pk %}" target="_blank" rel="noopener" class="text-reset fw-bold d-block text-truncate" style="max-width: 280px;" title="{{ project.name }}">
+                            <a href="{% url 'project_detail' project.pk %}" target="_blank" rel="noopener" class="text-reset fw-bold d-block" title="{{ project.name }}">
                                 {{ project.name }}
                             </a>
                             <div class="text-muted small mt-1">
@@ -41,7 +41,7 @@
                                 <div class="d-flex align-items-center mb-1">
                                     <span class="badge bg-blue-lt me-2" style="min-width: 40px;">客户</span>
                                     <span class="text-reset text-truncate" style="max-width: 120px;" title="{{ project.repository.customer.company_name }}">
-                                        {{ project.repository.customer.short_name|default:project.repository.customer.company_name }}
+                                        {{ project.repository.customer.company_name }}
                                     </span>
                                 </div>
                             {% endif %}
@@ -49,7 +49,7 @@
                                 <div class="d-flex align-items-center">
                                     <span class="badge bg-indigo-lt me-2" style="min-width: 40px;">OEM</span>
                                     <span class="text-reset text-truncate" style="max-width: 120px;" title="{{ project.repository.oem.name }}">
-                                        {{ project.repository.oem.short_name|default:project.repository.oem.name }}
+                                        {{ project.repository.oem.name }}
                                     </span>
                                 </div>
                             {% endif %}
@@ -124,7 +124,7 @@
                             </div>
                         </td>
                         
-                        <td class="text-muted text-wrap" style="max-width: 200px;">
+                        <td class="text-muted text-wrap" style="max-width: 360px;">
                             {% if project.latest_remark %}
                                 <div class="text-truncate" title="{{ project.latest_remark }}">
                                     <i class="ti ti-message-dots me-1"></i>

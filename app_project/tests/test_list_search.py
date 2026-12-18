@@ -126,3 +126,50 @@ class ProjectSearchTests(TestCase):
         self.assertNotIn(done, found)
         self.assertNotIn(later_old, found)
         self.assertNotIn(self.other, found)
+
+    def test_project_filter_manager_matches_salesperson(self):
+        sales = User.objects.create_user(
+            username='search_sales', email='search_sales@test.local', password='x',
+        )
+        stranger = User.objects.create_user(
+            username='search_stranger', email='search_stranger@test.local', password='x',
+        )
+        nobody = User.objects.create_user(
+            username='search_nobody', email='search_nobody@test.local', password='x',
+        )
+        delegated = Project.objects.create(code='PX-SALES', name='业务员项目', manager=stranger)
+        ProjectRepository.objects.filter(project=delegated).update(salesperson=sales)
+        qs = Project.objects.all()
+
+        by_manager = set(ProjectFilter({'manager': str(self.hit.manager_id)}, queryset=qs).qs)
+        self.assertIn(self.hit, by_manager)
+        self.assertNotIn(delegated, by_manager)
+
+        self.assertEqual(
+            set(ProjectFilter({'manager': str(sales.pk)}, queryset=qs).qs),
+            {delegated},
+        )
+        self.assertEqual(
+            set(ProjectFilter({'manager': str(nobody.pk)}, queryset=qs).qs),
+            set(),
+        )
+
+    def test_project_filter_active_days_uses_latest_node(self):
+        manager = self.hit.manager
+        quiet = Project.objects.create(code='PX-QUIET', name='久未更新', manager=manager)
+        mixed = Project.objects.create(code='PX-MIX', name='有新节点', manager=manager)
+        old = timezone.now() - timedelta(days=31)
+        recent = timezone.now() - timedelta(days=1)
+        ProjectNode.objects.filter(project=quiet).update(updated_at=old)
+        ProjectNode.objects.filter(project=mixed).update(updated_at=old)
+        ProjectNode.objects.filter(project=mixed, stage='INIT').update(updated_at=recent)
+
+        qs = Project.objects.all()
+        found = set(ProjectFilter({'active_days': 30}, queryset=qs).qs)
+        self.assertNotIn(quiet, found)
+        self.assertIn(mixed, found)
+        self.assertIn(self.hit, found)
+
+        self.assertIn(quiet, set(ProjectFilter({'active_days': 0}, queryset=qs).qs))
+        self.assertIn(quiet, set(ProjectFilter({'active_days': ''}, queryset=qs).qs))
+        self.assertIn(quiet, set(ProjectFilter({}, queryset=qs).qs))

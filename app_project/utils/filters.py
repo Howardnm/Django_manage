@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 import django_filters
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Max, OuterRef, Q, Subquery
 from django import forms
 from django.utils import timezone
 from django.contrib.auth import get_user_model
@@ -86,13 +86,13 @@ class ProjectFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Filt
         widget=forms.HiddenInput
     )
 
-    # 2. 负责人筛选（组织架构树选择器）
+    # 2. 负责人 / 档案业务员（组织架构树选择器）
     manager = django_filters.CharFilter(
         method='filter_manager',
-        label='负责人',
+        label='负责人/业务员',
         widget=UserPickerWidget(
-            attrs={'placeholder': '点击选择负责人'},
-            title='选择负责人',
+            attrs={'placeholder': '点击选择负责人/业务员'},
+            title='选择负责人/业务员',
             multi=False,
         )
     )
@@ -174,21 +174,46 @@ class ProjectFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Filt
         }),
     )
 
+    # 10. 最近 N 天内阶段节点仍有更新（取全部节点 updated_at 的最大值，截止为当前时刻）
+    active_days = django_filters.NumberFilter(
+        method='filter_active_days',
+        label='活跃时间内项目',
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'placeholder': '几天内活跃',
+            'min': '1',
+            'step': '1',
+        }),
+    )
+
     class Meta:
         model = Project
         fields = [
             'q', 'manager', 'group', 'business_segment', 'grade',
             'rd_high_feasibility', 'biz_high_feasibility',
-            'stage', 'run_status', 'stale_days', 'start_date', 'end_date',
+            'stage', 'run_status', 'stale_days', 'active_days',
+            'start_date', 'end_date',
         ]
 
     def filter_manager(self, queryset, name, value):
         if not value:
             return queryset
         try:
-            return queryset.filter(manager_id=int(value))
+            user_id = int(value)
         except (ValueError, TypeError):
             return queryset
+        return queryset.filter(
+            Q(manager_id=user_id) | Q(repository__salesperson_id=user_id)
+        )
+
+    def filter_active_days(self, queryset, name, value):
+        """最近 N 天内，阶段节点最新 updated_at 不早于 now-N。空值或小于 1 不筛选。"""
+        if value is None or value < 1:
+            return queryset
+        cutoff = timezone.now() - timedelta(days=int(value))
+        return queryset.annotate(
+            _latest_node_at=Max('nodes__updated_at'),
+        ).filter(_latest_node_at__gte=cutoff)
 
     def filter_search(self, queryset, name, value):
         if not value:
