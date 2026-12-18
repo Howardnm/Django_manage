@@ -70,6 +70,21 @@ function initFormsetMode(totalForms) {
     // 已有行的 TomSelect 由 base.html 建好，下拉挂到 body 由页面末尾的
     // bindFormulaTableDropdowns(document) 统一处理，这里不再对 tbody 单独绑。
 
+    // 多版本时「统一填写」写回当前行全部版本数量；清空不覆盖，避免误清
+    tbody.addEventListener('input', function (e) {
+        if (!e.target.classList.contains('row-qty-fill')) return;
+        var raw = e.target.value;
+        if (raw === '') return;
+        var qty = Number(raw);
+        if (!isFinite(qty) || qty < 0) return;
+        var row = e.target.closest('.mold-row');
+        if (!row) return;
+        var inputs = row.querySelectorAll('.qty-input');
+        for (var i = 0; i < inputs.length; i++) {
+            inputs[i].value = raw;
+        }
+    });
+
     // 模具切换时更新穴数（事件委托，兼容原生 select 和 TomSelect）
     tbody.addEventListener('change', function (e) {
         // TomSelect 初始化后仍会触发原生 change 事件，e.target 是原始 <select>

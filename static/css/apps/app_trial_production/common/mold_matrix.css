@@ -21,7 +21,8 @@
 }
 
 /* 数量输入列 — 更紧凑（复刻 bom-percentages .percentage-col input） */
-.qty-input {
+.qty-input,
+.row-qty-fill {
     width: 70px;
     text-align: center;
     padding: 2px 4px !important;
