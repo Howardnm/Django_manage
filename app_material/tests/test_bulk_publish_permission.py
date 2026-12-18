@@ -1,7 +1,7 @@
 """材料批量发布/下架的对象级权限。
 
-编辑权限仍是「仅创建人 / 超管」。发布单独放宽：
-同启用工作组，或 material.management 角色组里的管理层身份。
+发布与编辑同一套：edit_mode + edit_role_groups。
+跨归属只认 material.management 角色组，不认同工作组。
 """
 
 import json
@@ -105,12 +105,9 @@ class MaterialBulkPublishPermissionTests(TestCase):
     def test_creator_can_publish(self):
         self._assert_published(self.creator, self.own)
 
-    def test_active_work_group_peer_can_publish_and_unpublish(self):
-        self._assert_published(self.teammate, self.own)
-        resp = self._post(self.teammate, [self.own], action='unpublish')
-        self.assertEqual(resp.status_code, 200, resp.content)
-        self.own.refresh_from_db()
-        self.assertFalse(self.own.is_published)
+    def test_active_work_group_peer_cannot_publish(self):
+        """同启用工作组不再单独放行。要放开须把 edit_mode 改成 group，或配管理层角色组。"""
+        self._assert_denied(self.teammate, self.own)
 
     def test_manager_in_another_work_group_can_publish(self):
         self._assert_published(self.manager, self.own)

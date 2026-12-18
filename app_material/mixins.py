@@ -1,5 +1,4 @@
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied
 
 from app_user.mixins import UnifiedAccessMixin
 
@@ -33,11 +32,11 @@ class MaterialAccessMixin(UnifiedAccessMixin):
   · 菜单：顶级「材料成品库」+ 6 个子菜单
 
 【覆写方法】
-  · check_publish_permission(obj, *, user_wg_ids, privileged)（:18-39，自定义方法，
-    不替代 check_edit_permission）：放行 = 超管 OR privileged（material.management
-    角色组）OR owner 本人 OR 与 owner 有启用工作组交集；否则拒绝
-    「仅创建人、同工作组成员或管理层可发布/下架此材料。」
-    唯一调用点：Material.py:470（批量发布/下架）
+  · check_publish_permission(obj, *, user_wg_ids, privileged)：不另写归属规则。
+    放行 = 超管 OR privileged（material.management 角色组）
+    OR check_edit_permission（本模块 edit_mode + edit_role_groups）。
+    user_wg_ids 只为兼容视图签名，不再使用。
+    唯一调用点：Material.py 批量发布/下架
 
 【当前 DB 配置】快照，截至 2026-12-11，以 Admin 实际值为准
   role_groups = 研发工程师组 + 研发管理层组
@@ -46,8 +45,8 @@ class MaterialAccessMixin(UnifiedAccessMixin):
 
 【注意】
   · 🔴 旧描述写「按创建人(creator)隔离」与实际不符：L4/L5 全关 → 列表与详情
-    无任何隔离，准入成员可见全部材料。owner 语义只在编辑路径
-    （edit_mode=owner）与 check_publish_permission 生效
+    无任何隔离，准入成员可见全部材料。owner 语义在编辑路径和发布路径
+    都走 check_edit_permission（edit_mode=owner 时仅创建人）
   · 🔴 edit_mode 保持 owner：Material.py:263/323 已有 2 处 check_edit_permission
     依赖 owner 语义，改 open 会放宽这两处
   · 附件 4 个父模型中 3 个（ApplicationScenario / MaterialType /
@@ -57,27 +56,18 @@ class MaterialAccessMixin(UnifiedAccessMixin):
     user_link_fields = ['creator']
 
     def check_publish_permission(self, obj, *, user_wg_ids, privileged):
-        """发布/下架的对象级权限。不替代 check_edit_permission。
+        """发布/下架与编辑用同一套规则。
 
-        放行：超管、管理层身份（privileged）、创建人、与创建人有启用工作组交集的人。
-        创建人为空，或双方没有启用中的工作组交集时，工作组这一条不成立。
-        user_wg_ids 由调用方按当前用户算一次；obj 的创建人工作组应预取为启用组。
+        放行：超管、material.management 角色组（privileged）、
+        或 check_edit_permission（edit_mode + edit_role_groups）。
+        user_wg_ids 保留是为了不改视图签名，不再使用。
 
         Raises: PermissionDenied
         """
-        user = self.request.user
-        if user.is_superuser or privileged:
+        del user_wg_ids  # 视图仍传入；工作组交集已不再放行
+        if self.request.user.is_superuser or privileged:
             return
-
-        owner = self._resolve_owner(obj)
-        if owner and owner == user:
-            return
-        if owner and user_wg_ids:
-            owner_wg_ids = {wg.pk for wg in owner.work_groups.all() if wg.is_active}
-            if user_wg_ids.intersection(owner_wg_ids):
-                return
-
-        raise PermissionDenied("仅创建人、同工作组成员或管理层可发布/下架此材料。")
+        self.check_edit_permission(obj)
 
 
 class MaterialManagementAccessMixin(MaterialAccessMixin):
