@@ -27,6 +27,11 @@
     min-width: 0;
 }
 
+/* 基础信息四列表格：窄于卡片时在 .formula-table-scroll 内横滚，宽屏仍撑满 */
+.formula-info-table {
+    min-width: 42rem;
+}
+
 /* 基础信息表：输入框高度对齐工单信息四列表格 */
 .formula-info-table .form-control,
 .formula-info-table .form-select {

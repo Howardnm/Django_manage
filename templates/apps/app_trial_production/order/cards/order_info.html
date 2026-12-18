@@ -7,6 +7,7 @@
         <div class="alert alert-danger m-2 mb-0">{{ form.non_field_errors }}</div>
         {% endif %}
 
+        <div class="formula-table-scroll">
         <table class="table table-sm table-vcenter table-bordered card-table mb-0 order-info-table" style="font-size: 13px;">
             <tbody>
                 {% if page_mode == 'edit' or initiate_data %}
@@ -63,6 +64,7 @@
                 </tr>
             </tbody>
         </table>
+        </div>
         {% if page_mode == 'create' %}<span class="d-none">{{ form.quantity_planned }}</span>{% endif %}
     </div>
 </div>

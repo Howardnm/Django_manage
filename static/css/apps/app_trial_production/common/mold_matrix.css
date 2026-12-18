@@ -68,6 +68,11 @@
     height: auto;
 }
 
+/* 工单信息四列表格：窄于卡片时在 .formula-table-scroll 内横滚，宽屏仍撑满 */
+.order-info-table {
+    min-width: 42rem;
+}
+
 /* 宽表横滚，下拉由 card_table_scroll.js 挂到 body */
 .formula-table-scroll {
     max-width: 100%;
