@@ -1,0 +1,26 @@
+/* ==========================================
+   配方详情 — app_formula/detail.html
+   依赖: Tabler 1.4.0
+   ========================================== */
+
+/* 右栏是 .row 的 flex 子项，默认 min-width:auto。
+   不换行的 badge 会把整栏撑出网格；body 又 overflow-x:hidden，撑出的内容被裁掉。 */
+.formula-detail-side {
+    min-width: 0;
+}
+
+/* Tabler .card 是纵向 flex，card-body 同样会被内容的最小宽度撑开。
+   先把卡片收进栏宽，再让基础信息在卡片内横滚。 */
+.formula-detail-info-card {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.formula-detail-info-card > .card-body {
+    min-width: 0;
+}
+
+.formula-detail-info-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+}

@@ -1,5 +1,10 @@
 {% extends "base.html" %}
 {% load project_extras %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/apps/app_formula/detail.css' %}?v=1">
+{% endblock %}
 
 {% block content %}
     <div class="page-header d-print-none mb-3">
@@ -148,18 +153,19 @@
         </div>
 
         <!-- 右侧：基础信息 -->
-        <div class="col-lg-4">
+        <div class="col-lg-4 formula-detail-side">
             <!-- 基础信息 -->
-            <div class="card mb-3">
+            <div class="card mb-3 formula-detail-info-card">
                 <div class="card-header bg-blue-lt">
                     <h3 class="card-title text-blue"><i class="ti ti-info-circle me-2"></i>基础信息</h3>
                 </div>
                 <div class="card-body">
-                    <dl class="row mb-0">
-                        <dt class="col-5 text-muted">基材类型</dt>
+                    <div class="formula-detail-info-scroll">
+                    <dl class="row g-0 mb-0">
+                        <dt class="col-5 text-muted pe-2">基材类型</dt>
                         <dd class="col-7"><span class="badge bg-purple-lt">{{ formula.material_type.name }}</span></dd>
 
-                        <dt class="col-5 text-muted">工艺方案</dt>
+                        <dt class="col-5 text-muted pe-2">工艺方案</dt>
                         <dd class="col-7">
                             {% if formula.process %}
                                 <a href="{% url 'process_profile_detail' formula.process.pk %}" class="badge bg-blue-lt" target="_blank">{{ formula.process.name }}</a>
@@ -168,13 +174,13 @@
                             {% endif %}
                         </dd>
 
-                        <dt class="col-5 text-muted">实验员</dt>
+                        <dt class="col-5 text-muted pe-2">实验员</dt>
                         <dd class="col-7">{{ formula.creator.username }}</dd>
 
-                        <dt class="col-5 text-muted">录入日期</dt>
+                        <dt class="col-5 text-muted pe-2">录入日期</dt>
                         <dd class="col-7">{{ formula.created_at|date:"Y-m-d" }}</dd>
 
-                        <dt class="col-5 text-muted">客户竞品</dt>
+                        <dt class="col-5 text-muted pe-2">客户竞品</dt>
                         <dd class="col-7">
                             {% if formula.is_competitor %}
                                 <span class="badge bg-purple-lt"><i class="ti ti-target me-1"></i>是</span>
@@ -183,6 +189,7 @@
                             {% endif %}
                         </dd>
                     </dl>
+                    </div>
                 </div>
             </div>
 
