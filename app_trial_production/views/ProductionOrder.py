@@ -329,6 +329,23 @@ def _build_variant_qty_map_from_post(post_data, formula_pks):
     return variant_qty_map
 
 
+def _build_form_error_message(form, heading='保存失败，请修正以下问题：'):
+    """把一份表单的字段错误收成一条多行 message。
+
+    第一行是标题，toast 会把它当加粗标题，其余行当明细。
+    ``__all__`` 没有字段标签，只写错误本身。
+    """
+    lines = [heading]
+    for field_name, errs in form.errors.items():
+        if field_name == '__all__' or field_name not in form.fields:
+            label = ''
+        else:
+            label = form[field_name].label
+        for e in errs:
+            lines.append(f'• {label}: {e}' if label else f'• {e}')
+    return '\n'.join(lines)
+
+
 def _build_mold_formset_error_message(formset):
     """构建 formset 验证错误信息（纯文本，多行用 \\n 分隔）"""
     lines = ['模具需求保存失败，请修正以下问题：']
@@ -583,6 +600,15 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
         context['search_picker'] = _process_profile_picker()
         return context
 
+    def form_invalid(self, form, *, already_messaged=False):
+        """主表单自身校验失败时给出字段级提示，否则页面静默弹回。
+
+        模具、计划产量、工艺参数在调用前已经发过自己的 message，
+        这时不能再把主表单的错误叠上去。
+        """
+        if not already_messaged:
+            messages.error(self.request, _build_form_error_message(form))
+        return super().form_invalid(form)
 
     def form_valid(self, form):
         initiate_data = self.request.session.get('trial_initiate_data') or {}
@@ -634,7 +660,7 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
         if not mold_formset.is_valid():
             error_msg = _build_mold_formset_error_message(mold_formset)
             messages.error(self.request, error_msg)
-            return self.form_invalid(form)
+            return self.form_invalid(form, already_messaged=True)
 
         # ★ 计划产量合计必须大于 0
         # 与编辑页同一条规则：全为 0（或全部留空）的工单没有排产意义 ——
@@ -643,12 +669,14 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
             messages.error(
                 self.request,
                 '计划产量合计必须大于 0 —— 请至少为一个配方版本填写计划产量。')
-            return self.form_invalid(form)
+            return self.form_invalid(form, already_messaged=True)
 
         params_form = _build_params_form(self.request)
         if not params_form.is_valid():
-            messages.error(self.request, '请检查工艺参数')
-            return self.form_invalid(form)
+            messages.error(
+                self.request,
+                _build_form_error_message(params_form, '工艺参数有误，请修正以下问题：'))
+            return self.form_invalid(form, already_messaged=True)
 
         with transaction.atomic():
             # 委托 Service 创建工单
@@ -764,6 +792,12 @@ class ProductionOrderUpdateView(TrialOrderWriteAccessMixin, UpdateView):
 
         return context
 
+    def form_invalid(self, form, *, already_messaged=False):
+        """主表单自身校验失败时给出字段级提示，否则页面静默弹回。"""
+        if not already_messaged:
+            messages.error(self.request, _build_form_error_message(form))
+        return super().form_invalid(form)
+
     def form_valid(self, form):
         # ★ 先校验模具 formset（仅读 POST 数据），失败则直接返回表单
         formula_pks = [fd.formula_id for fd in self.object.formula_details.all()]
@@ -772,7 +806,7 @@ class ProductionOrderUpdateView(TrialOrderWriteAccessMixin, UpdateView):
         if not mold_formset.is_valid():
             error_msg = _build_mold_formset_error_message(mold_formset)
             messages.error(self.request, error_msg)
-            return self.form_invalid(form)
+            return self.form_invalid(form, already_messaged=True)
 
         # ★ 计划产量合计必须大于 0
         # 全为 0（或全部留空）的工单没有排产意义：下游按 planned_quantity 摊投料量，
@@ -786,12 +820,14 @@ class ProductionOrderUpdateView(TrialOrderWriteAccessMixin, UpdateView):
             messages.error(
                 self.request,
                 '计划产量合计必须大于 0 —— 请至少为一个配方版本填写计划产量。')
-            return self.form_invalid(form)
+            return self.form_invalid(form, already_messaged=True)
 
         params_form = _build_params_form(self.request, order=self.object)
         if not params_form.is_valid():
-            messages.error(self.request, '请检查工艺参数')
-            return self.form_invalid(form)
+            messages.error(
+                self.request,
+                _build_form_error_message(params_form, '工艺参数有误，请修正以下问题：'))
+            return self.form_invalid(form, already_messaged=True)
 
         with transaction.atomic():
             order = form.save()

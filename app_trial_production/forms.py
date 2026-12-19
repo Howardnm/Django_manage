@@ -80,7 +80,7 @@ class ProductionOrderForm(_ProcessProfileRemoteMixin, TablerFormMixin, forms.Mod
             'injection_pretreatment': forms.Textarea(attrs={'class': 'form-control form-control-sm', 'rows': 1, 'placeholder': '如：80℃烘干2小时'}),
             'packaging_desc': forms.TextInput(attrs={'class': 'form-control form-control-sm', 'placeholder': '如：25kg/袋'}),
             'storage_location': forms.TextInput(attrs={'class': 'form-control form-control-sm', 'placeholder': '如：A区货架3层'}),
-            'remark': forms.Textarea(attrs={'class': 'form-control form-control-sm', 'rows': 1}),
+            'remark': forms.Textarea(attrs={'class': 'form-control form-control-sm', 'rows': 3}),
         }
 
 
@@ -108,7 +108,7 @@ class ProductionOrderUpdateForm(_ProcessProfileRemoteMixin, TablerFormMixin, for
             'injection_pretreatment': forms.Textarea(attrs={'class': 'form-control form-control-sm', 'rows': 1, 'placeholder': '如：80℃烘干2小时'}),
             'packaging_desc': forms.TextInput(attrs={'class': 'form-control form-control-sm', 'placeholder': '如：25kg/袋'}),
             'storage_location': forms.TextInput(attrs={'class': 'form-control form-control-sm', 'placeholder': '如：A区货架3层'}),
-            'remark': forms.Textarea(attrs={'class': 'form-control form-control-sm', 'rows': 1}),
+            'remark': forms.Textarea(attrs={'class': 'form-control form-control-sm', 'rows': 3}),
         }
 
 

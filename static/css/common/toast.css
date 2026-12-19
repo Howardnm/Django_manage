@@ -29,6 +29,10 @@
     margin-bottom: 0;       /* .alert 自带 1rem 下边距，容器里改用 gap */
     width: auto;
     max-width: 100%;
+    /* Tabler .alert 底色是「10% 等级色 + 透明」再与 surface 各半混合，
+       alpha 约 0.55，浮在内容上太透。加大 surface 占比，透明度降下来，
+       仍保留等级色；明暗主题都走 --tblr-bg-surface。 */
+    background-color: color-mix(in srgb, var(--tblr-alert-bg) 18%, var(--tblr-bg-surface));
     /* 悬浮在内容之上需要一点投影；沿用 Tabler 的正文色 RGB 变量，不硬编码颜色 */
     box-shadow: 0 .25rem .75rem rgba(var(--tblr-body-color-rgb, 31, 41, 55), .12);
 }

@@ -117,6 +117,35 @@ class OrderEditPlannedQuantityTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(self._planned(self.fd1), Decimal('25'), '被拒时不得写入负数')
 
+    def test_overlong_sap_code_names_the_field(self):
+        """主表单字段不合法时，提示要带字段名，不能静默弹回。"""
+        resp = self._post(**{
+            f'planned_qty_{self.fd1.formula_id}': '30',
+            'sap_material_code': 'S' * 51,
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.sap_material_code, '')
+        self.assertContains(resp, '保存失败，请修正以下问题：')
+        self.assertContains(resp, 'SAP编码')
+        self.assertContains(resp, '51')
+        self.assertNotContains(resp, '请检查工艺参数')
+
+    def test_invalid_process_param_names_the_zone(self):
+        """工艺参数不合法时，要指出是哪个温区，而不是一句「请检查工艺参数」。"""
+        resp = self._post(**{
+            f'planned_qty_{self.fd1.formula_id}': '30',
+            'temp_zone_1': '不是数字',
+        })
+        self.assertEqual(resp.status_code, 200)
+        from app_trial_production.models import OrderProcessParams
+        self.assertFalse(
+            OrderProcessParams.objects.filter(production_order=self.order).exists(),
+            '工艺参数不合法时不得写入')
+        self.assertContains(resp, '工艺参数有误，请修正以下问题：')
+        self.assertContains(resp, '一区温度')
+        self.assertNotContains(resp, '请检查工艺参数')
+
     def test_rejected_submit_keeps_typed_quantities(self):
         """被拦下来时要把用户刚填的值回显出来，而不是退回库里的旧值。
 
@@ -221,6 +250,30 @@ class OrderCreatePlannedQuantityTests(TestCase):
         self.assertEqual(order.customer_due_date, date(2026, 12, 20))
         detail = self.client.get(resp['Location'])
         self.assertContains(detail, '2026-12-20')
+
+    def test_overlong_sap_code_names_the_field(self):
+        resp = self._post(**{
+            f'planned_qty_{self.v1.pk}': '30',
+            'sap_material_code': 'S' * 51,
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(
+            ProductionOrder.objects.filter(trial_code=self.trial_code).exists())
+        self.assertContains(resp, '保存失败，请修正以下问题：')
+        self.assertContains(resp, 'SAP编码')
+        self.assertContains(resp, '51')
+
+    def test_invalid_process_param_names_the_zone(self):
+        resp = self._post(**{
+            f'planned_qty_{self.v1.pk}': '30',
+            'temp_zone_1': '不是数字',
+        })
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(
+            ProductionOrder.objects.filter(trial_code=self.trial_code).exists())
+        self.assertContains(resp, '工艺参数有误，请修正以下问题：')
+        self.assertContains(resp, '一区温度')
+        self.assertNotContains(resp, '请检查工艺参数')
 
     def test_rejected_submit_keeps_typed_quantities(self):
         """创建页更依赖这个回显：没有工单时 map 恒为空，不回显就全部变回 0。"""
