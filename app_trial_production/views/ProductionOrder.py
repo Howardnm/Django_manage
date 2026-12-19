@@ -414,14 +414,22 @@ class ProductionOrderDetailView(TrialOrderViewAccessMixin, DetailView):
         context['detail_test_items'] = detail_test_items
         context['tests_pending'] = bool(detail_test_items) and not testing_tasks.exists()
 
-        # 配色任务跳转定位参数：首个需配色且带 project_node 的配方
+        # 配色任务跳转定位参数：首个需配色且能定位的配方
         context['color_formula_redirect'] = ''
         for fd in order.formula_details.filter(needs_color_matching=True):
-            f = LabFormula.objects.filter(pk=fd.formula_id).select_related('project_node').first()
-            if f and f.project_node:
+            f = LabFormula.objects.filter(pk=fd.formula_id).select_related(
+                'project_node', 'research_node').first()
+            if f and f.project_node_id:
                 context['color_formula_redirect'] = (
                     f'stage={f.project_node.stage}'
                     f'&round={f.project_node.round}'
+                    f'&formula_id={f.pk}'
+                )
+                break
+            if f and f.research_node_id:
+                context['color_formula_redirect'] = (
+                    f'stage={f.research_node.stage_id}'
+                    f'&round={f.research_node.round}'
                     f'&formula_id={f.pk}'
                 )
                 break

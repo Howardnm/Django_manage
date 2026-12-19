@@ -14,7 +14,7 @@
             <nav aria-label="breadcrumb">
                 <ol class="breadcrumb">
                     <li class="breadcrumb-item"><a href="{% url 'project_detail' project.pk %}">{{ project.name }}</a></li>
-                    <li class="breadcrumb-item"><a href="{% url 'project_formula_process' project.pk %}">配方过程</a></li>
+                    <li class="breadcrumb-item"><a href="{% if process_url %}{{ process_url }}{% else %}{% url 'project_formula_process' project.pk %}{% endif %}">配方过程</a></li>
                     <li class="breadcrumb-item active">测试数据回写</li>
                 </ol>
             </nav>
@@ -187,7 +187,7 @@
         </div>
 
         <div class="d-flex justify-content-end gap-2 mb-3">
-            <a href="{% url 'project_formula_process' project.pk %}" class="btn btn-link link-secondary">取消</a>
+            <a href="{% if process_url %}{{ process_url }}{% else %}{% url 'project_formula_process' project.pk %}{% endif %}" class="btn btn-link link-secondary">取消</a>
             <button type="submit" class="btn btn-primary">
                 <i class="ti ti-check me-1"></i>确认保存
             </button>

@@ -16,6 +16,7 @@ from app_color_center.mixins import ColorCenterAccessMixin
 from app_trial_production.models import ProductionOrder
 from app_color_center.models import ColorMatchingTask
 from app_project.models import Project, ProjectNode, ProjectStage
+from app_basic_research.models import ResearchProject
 from app_formula.models import LabFormula, ColorPowderBOM
 from app_formula.services.bom_paste import recognize_bom_paste
 from app_color_center.forms import ColorPowderBOMForm, ColorPowderBOMEntryFormSet
@@ -47,50 +48,65 @@ def _order_color_task(formula_details_qs):
     return getattr(order, 'color_task', None)
 
 
+def _formula_for_redirect(formula_id, with_bom=False):
+    """取出能在配色页定位的配方。商业项目认 project_node，基础研究认 research_node。"""
+    related = ['project_node', 'research_node__stage']
+    if with_bom:
+        related.append('color_powder_bom')
+    formula = LabFormula.objects.filter(pk=formula_id).select_related(*related).first()
+    if formula and (formula.project_node_id or formula.research_node_id):
+        return formula
+    return None
+
+
 def _first_unfilled_formula(formula_details_qs):
-    """首个『色粉还没确认』且带 project_node 的配方（用于跳转定位）；无则 None。
+    """首个『色粉还没确认』且能定位的配方（用于跳转定位）；无则 None。
 
     未完成的配色任务下发之前填的明细，不算已确认。
     """
     task = _order_color_task(formula_details_qs)
     for fd in formula_details_qs.filter(needs_color_matching=True):
-        formula = LabFormula.objects.filter(
-            pk=fd.formula_id).select_related(
-                'project_node', 'color_powder_bom',
-            ).first()
-        if not formula or not formula.project_node:
-            continue  # 无 project_node 的配方无法在 fill 页定位，跳过
-        if not color_bom_counts_as_filled(formula, task):
+        formula = _formula_for_redirect(fd.formula_id, with_bom=True)
+        if formula and not color_bom_counts_as_filled(formula, task):
             return formula
     return None
 
 
 def _first_formula_with_node(formula_details_qs):
-    """首个带 project_node 的配方（不区分是否已填 BOM），用于「查看详情」跳转定位。"""
+    """首个能定位的配方（不区分是否已填 BOM），用于「查看详情」跳转定位。"""
     for fd in formula_details_qs.filter(needs_color_matching=True):
-        formula = LabFormula.objects.filter(
-            pk=fd.formula_id).select_related('project_node').first()
-        if formula and formula.project_node:
+        formula = _formula_for_redirect(fd.formula_id)
+        if formula:
             return formula
     return None
 
 
 def _fill_redirect_params(formula):
     """由未填配方生成 fill 页跳转参数（stage/round/formula_id）。"""
-    if not formula or not formula.project_node:
+    if not formula:
         return ''
-    return (f"stage={formula.project_node.stage}"
-            f"&round={formula.project_node.round}"
-            f"&formula_id={formula.pk}")
+    if formula.project_node_id:
+        stage = formula.project_node.stage
+        round_no = formula.project_node.round
+    elif formula.research_node_id:
+        stage = formula.research_node.stage_id
+        round_no = formula.research_node.round
+    else:
+        return ''
+    return f"stage={stage}&round={round_no}&formula_id={formula.pk}"
 
 
 class _ColorProjectContextMixin:
     """项目配色页共享上下文构建逻辑（非权限，仅供 GET 详情 / POST 失败重渲染复用）。
 
     与权限无关，故不以（外部）权限 Mixin 形式存在；下划线前缀表示模块内部私有。
+    基础研究页只覆盖下面的钩子，GET/POST 仍走这里。
     """
 
     STAGE_ORDER = ProjectNode.FORMULA_STAGES
+    color_page_url_name = 'color_center:project'
+    color_save_url_name = 'color_center:project_save'
+    project_detail_url_name = 'project_detail'
 
     def _resolve_project(self):
         if not hasattr(self, '_project'):
@@ -98,6 +114,30 @@ class _ColorProjectContextMixin:
                 Project.objects.select_related('material'),
                 pk=self.kwargs['project_pk'])
         return self._project
+
+    def _project_material(self, project):
+        return project.material if project else None
+
+    def _formula_node(self, formula):
+        return formula.project_node
+
+    def _stage_key(self, node):
+        return node.stage
+
+    def _stage_label(self, node):
+        return dict(ProjectStage.choices)[node.stage]
+
+    def _stage_sort_key(self, node):
+        try:
+            return self.STAGE_ORDER.index(node.stage)
+        except ValueError:
+            return len(self.STAGE_ORDER)
+
+    def _formula_belongs(self, formula, project):
+        return formula.project_id == project.pk
+
+    def _requested_stage(self, request, source):
+        return source.get('stage', self.STAGE_ORDER[0])
 
     def _fetch_formulas(self, project, material):
         project_formulas = LabFormula.objects.filter(
@@ -178,37 +218,39 @@ class _ColorProjectContextMixin:
     def _build_stage_groups(self, all_formulas):
         """按阶段/轮次分组，返回 (stage_round_items, all_stage_formulas)"""
         stage_grouped = OrderedDict()
+        stage_meta = {}
         all_stage_formulas = []
         for f in all_formulas:
-            if not f.project_node:
+            node = self._formula_node(f)
+            if not node:
                 continue
             all_stage_formulas.append(f)
-            s = f.project_node.stage
+            s = self._stage_key(node)
+            stage_meta.setdefault(s, node)
             if s not in stage_grouped:
                 stage_grouped[s] = OrderedDict()
-            r = f.project_node.round
+            r = node.round
             if r not in stage_grouped[s]:
                 stage_grouped[s][r] = []
             stage_grouped[s][r].append(f)
 
         stage_round_items = []
-        for stage in self.STAGE_ORDER:
-            if stage not in stage_grouped:
-                continue
+        for stage in sorted(stage_grouped, key=lambda key: self._stage_sort_key(stage_meta[key])):
             for r in sorted(stage_grouped[stage].keys()):
                 stage_round_items.append({
                     'stage': stage,
-                    'stage_display': dict(ProjectStage.choices)[stage],
+                    'stage_display': self._stage_label(stage_meta[stage]),
                     'round': r,
                     'formulas': stage_grouped[stage][r],
                 })
         return stage_round_items, all_stage_formulas
 
-    def _resolve_active_formulas(self, request, stage_round_items):
-        """根据 GET 参数定位当前活跃阶段/轮次，返回 (active_stage, active_round, active_formulas)"""
-        active_stage = request.GET.get('stage', self.STAGE_ORDER[0])
+    def _resolve_active_formulas(self, request, stage_round_items, source=None):
+        """根据请求参数定位当前活跃阶段/轮次，返回 (active_stage, active_round, active_formulas)"""
+        source = request.GET if source is None else source
+        active_stage = self._requested_stage(request, source)
         try:
-            active_round = int(request.GET.get('round')) if request.GET.get('round') else None
+            active_round = int(source.get('round')) if source.get('round') else None
         except (ValueError, TypeError):
             active_round = None
 
@@ -246,11 +288,17 @@ class _ColorProjectContextMixin:
                     break
         return formula_groups
 
+    def _page_urls(self, project):
+        return {
+            'color_save_url': reverse(self.color_save_url_name, kwargs={'project_pk': project.pk}),
+            'project_detail_url': reverse(self.project_detail_url_name, kwargs={'pk': project.pk}),
+        }
+
     def _build_base_context(self):
         """构建 GET/POST 共享的基础上下文"""
         project = self._resolve_project()
         self.check_object_permission(project)
-        material = project.material if project else None
+        material = self._project_material(project)
         all_formulas = self._fetch_formulas(project, material)
         stage_round_items, all_stage_formulas = self._build_stage_groups(all_formulas)
 
@@ -258,7 +306,7 @@ class _ColorProjectContextMixin:
         # 别的项目带过来的历史配方不在这里。
         color_formula_ids = {
             formula.pk for formula in all_formulas
-            if formula.project_id == project.pk
+            if self._formula_belongs(formula, project)
         }
 
         return {
@@ -269,6 +317,7 @@ class _ColorProjectContextMixin:
             'all_formulas': all_formulas,
             'color_formula_ids': color_formula_ids,
             'confirmed_color_formula_ids': confirmed_color_formula_ids(all_formulas),
+            **self._page_urls(project),
         }
 
 
@@ -290,7 +339,7 @@ class TaskListView(ColorCenterAccessMixin, ListView):
                         ProductionOrder.Status.INJECTION_MOLDING,
                         ProductionOrder.Status.TESTING],
         ).select_related(
-            'project', 'creator', 'production_base', 'color_task',
+            'project', 'research_project', 'creator', 'production_base', 'color_task',
         ).distinct()
         from app_color_center.filters import ColorTaskFilter
         self.filter = ColorTaskFilter(self.request.GET, queryset=qs)
@@ -340,9 +389,7 @@ class TaskListView(ColorCenterAccessMixin, ListView):
             for fd in o.formula_details.filter(needs_color_matching=True):
                 total += 1
                 formula = LabFormula.objects.filter(
-                    pk=fd.formula_id).select_related(
-                        'project_node', 'color_powder_bom',
-                    ).first()
+                    pk=fd.formula_id).select_related('color_powder_bom').first()
                 if formula and color_bom_counts_as_filled(formula, task):
                     done += 1
             order_stats[o.pk] = {'total': total, 'done': done}
@@ -410,6 +457,116 @@ class ProjectListPageView(ColorCenterAccessMixin, ListView):
             if color_bom_counts_as_filled(detail.formula, task):
                 stats['done'] += 1
         return project_stats
+
+
+class ResearchProjectListPageView(ColorCenterAccessMixin, ListView):
+    """基础研究配色列表 — 有配方的研究项目都列出。"""
+    permission_required = 'app_color_center.view_colormatchingtask'
+    model = ResearchProject
+    template_name = 'apps/app_color_center/research_project_list.html'
+    context_object_name = 'projects'
+    paginate_by = 10
+
+    def get_queryset(self):
+        project_ids = LabFormula.objects.exclude(
+            research_project_id=None,
+        ).values('research_project_id')
+        qs = ResearchProject.objects.filter(
+            pk__in=project_ids,
+        ).select_related('manager', 'category')
+        from app_color_center.filters import ColorResearchProjectFilter
+        self.filter = ColorResearchProjectFilter(self.request.GET, queryset=qs)
+        qs = self.filter.qs.order_by('-created_at')
+        return self.apply_isolation(qs)
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context['filter'] = self.filter
+        context['current_sort'] = self.request.GET.get('sort', '')
+        context['project_stats'] = self._compute_project_stats(context['page_obj'])
+        return context
+
+    @staticmethod
+    def _compute_project_stats(page_obj):
+        """分母是研究项目工单里勾了「需要配色」的配方明细数，分子是其中已确认的。"""
+        from app_trial_production.models import ProductionOrderFormulaDetail
+
+        projects = list(page_obj)
+        if not projects:
+            return {}
+        details = ProductionOrderFormulaDetail.objects.filter(
+            production_order__research_project__in=projects,
+            needs_color_matching=True,
+        ).select_related(
+            'production_order__color_task',
+        ).prefetch_related('formula__color_powder_bom__entries')
+        project_stats = {
+            project.pk: {'total': 0, 'done': 0} for project in projects
+        }
+        for detail in details:
+            stats = project_stats.get(detail.production_order.research_project_id)
+            if stats is None:
+                continue
+            stats['total'] += 1
+            task = getattr(detail.production_order, 'color_task', None)
+            if color_bom_counts_as_filled(detail.formula, task):
+                stats['done'] += 1
+        return project_stats
+
+
+class _ResearchColorMixin(_ColorProjectContextMixin):
+    """基础研究配色页。阶段是外键，没有成品材料，也不看其他项目的配方。"""
+
+    color_page_url_name = 'color_center:research_project'
+    color_save_url_name = 'color_center:research_project_save'
+    project_detail_url_name = 'basic_research_detail'
+
+    def _resolve_project(self):
+        if not hasattr(self, '_project'):
+            self._project = get_object_or_404(
+                ResearchProject.objects.select_related('category', 'manager'),
+                pk=self.kwargs['project_pk'])
+        return self._project
+
+    def _project_material(self, project):
+        return None
+
+    def _formula_node(self, formula):
+        return formula.research_node
+
+    def _stage_key(self, node):
+        return node.stage_id
+
+    def _stage_label(self, node):
+        return node.stage.name
+
+    def _stage_sort_key(self, node):
+        return (node.stage.order, node.stage_id)
+
+    def _formula_belongs(self, formula, project):
+        return formula.research_project_id == project.pk
+
+    def _requested_stage(self, request, source):
+        raw = source.get('stage')
+        try:
+            return int(raw) if raw else None
+        except (ValueError, TypeError):
+            return None
+
+    def _fetch_formulas(self, project, material):
+        formulas = list(LabFormula.objects.filter(
+            research_project=project, research_node__isnull=False,
+        ).select_related(
+            'research_node__stage', 'material_type', 'creator', 'process',
+        ).prefetch_related(
+            'bom_lines__raw_material__category',
+            'test_results__test_config__category',
+            'color_powder_bom__entries__raw_material__category',
+        ).order_by('version'))
+
+        from app_formula.services import FormulaCostCalculator
+        FormulaCostCalculator.for_formulas(formulas)
+        return formulas
 
 
 class ProjectColorView(ColorCenterAccessMixin, _ColorProjectContextMixin, View):
@@ -507,6 +664,8 @@ class ProjectColorView(ColorCenterAccessMixin, _ColorProjectContextMixin, View):
         context = {
             'project': ctx['project'],
             'material': ctx['material'],
+            'color_save_url': ctx['color_save_url'],
+            'project_detail_url': ctx['project_detail_url'],
             'stage_round_items': stage_round_items,
             'active_stage': active_stage,
             'active_round': active_round,
@@ -543,7 +702,7 @@ class ProjectColorSaveView(ColorCenterAccessMixin, _ColorProjectContextMixin, Vi
         project = self._resolve_project()
         self.check_object_permission(project)
         self.check_edit_permission(project)   # 写路径补编辑权（内部已含可见性前置）
-        if selected_formula.project_id != project.pk:
+        if not self._formula_belongs(selected_formula, project):
             raise PermissionDenied("配方不属于当前项目")
 
         # 绑定到已有 BOM（或带 formula 的未保存实例），待校验通过后才真正落库，
@@ -618,13 +777,13 @@ class ProjectColorSaveView(ColorCenterAccessMixin, _ColorProjectContextMixin, Vi
             messages.success(request, f'配方 {selected_formula.name} v{selected_formula.version} 色粉BOM已保存')
 
             # 保存后回跳：携带 stage/round/formula_id 定位到刚保存的配方
-            url = reverse('color_center:project', kwargs={'project_pk': project.pk})
-            node = selected_formula.project_node
+            url = reverse(self.color_page_url_name, kwargs={'project_pk': project.pk})
+            node = self._formula_node(selected_formula)
             params = {
                 'formula_id': str(selected_formula.pk),
             }
             if node:
-                params['stage'] = node.stage
+                params['stage'] = self._stage_key(node)
                 params['round'] = node.round
             return redirect(f'{url}?{urlencode(params)}')
 
@@ -633,19 +792,16 @@ class ProjectColorSaveView(ColorCenterAccessMixin, _ColorProjectContextMixin, Vi
         stage_round_items = ctx['stage_round_items']
         all_stage_formulas = ctx['all_stage_formulas']
 
-        # 尝试恢复用户之前选择的 stage/round（从 POST 数据或默认值）
-        active_stage = request.POST.get('active_stage', self.STAGE_ORDER[0])
-        try:
-            active_round = int(request.POST.get('active_round')) if request.POST.get('active_round') else None
-        except (ValueError, TypeError):
-            active_round = None
-
-        # 定位活跃阶段/轮次的公式列表
-        active_formulas = all_stage_formulas
-        for item in stage_round_items:
-            if item['stage'] == active_stage and (active_round is None or item['round'] == active_round):
-                active_formulas = item['formulas']
-                break
+        # 校验失败时按当前配方的节点回到对应阶段，表单没有提交 stage
+        node = self._formula_node(selected_formula)
+        posted = request.POST.copy()
+        if node and not posted.get('stage'):
+            posted['stage'] = str(self._stage_key(node))
+            posted['round'] = str(node.round)
+        active_stage, active_round, active_formulas = self._resolve_active_formulas(
+            request, stage_round_items, source=posted)
+        if not active_formulas:
+            active_formulas = all_stage_formulas
 
         formula_groups = self._build_formula_groups(active_formulas, selected_formula)
         from app_raw_material.models import RawMaterial
@@ -659,6 +815,8 @@ class ProjectColorSaveView(ColorCenterAccessMixin, _ColorProjectContextMixin, Vi
         return render(request, self.template_name, {
             'project': ctx['project'],
             'material': ctx['material'],
+            'color_save_url': ctx['color_save_url'],
+            'project_detail_url': ctx['project_detail_url'],
             'stage_round_items': stage_round_items,
             'active_stage': active_stage,
             'active_round': active_round,
@@ -682,6 +840,14 @@ class ProjectColorSaveView(ColorCenterAccessMixin, _ColorProjectContextMixin, Vi
             'color_formula_ids': ctx['color_formula_ids'],
             'confirmed_color_formula_ids': ctx['confirmed_color_formula_ids'],
         })
+
+
+class ResearchColorView(_ResearchColorMixin, ProjectColorView):
+    """基础研究配色页（GET）。填写和对比沿用产品项目配色页。"""
+
+
+class ResearchColorSaveView(_ResearchColorMixin, ProjectColorSaveView):
+    """基础研究配色页（POST）。保存校验与任务推进沿用产品项目配色页。"""
 
 
 _MAX_PASTE_TEXT = 100_000

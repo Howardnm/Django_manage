@@ -93,7 +93,7 @@
                                 {% if selected_formula.is_mature %}
                                 <span class="badge bg-green-lt ms-1">成熟配方</span>
                                 {% endif %}
-                                {% if selected_formula.project_id != project.pk %}
+                                {% if selected_formula.project_id and selected_formula.project_id != project.pk %}
                                 <span class="badge bg-yellow-lt ms-1">
                                     <i class="ti ti-building me-1"></i>来源: {{ selected_formula.project.name }}
                                 </span>
@@ -217,7 +217,7 @@
                     <i class="ti ti-flask-off fs-1 d-block mb-3"></i>
                     <p class="mb-0">暂无配方数据</p>
                     <p class="text-muted small">请前往项目详情页面，通过研发阶段节点的"新增配方"按钮创建。</p>
-                    <a href="{% url 'project_detail' project.pk %}" class="btn btn-primary mt-3">
+                    <a href="{{ project_detail_url }}" class="btn btn-primary mt-3">
                         <i class="ti ti-arrow-left me-1"></i> 返回项目详情
                     </a>
                 </div>

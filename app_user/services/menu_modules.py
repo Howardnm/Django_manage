@@ -190,6 +190,8 @@ class MenuModule:
                  "permissions": ["app_color_center.view_colormatchingtask"]},
                 {"name": "产品项目", "url_name": "color_center:project_list",
                  "permissions": ["app_color_center.view_colormatchingtask"]},
+                {"name": "基础研究", "url_name": "color_center:research_project_list",
+                 "permissions": ["app_color_center.view_colormatchingtask"]},
             ],
         }
 

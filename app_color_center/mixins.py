@@ -20,22 +20,25 @@ class ColorCenterAccessMixin(UnifiedAccessMixin):
     module_code = 'color_center'
     module_name = '材料配色中心'
     module_description = (
-        '材料配色中心（读写共用）。控制配色任务列表、配色项目列表、'
-        '项目配色页与色粉 BOM 保存。研发按项目成员隔离。'
+        '材料配色中心（读写共用）。控制配色任务列表、产品项目与基础研究项目列表、'
+        '两类项目配色页与色粉 BOM 保存。研发按项目成员隔离。'
     )
     module_notes = """
-【视图】5 个（app_color_center/views.py）
+【视图】8 个（app_color_center/views.py）
   · 配色任务列表（TaskListView，按排产工单聚合）
-  · 配色项目列表（ProjectListPageView，按项目聚合）
-  · 项目配色页 GET（ProjectColorView，配方侧栏 + 色粉 BOM 展示/填写 + 对比模式）
-  · 项目配色页 POST（ProjectColorSaveView，保存 BOM / 批量复制 / 推进配色任务）
+  · 产品项目列表（ProjectListPageView，按商业项目聚合）
+  · 基础研究项目列表（ResearchProjectListPageView，按研究项目聚合）
+  · 产品项目配色页 GET（ProjectColorView，配方侧栏 + 色粉 BOM 展示/填写 + 对比模式）
+  · 产品项目配色页 POST（ProjectColorSaveView，保存 BOM / 批量复制 / 推进配色任务）
+  · 基础研究配色页 GET（ResearchColorView，按研究阶段分组，不看其他项目配方）
+  · 基础研究配色页 POST（ResearchColorSaveView，保存校验与任务推进同产品项目）
   · 粘贴识别 SAP/名称/G-25KG（ColorBomPasteRecognizeView，只读不写库）
 
 【非视图消费点】
   · 配色页填写/编辑按钮显隐（views.py:440 的 user_can → fill.html:130,193 的 can_write）
   · 同成品材料下其他项目配方的可见范围（views.py:116 的 user_has_bypass
     —— 配色团队特权，研发只看当前项目）
-  · 菜单：顶级「材料配色中心」+ 2 个子项
+  · 菜单：顶级「材料配色中心」+ 3 个子项（配色任务 / 产品项目 / 基础研究）
   · 跨模块：mixins.py:35,38,40,50,52,56 复用 TrialProductionAccessMixin 的项目视野判定器
 
 【覆写方法】

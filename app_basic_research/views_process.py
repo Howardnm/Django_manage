@@ -269,7 +269,8 @@ class ResearchFormulaMeanWritebackView(BasicResearchAccessMixin, View):
         from django.shortcuts import render
         from app_material.models import TestConfig
         project, formulas, view = self._formulas(pk, formula_code)
-        columns, rows = view._build_matrices(formulas)
+        # _build_matrices 是实例方法。这里拿到的是类，直接调会把 formulas 当成 self。
+        columns, rows = view()._build_matrices(formulas)
         configs = TestConfig.objects.select_related('category').order_by('category__order', 'order')
         return render(request, 'apps/app_project/detail/_test_result_mean_writeback.html', {
             'project': project,
