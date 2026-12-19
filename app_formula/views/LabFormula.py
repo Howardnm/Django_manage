@@ -482,18 +482,27 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
         project_node_id = session_data.get('project_node_id')
         project_id = session_data.get('project_id')
 
-        # 验证用户对项目的访问权限，同时缓存项目对象以复用
+        # 与中转页同一套项目可见性：同部门同工作组、协同/销售成员、组织负责人。
+        # 工单那套「负责人或项目成员」会把同组同事的关联静默清掉。
         project = None
+        project_denied = False
         if project_id:
+            from app_project.mixins import ProjectAccessMixin
             from app_project.models import Project
-            from app_trial_production.mixins import TrialProductionAccessMixin
-            try:
-                project = Project.objects.select_related('manager').only(
-                    'name', 'manager_id', 'manager__department'
-                ).get(pk=project_id)
-                TrialProductionAccessMixin.check_project_ownership(project, self.request.user)
-            except (Project.DoesNotExist, PermissionDenied):
-                project = None
+            project = (
+                Project.objects.select_related('manager')
+                .prefetch_related('members', 'sales_members')
+                .filter(pk=project_id)
+                .first()
+            )
+            if project is not None:
+                checker = ProjectAccessMixin()
+                checker.request = self.request
+                try:
+                    checker.check_object_permission(project)
+                except PermissionDenied:
+                    project = None
+                    project_denied = True
 
         # 获取项目节点阶段，用于控制 is_mature 勾选
         if project_node_id and project:
@@ -524,6 +533,11 @@ class LabFormulaCreateView(FormulaAccessMixin, CreateView):
             if project_id:
                 session_data.pop('project_id', None)
                 self.request.session['formula_prepare'] = session_data
+                if project_denied:
+                    messages.warning(
+                        self.request,
+                        '当前账号看不到该项目，项目关联已取消。',
+                    )
 
         # 锁定显示：基础研究项目和节点
         research_project_id = session_data.get('research_project_id')

@@ -30,7 +30,8 @@ class FormulaAccessMixin(UnifiedAccessMixin):
   · MCP 工具：search_formulas、get_formula_detail，
     以及 get_material_and_formulas 的第二道门（app_mcp_server/tools/materials.py:117）
   · 菜单：顶级「实验配方库」
-  · 跨模块：LabFormula.py:476 直调 RndAccessMixin.check_project_ownership
+  · 跨模块：新增页用 ProjectAccessMixin.check_object_permission 复核 session 里的项目，
+    与 FormulaPrepareView 同一套可见性（同组/成员/组织负责人），不是工单的负责人校验
 
 【覆写方法】Mixin 本身无覆写。
   子视图 BomPasteRecognizeView.has_permission（BomPaste.py:20-29）在父类之上
