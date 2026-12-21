@@ -344,7 +344,10 @@ git clone --depth 1 https://github.com/electroluxcode/onlyoffice-web-comp.git st
 git -C static/onlyoffice-web-comp fetch --depth 1 origin 99dbe255893b82fba46b82b337c571eb7d41f668
 git -C static/onlyoffice-web-comp checkout FETCH_HEAD
 node scripts/build_office_preview.mjs
+node scripts/register_chinese_fonts.mjs
 ```
+
+`register_chinese_fonts.mjs` 把本机中文字体按字体族打成 TTC，写进 SDK 的 `fonts/` 和 `AllFonts.js`。同一族只占字体列表的一项，粗体在文件里的下一个序号，点加粗才会变粗。fontTools 在系统临时目录的独立虚拟环境里。重新克隆 SDK 之后要再跑一次。
 
 接入时的提交是 `99dbe255`。换上游版本时先核对 `public/packages/onlyoffice/9.4.0-develop/` 仍在，再重新打包。
 
