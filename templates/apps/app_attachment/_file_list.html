@@ -1,3 +1,4 @@
+{% load attachment_tags %}
 {# ============================================================ #}
 {# 文件列表表格（HTMX 局部刷新目标）                          #}
 {# 请求：GET /attachment/<ct_id>/<obj_id>/                    #}
@@ -33,7 +34,7 @@
                 </td>
                 {% if config.categories|length > 1 %}
                 <td>
-                    <span class="badge bg-azure-lt">{{ att.category|default:"-" }}</span>
+                    <span class="badge bg-azure-lt">{% attachment_category_label att %}</span>
                 </td>
                 {% endif %}
                 <td class="text-muted">v{{ att.version }}</td>

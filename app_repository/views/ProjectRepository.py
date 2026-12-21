@@ -176,6 +176,7 @@ class ProjectFileDetailView(RepositoryAccessMixin, DetailView):
         # 从 Attachment 表查询该 repo 的所有附件
         from django.contrib.contenttypes.models import ContentType
         from app_attachment.models import Attachment
+        from app_attachment.registry import get_attachment_config_for_model
         ct = ContentType.objects.get_for_model(ProjectRepository)
         attachments = Attachment.objects.filter(
             content_type=ct, object_id=self.object.pk, is_deleted=False,
@@ -208,6 +209,7 @@ class ProjectFileDetailView(RepositoryAccessMixin, DetailView):
             'project': project,
             'grouped_files': grouped_files,
             'general_files': general_files,
+            'config': get_attachment_config_for_model(ProjectRepository),
             'ct_id': ct.id,
             'active_node_id': active_node_id,
         })

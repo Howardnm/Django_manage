@@ -247,3 +247,32 @@ class AttachmentPanelTests(AttachmentTagTestBase):
         self.assertIn(f'id="{badge_id}"', list_html)
         self.assertIn('hx-swap-oob', list_html)
         self.assertIn('>1<', list_html)  # 列表片段带上真实数量
+
+    def _render_list(self, attachment, config):
+        return render_to_string('apps/app_attachment/_file_list.html', {
+            'attachments': [attachment],
+            'config': config,
+            'content_type_id': self.ct.id,
+            'object_id': self.material.pk,
+        })
+
+    def test_category_column_shows_label_not_code(self):
+        from app_attachment.registry import get_attachment_config_for_model
+
+        att = self._attachment('TDS')
+        config = get_attachment_config_for_model(MaterialLibrary)
+        html = self._render_list(att, config)
+
+        self.assertIn('>TDS 技术数据表<', html)
+        self.assertNotIn('>TDS<', html)
+
+    def test_unknown_or_empty_category_does_not_invent_a_label(self):
+        from app_attachment.registry import get_attachment_config_for_model
+
+        config = get_attachment_config_for_model(MaterialLibrary)
+        unknown = self._attachment('NOPE')
+        blank = self._attachment('TDS')
+        blank.category = ''
+
+        self.assertIn('>NOPE<', self._render_list(unknown, config))
+        self.assertIn('>-<', self._render_list(blank, config))

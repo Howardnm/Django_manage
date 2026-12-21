@@ -63,6 +63,24 @@ def attachment_prime(objects):
     return ''
 
 
+@register.simple_tag(takes_context=True)
+def attachment_category_label(context, attachment):
+    """
+    分类列显示名称，不显示 code。
+
+    名称来自当前模板里的 config.categories（(code, 名称)）。
+    对不上、或页面没带配置时，有 code 就原样显示，空的显示 -。
+    """
+    code = attachment.category or ''
+    if not code:
+        return '-'
+    config = context.get('config')
+    for value, label in getattr(config, 'categories', None) or ():
+        if value == code:
+            return label
+    return code
+
+
 @register.simple_tag
 def attachment_open_url(attachment):
     """

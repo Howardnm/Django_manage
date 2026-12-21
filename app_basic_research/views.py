@@ -200,6 +200,7 @@ class ResearchProjectFileView(BasicResearchAccessMixin, DetailView):
 
         from django.contrib.contenttypes.models import ContentType
         from app_attachment.models import Attachment
+        from app_attachment.registry import get_attachment_config_for_model
 
         ct = ContentType.objects.get_for_model(ResearchProject)
         attachments = Attachment.objects.filter(
@@ -226,6 +227,7 @@ class ResearchProjectFileView(BasicResearchAccessMixin, DetailView):
         context.update({
             'grouped_files': grouped_files,
             'general_files': general_files,
+            'config': get_attachment_config_for_model(ResearchProject),
             'ct_id': ct.id,
             'active_node_id': f'node:{active.pk}' if active else '',
             'user_can_edit': user_can_edit_research(self.request, project),

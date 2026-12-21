@@ -57,7 +57,7 @@
                             <td>
                                 {% include 'apps/app_attachment/_file_name.html' %}
                             </td>
-                            <td><span class="badge bg-azure-lt">{{ att.category|default:"-" }}</span></td>
+                            <td><span class="badge bg-azure-lt">{% attachment_category_label att %}</span></td>
                             <td class="text-muted">v{{ att.version }}</td>
                             <td class="text-muted">{{ att.file_size|filesizeformat }}</td>
                             <td class="text-muted">{{ att.uploaded_at|date:"Y-m-d H:i" }}</td>
@@ -105,7 +105,7 @@
                             <td>
                                 {% include 'apps/app_attachment/_file_name.html' %}
                             </td>
-                            <td><span class="badge bg-azure-lt">{{ att.category|default:"-" }}</span></td>
+                            <td><span class="badge bg-azure-lt">{% attachment_category_label att %}</span></td>
                             <td class="text-muted">v{{ att.version }}</td>
                             <td class="text-muted">{{ att.file_size|filesizeformat }}</td>
                             <td class="text-muted">{{ att.uploaded_at|date:"Y-m-d H:i" }}</td>
