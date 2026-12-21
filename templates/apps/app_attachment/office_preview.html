@@ -1,0 +1,318 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>{{ attachment.display_name }}</title>
+    <link rel="icon" type="image/x-icon" href="{% static 'images/favicon.ico' %}">
+    <link rel="stylesheet" href="{% static 'css/common/office_preview.css' %}">
+</head>
+<body>
+<div class="office-preview-page">
+    <header class="office-preview-header">
+        <div class="office-preview-toolbar">
+            <button type="button" class="office-preview-btn" data-office-action="upload">上传</button>
+            <button type="button" class="office-preview-btn" data-office-action="new" disabled>
+                {% if office_boot.fileType == "XLSX" %}新建表格{% elif office_boot.fileType == "PPTX" %}新建演示{% else %}新建文档{% endif %}
+            </button>
+            <a class="office-preview-btn" href="{{ download_url }}" download="{{ attachment.filename }}">下载原文件</a>
+            <button type="button" class="office-preview-btn" data-office-action="export" data-office-needs-ready disabled>导出</button>
+            <button type="button" class="office-preview-btn" data-office-action="logs" data-office-needs-ready disabled>打印日志</button>
+            <button type="button" class="office-preview-btn" data-office-action="readonly" data-office-needs-ready disabled>只读</button>
+            <details class="office-preview-menu">
+                <summary class="office-preview-btn">更多</summary>
+                <div class="office-preview-menu-panel">
+                    <button type="button" class="office-preview-btn" data-office-action="language" data-office-needs-ready disabled>中文</button>
+                    <label class="office-preview-field">
+                        主题
+                        <select data-office-theme disabled>
+                            <option value="theme-white">浅色</option>
+                            <option value="theme-classic-light">经典浅色</option>
+                            <option value="theme-light">Light</option>
+                            <option value="theme-dark">深色</option>
+                            <option value="theme-night">夜间</option>
+                            <option value="theme-contrast-dark">高对比深色</option>
+                        </select>
+                    </label>
+                </div>
+            </details>
+        </div>
+    </header>
+    <div class="office-preview-error" data-office-error hidden></div>
+    <div class="office-preview-status" data-office-status hidden></div>
+    <div class="office-preview-stage">
+        <div class="onlyoffice-container">
+            <div id="iframe-office-id"></div>
+        </div>
+        <div class="office-preview-mask" data-office-mask>
+            <div class="office-preview-mask-card" data-office-mask-text>加载中...</div>
+        </div>
+    </div>
+</div>
+<input type="file" data-office-file hidden
+       accept=".docx,.doc,.docm,.odt,.rtf,.txt,.xlsx,.xls,.ods,.csv,.pptx,.ppt,.odp">
+{{ office_boot|json_script:"office-preview-boot" }}
+<script type="module">
+    import {
+        FILE_TYPE,
+        ONLYOFFICE_EVENT_KEYS,
+        ONLYOFFICE_ID,
+        ONLYOFFICE_LANG_KEY,
+        OnlyOfficeManager,
+        onlyofficeEventbus,
+    } from "{% static 'onlyoffice-web-comp/dist/onlyoffice-manager.js' %}";
+
+    const WORD = ["docx", "doc", "docm", "odt", "rtf", "txt"];
+    const SHEET = ["xlsx", "xls", "ods", "csv"];
+    const SLIDE = ["pptx", "ppt", "odp"];
+    const NEW_FILE = {
+        [FILE_TYPE.DOCX]: ["新建文档.docx", "新建文档"],
+        [FILE_TYPE.XLSX]: ["新建表格.xlsx", "新建表格"],
+        [FILE_TYPE.PPTX]: ["新建演示.pptx", "新建演示"],
+    };
+
+    const boot = JSON.parse(document.getElementById("office-preview-boot").textContent);
+    const mask = document.querySelector("[data-office-mask]");
+    const maskText = document.querySelector("[data-office-mask-text]");
+    const errorBox = document.querySelector("[data-office-error]");
+    const statusBox = document.querySelector("[data-office-status]");
+    const fileInput = document.querySelector("[data-office-file]");
+    const newButton = document.querySelector('[data-office-action="new"]');
+    const themeSelect = document.querySelector("[data-office-theme]");
+    const languageButton = document.querySelector('[data-office-action="language"]');
+    const readOnlyButton = document.querySelector('[data-office-action="readonly"]');
+    let cancelled = false;
+    let busy = false;
+    let unsubscribeLoading = null;
+    let unsubscribeReady = null;
+    let manager = null;
+    let fileType = FILE_TYPE[boot.fileType];
+    let readOnly = true;
+
+    function kindOf(fileName) {
+        const extension = String(fileName).split(".").pop().toLowerCase();
+        if (WORD.includes(extension)) return FILE_TYPE.DOCX;
+        if (SHEET.includes(extension)) return FILE_TYPE.XLSX;
+        if (SLIDE.includes(extension)) return FILE_TYPE.PPTX;
+        return "";
+    }
+
+    function showMask(text) {
+        maskText.textContent = text;
+        mask.classList.remove("is-hidden");
+    }
+
+    function hideMask() {
+        mask.classList.add("is-hidden");
+    }
+
+    function showError(text) {
+        errorBox.hidden = !text;
+        errorBox.textContent = text ? "错误：" + text : "";
+        if (text) showStatus("");
+    }
+
+    function showStatus(text) {
+        statusBox.hidden = !text;
+        statusBox.textContent = text || "";
+        if (text) showError("");
+    }
+
+    function setReady(ready) {
+        for (const el of document.querySelectorAll("[data-office-needs-ready]")) {
+            el.disabled = !ready;
+        }
+        newButton.disabled = !ready;
+        themeSelect.disabled = !ready;
+        newButton.textContent = NEW_FILE[fileType][1];
+        syncReadOnlyButton();
+    }
+
+    function syncReadOnlyButton() {
+        readOnlyButton.textContent = readOnly ? "只读" : "编辑";
+        readOnlyButton.classList.toggle("is-active", readOnly);
+    }
+
+    function syncLanguage(lang) {
+        languageButton.textContent = lang === ONLYOFFICE_LANG_KEY.EN ? "English" : "中文";
+    }
+
+    function unbind() {
+        unsubscribeLoading?.();
+        unsubscribeReady?.();
+        unsubscribeLoading = null;
+        unsubscribeReady = null;
+    }
+
+    function bind(next) {
+        unbind();
+        manager = next;
+        fileType = next.fileType;
+        readOnly = next.getReadOnly();
+        syncLanguage(next.getLanguage());
+        themeSelect.value = next.getTheme();
+        setReady(true);
+        hideMask();
+        unsubscribeLoading = next.onLoadingChange(({ loading }) => {
+            if (loading) showMask("加载中...");
+            else hideMask();
+        });
+        const onReady = () => hideMask();
+        onlyofficeEventbus.on(ONLYOFFICE_EVENT_KEYS.DOCUMENT_READY, onReady);
+        unsubscribeReady = () => {
+            onlyofficeEventbus.off(ONLYOFFICE_EVENT_KEYS.DOCUMENT_READY, onReady);
+        };
+    }
+
+    function destroyManager() {
+        cancelled = true;
+        unbind();
+        manager?.destroy();
+        manager = null;
+    }
+
+    window.addEventListener("pagehide", destroyManager);
+
+    async function openCurrent(fileName, file) {
+        if (busy) return;
+        const nextType = kindOf(fileName) || fileType;
+        busy = true;
+        showError("");
+        showStatus("");
+        showMask("加载中...");
+        try {
+            if (manager && manager.fileType === nextType) {
+                if (file) await manager.openFile(file, readOnly);
+                else await manager.openNew(fileName, readOnly);
+                readOnly = manager.getReadOnly();
+                syncReadOnlyButton();
+                newButton.textContent = NEW_FILE[fileType][1];
+                return;
+            }
+            unbind();
+            manager?.destroy();
+            manager = null;
+            setReady(false);
+            const options = {
+                containerId: ONLYOFFICE_ID,
+                fileType: nextType,
+                defaultFileName: fileName,
+                readOnly,
+                lang: "zh",
+            };
+            const next = file
+                ? await OnlyOfficeManager.createWithFile(options, file)
+                : await OnlyOfficeManager.create(options);
+            if (cancelled) {
+                next.destroy();
+                return;
+            }
+            bind(next);
+        } finally {
+            busy = false;
+            if (!cancelled && manager) hideMask();
+        }
+    }
+
+    document.querySelector('[data-office-action="upload"]').addEventListener("click", () => {
+        fileInput.click();
+    });
+    fileInput.addEventListener("change", () => {
+        const file = fileInput.files?.[0];
+        fileInput.value = "";
+        if (!file) return;
+        if (!kindOf(file.name)) {
+            showError("不支持该文件格式");
+            return;
+        }
+        openCurrent(file.name, file).catch(() => showError("操作失败"));
+    });
+    newButton.addEventListener("click", () => {
+        if (!manager || newButton.disabled) return;
+        const [fileName] = NEW_FILE[fileType];
+        openCurrent(fileName).catch(() => showError("操作失败"));
+    });
+    document.querySelector('[data-office-action="export"]').addEventListener("click", async (event) => {
+        const button = event.currentTarget;
+        if (!manager || button.disabled) return;
+        button.disabled = true;
+        showError("");
+        showStatus("");
+        try {
+            await manager.downloadExport();
+        } catch (error) {
+            showError("导出失败");
+        } finally {
+            button.disabled = !manager;
+        }
+    });
+    document.querySelector('[data-office-action="logs"]').addEventListener("click", (event) => {
+        if (!manager || event.currentTarget.disabled) return;
+        manager.printLogs();
+        showStatus("已输出到浏览器控制台");
+    });
+    readOnlyButton.addEventListener("click", async () => {
+        if (!manager || readOnlyButton.disabled) return;
+        readOnlyButton.disabled = true;
+        showError("");
+        try {
+            await manager.toggleReadOnly();
+            readOnly = manager.getReadOnly();
+            syncReadOnlyButton();
+        } catch (error) {
+            showError("切换模式失败");
+        } finally {
+            readOnlyButton.disabled = !manager;
+        }
+    });
+    languageButton.addEventListener("click", async () => {
+        if (!manager || languageButton.disabled) return;
+        languageButton.disabled = true;
+        showError("");
+        try {
+            syncLanguage(await manager.toggleLanguage());
+        } catch (error) {
+            showError("切换语言失败");
+        } finally {
+            languageButton.disabled = !manager;
+        }
+    });
+    themeSelect.addEventListener("change", async () => {
+        if (!manager || themeSelect.disabled) return;
+        const picked = themeSelect.value;
+        themeSelect.disabled = true;
+        showError("");
+        try {
+            await manager.setTheme(picked);
+            themeSelect.value = manager.getTheme();
+        } catch (error) {
+            showError("切换主题失败");
+            themeSelect.value = manager.getTheme();
+        } finally {
+            themeSelect.disabled = !manager;
+        }
+    });
+
+    const packagesPath = String(boot.packagesPath || "").replace(/\/+$/, "");
+    const resourceOrigin = /^https?:\/\//.test(packagesPath)
+        ? packagesPath
+        : window.location.origin + packagesPath;
+
+    try {
+        OnlyOfficeManager.registerStaticResource({ cdnOrigin: resourceOrigin });
+        const response = await fetch(boot.downloadUrl, { credentials: "same-origin" });
+        if (!response.ok) throw new Error("无法读取文件");
+        const blob = await response.blob();
+        if (cancelled) throw new Error("cancelled");
+        const file = new File([blob], boot.fileName, { type: blob.type || "application/octet-stream" });
+        await openCurrent(boot.fileName, file);
+    } catch (error) {
+        if (!cancelled) {
+            hideMask();
+            showError("无法打开该文档");
+        }
+    }
+</script>
+</body>
+</html>

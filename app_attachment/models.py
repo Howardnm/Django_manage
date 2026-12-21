@@ -155,6 +155,16 @@ class Attachment(models.Model):
         'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg',
     })
     CAD_3D_EXTENSIONS = frozenset({'stp', 'step', 'igs', 'iges'})
+    # 浏览器 OnlyOffice 只有三种编辑器。后缀按格式页归类，不把文本/演示兜进表格。
+    OFFICE_WORD_EXTENSIONS = frozenset({
+        'docx', 'doc', 'docm', 'odt', 'rtf', 'txt',
+    })
+    OFFICE_SHEET_EXTENSIONS = frozenset({
+        'xlsx', 'xls', 'ods', 'csv',
+    })
+    OFFICE_SLIDE_EXTENSIONS = frozenset({
+        'pptx', 'ppt', 'odp',
+    })
 
     @property
     def filename(self):
@@ -172,15 +182,32 @@ class Attachment(models.Model):
         return self.extension in self.IMAGE_EXTENSIONS
 
     @property
+    def office_file_type(self):
+        """
+        OnlyOffice FILE_TYPE。空字符串表示不是办公文件。
+
+        DOCX / XLSX / PPTX 是编辑器种类，不是磁盘后缀。
+        """
+        extension = self.extension
+        if extension in self.OFFICE_WORD_EXTENSIONS:
+            return 'DOCX'
+        if extension in self.OFFICE_SHEET_EXTENSIONS:
+            return 'XLSX'
+        if extension in self.OFFICE_SLIDE_EXTENSIONS:
+            return 'PPTX'
+        return ''
+
+    @property
     def preview_kind(self):
         """
         在线预览器类型，供 attachment:viewer 路由分发。
 
-        当前仅 'cad3d'；未来可扩展 'pdf' / 'image' 等，无需改 URL。
-        空字符串表示不支持在线预览。
+        'cad3d' 或 'office'。空字符串表示不支持在线预览。
         """
         if self.extension in self.CAD_3D_EXTENSIONS:
             return 'cad3d'
+        if self.office_file_type:
+            return 'office'
         return ''
 
     @property
@@ -191,6 +218,12 @@ class Attachment(models.Model):
     def file_icon_class(self):
         if self.can_preview_3d:
             return 'ti ti-box'
+        if self.office_file_type == 'XLSX':
+            return 'ti ti-table'
+        if self.office_file_type == 'PPTX':
+            return 'ti ti-presentation'
+        if self.office_file_type == 'DOCX':
+            return 'ti ti-file-text'
         if self.is_image:
             return 'ti ti-photo'
         return 'ti ti-file'

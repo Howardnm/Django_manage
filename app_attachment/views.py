@@ -7,6 +7,7 @@
 import logging
 import uuid as _uuid
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import PermissionDenied
@@ -301,6 +302,7 @@ class AttachmentDownloadView(AttachmentTokenMixin, View):
 # ==========================================
 VIEWER_TEMPLATES = {
     'cad3d': 'apps/app_attachment/cad_preview.html',
+    'office': 'apps/app_attachment/office_preview.html',
 }
 
 
@@ -309,7 +311,7 @@ class AttachmentViewerView(AttachmentTokenMixin, View):
     通用在线预览页。
 
     GET /attachment/viewer/<token>/
-    按 attachment.preview_kind 选择模板，当前仅 cad3d。
+    按 attachment.preview_kind 选择模板（cad3d / office）。
     不支持预览的类型返回 404（与无权限 403 区分，避免对 PDF 打开空画布）。
     """
 
@@ -320,15 +322,27 @@ class AttachmentViewerView(AttachmentTokenMixin, View):
         if not template_name:
             raise Http404('该文件不支持在线预览')
 
-        return render(request, template_name, {
+        download_url = reverse(
+            'attachment:download',
+            kwargs={'token': attachment.download_token},
+        )
+        context = {
             'attachment': attachment,
             'parent': parent,
             'config': config,
-            'download_url': reverse(
-                'attachment:download',
-                kwargs={'token': attachment.download_token},
-            ),
-        })
+            'download_url': download_url,
+        }
+        if kind == 'office':
+            static_url = settings.STATIC_URL
+            if not static_url.endswith('/'):
+                static_url += '/'
+            context['office_boot'] = {
+                'downloadUrl': download_url,
+                'fileName': attachment.filename,
+                'fileType': attachment.office_file_type,
+                'packagesPath': static_url + 'onlyoffice-web-comp/public/packages',
+            }
+        return render(request, template_name, context)
 
 
 # ==========================================

@@ -12,6 +12,7 @@
 - **HTMX 开箱即用** — 上传弹窗、列表刷新全部基于 HTMX，一行模板标签即可嵌入
 - **通用分组** — `group_key` 字段支持按节点/阶段/类型等任意维度分组展示
 - **CAD 在线预览** — STP/STEP/IGES 在新窗口旋转查看（浏览器端 OpenCascade WASM）
+- **Office 只读预览** — Word / Excel / PowerPoint 及开放格式在新窗口只读打开（浏览器端 OnlyOffice，无 Document Server）
 
 ---
 
@@ -41,8 +42,9 @@ app_attachment/
 _attachment_panel.html      # 完整附件面板（卡片 + 列表 + 弹窗）
 _file_list.html             # 文件列表表格（HTMX 局部刷新）
 _upload_modal.html          # 上传弹窗表单
-_cad_preview_button.html    # 3D 预览按钮
+_cad_preview_button.html    # 在线预览按钮（CAD / Office）
 cad_preview.html            # CAD 全屏预览页（由 viewer 路由分发）
+office_preview.html         # Office 只读预览页（由 viewer 路由分发）
 ```
 
 静态资源：
@@ -163,7 +165,7 @@ class AppYourModuleConfig(AppConfig):
 | GET | `/attachment/<ct_id>/<obj_id>/upload/` | 上传表单（弹窗内容） |
 | POST | `/attachment/<ct_id>/<obj_id>/upload/` | 处理文件上传 |
 | GET | `/attachment/download/<token>/` | 安全下载（UUID token 校验 + 权限检查） |
-| GET | `/attachment/viewer/<token>/` | 通用在线预览分发（按 `preview_kind` 选模板，当前仅 cad3d） |
+| GET | `/attachment/viewer/<token>/` | 通用在线预览分发（按 `preview_kind` 选模板：cad3d / office） |
 | POST | `/attachment/delete/<pk>/` | 软删除附件 |
 
 **URL 名称**: `app_name = 'attachment'`
@@ -323,11 +325,38 @@ attachments = Attachment.objects.filter(
 | 上限 | 上传仍为 50MB；大于 20MB 会提示解析可能较慢，复杂模型可能因 WASM 内存失败 |
 | 许可证 | Three.js / three-mesh-bvh / three-bvh-csg MIT；occt-import-js **LGPL-2.1**（独立 js/wasm 动态加载，勿合并进业务脚本） |
 
-`preview_kind` 当前仅 `'cad3d'`。以后加 PDF / 图片预览：在模型中返回新 kind，并往 `VIEWER_TEMPLATES` 登记模板，URL 不用改。
+`preview_kind` 现有 `'cad3d'` 与 `'office'`。以后加 PDF / 图片预览：在模型中返回新 kind，并往 `VIEWER_TEMPLATES` 登记模板，URL 不用改。
 
 预览剖切只走 GPU `clippingPlanes`。提交后用 three-bvh-csg `SUBTRACTION` 改三角网（封口差，实体自带切口面）。开壳或非流形 STEP 可能失败，该件保留 GPU 切开，整页不崩。无薄片、无切口补面开关。只切所选零件（Ctrl 多选），不切整模。提交后线框按 CSG 保留的 B-rep 面分组重建（每面 `EdgesGeometry` 180°），未切面保持 CAD 轮廓，切口只出新边界，不把整网三角边画出来。
 
 不在范围内：DWG/DXF、服务端 tessellation。
+
+---
+
+## 12.1 Office 只读预览
+
+附件列表对办公格式显示「预览」，新窗口打开。顶栏用单实例示例那一套（上传、新建、导出、打印日志、只读、语言、主题），不用页面自带的标题栏。编辑只发生在浏览器里，不回写服务器，也不切换外部资源地址。编辑器不需要 OnlyOffice Document Server。
+
+整包（组件源码 + SDK）放在 `static/onlyoffice-web-comp/`，由本仓库跟踪。`static/` 已在 `STATICFILES_DIRS` 中，不用改 settings。浏览器只请求本站；上游角标里的 jsDelivr 地址在打包时换成 `static/images/office-preview-logo.svg`。
+
+```bash
+git clone --depth 1 https://github.com/electroluxcode/onlyoffice-web-comp.git static/onlyoffice-web-comp
+git -C static/onlyoffice-web-comp fetch --depth 1 origin 99dbe255893b82fba46b82b337c571eb7d41f668
+git -C static/onlyoffice-web-comp checkout FETCH_HEAD
+node scripts/build_office_preview.mjs
+```
+
+接入时的提交是 `99dbe255`。换上游版本时先核对 `public/packages/onlyoffice/9.4.0-develop/` 仍在，再重新打包。
+
+| 项 | 说明 |
+|----|------|
+| 格式 | Word：docx doc docm odt rtf txt；表格：xlsx xls ods csv；演示：pptx ppt odp |
+| 编辑器种类 | 上面三类分别对应 `DOCX` / `XLSX` / `PPTX`，不是按每个后缀各起一个编辑器 |
+| 入口 | 与 CAD 相同的 viewer URL，`preview_kind == 'office'` |
+| 权限 | 与下载相同；PDF 等不支持的类型仍是 404 |
+| 许可证 | 组件仓库是 **AGPL-3.0**（见 `static/onlyoffice-web-comp/LICENSE`）。SDK 来自 OnlyOffice Developer Edition 9.4。内网提供给用户使用前需自行确认许可证 |
+
+不在范围内：编辑后保存回附件、PDF 预览、Document Server。
 
 ---
 

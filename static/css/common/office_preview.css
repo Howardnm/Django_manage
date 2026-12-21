@@ -1,0 +1,166 @@
+html,
+body {
+    height: 100%;
+    margin: 0;
+}
+
+.office-preview-page {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: #fff;
+}
+
+.office-preview-header {
+    position: relative;
+    z-index: 30;
+    flex: none;
+    border-bottom: 1px solid rgba(23, 23, 23, 0.12);
+    background: #fbfbfa;
+}
+
+.office-preview-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.625rem 1rem;
+}
+
+.office-preview-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2rem;
+    flex: none;
+    padding: 0 0.625rem;
+    border: 1px solid #d4d4d4;
+    background: #fff;
+    color: #404040;
+    font-size: 13px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.office-preview-btn:hover:not(:disabled) {
+    border-color: #a3a3a3;
+    background: #fafafa;
+}
+
+.office-preview-btn.is-active,
+.office-preview-menu[open] > .office-preview-btn {
+    border-color: #a3a3a3;
+    background: #f5f5f5;
+    color: #171717;
+}
+
+.office-preview-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+}
+
+.office-preview-menu {
+    position: relative;
+    flex: none;
+}
+
+.office-preview-menu > summary {
+    list-style: none;
+}
+
+.office-preview-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.office-preview-menu-panel {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    z-index: 31;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 0.5rem;
+    border: 1px solid #e5e5e5;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.office-preview-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 1px solid #d4d4d4;
+    background: #fff;
+    color: #525252;
+    font-size: 13px;
+}
+
+.office-preview-field select {
+    height: 1.5rem;
+    border: 0;
+    background: transparent;
+    color: #262626;
+    font-size: 13px;
+}
+
+.office-preview-error,
+.office-preview-status {
+    margin: 0;
+    padding: 0.5rem 1rem;
+    font-size: 13px;
+}
+
+.office-preview-error {
+    border-left: 4px solid #ef4444;
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.office-preview-status {
+    color: #525252;
+    background: #fafafa;
+}
+
+.office-preview-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+}
+
+.onlyoffice-container,
+#iframe-office-id {
+    position: absolute;
+    inset: 0;
+}
+
+.office-preview-mask {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.7);
+}
+
+.office-preview-mask.is-hidden {
+    display: none;
+}
+
+.office-preview-mask-card {
+    padding: 0.75rem 1rem;
+    border: 1px solid #e5e5e5;
+    border-radius: 0.5rem;
+    background: #fff;
+    color: #404040;
+    font-size: 14px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
