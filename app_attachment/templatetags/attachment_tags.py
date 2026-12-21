@@ -64,6 +64,21 @@ def attachment_prime(objects):
 
 
 @register.simple_tag
+def attachment_open_url(attachment):
+    """
+    打开附件的地址：能在线预览就进预览页，否则是原来的下载地址。
+
+    文件名用这个地址。不能预览的文件，操作列下载按钮也用它；
+    能预览的文件，下载按钮另走带 ?dl=1 的强制下载。
+    """
+    from django.urls import reverse
+
+    if attachment.preview_kind:
+        return reverse('attachment:viewer', kwargs={'token': attachment.download_token})
+    return reverse('attachment:download', kwargs={'token': attachment.download_token})
+
+
+@register.simple_tag
 def attachment_url(parent_obj, category):
     """
     获取指定分类的最新附件的下载 URL。

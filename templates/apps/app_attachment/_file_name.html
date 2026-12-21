@@ -1,0 +1,8 @@
+{% load attachment_tags %}
+{# 文件名：可预览进 viewer，否则保持原来的下载地址（浏览器内联打开）。 #}
+<a href="{% attachment_open_url att %}"
+   target="_blank"
+   {% if att.preview_kind %}rel="noopener"{% endif %}
+   class="text-reset fw-bold">
+    <i class="{{ att.file_icon_class }} me-1"></i>{{ att.display_name }}
+</a>

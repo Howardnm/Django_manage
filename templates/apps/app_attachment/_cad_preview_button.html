@@ -1,9 +1,0 @@
-{% if att.preview_kind %}
-<a href="{% url 'attachment:viewer' token=att.download_token %}"
-   class="btn btn-sm btn-icon btn-ghost-azure"
-   target="_blank"
-   rel="noopener"
-   title="{% if att.preview_kind == 'cad3d' %}3D 预览{% else %}预览{% endif %}">
-    <i class="ti ti-eye"></i>
-</a>
-{% endif %}

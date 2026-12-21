@@ -2,6 +2,7 @@
 from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
@@ -129,3 +130,33 @@ class OfficeViewerTests(TestCase):
         att = self._create('笔记.txt')
         url = reverse('attachment:viewer', kwargs={'token': att.download_token})
         self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_file_list_name_opens_preview_when_available(self):
+        """能预览：文件名进 viewer，下载按钮强制下载。不能预览：两者都是原来的打开地址。"""
+        docx = self._create('报告.docx')
+        pdf = self._create('说明.pdf')
+        html = render_to_string('apps/app_attachment/_file_list.html', {
+            'attachments': [docx, pdf],
+            'config': None,
+            'content_type_id': self.ct.id,
+            'object_id': self.submission.pk,
+        })
+        docx_viewer = reverse('attachment:viewer', kwargs={'token': docx.download_token})
+        docx_download = reverse('attachment:download', kwargs={'token': docx.download_token})
+        pdf_download = reverse('attachment:download', kwargs={'token': pdf.download_token})
+
+        # 文件名和预览按钮进预览页；下载按钮带 dl=1
+        self.assertEqual(html.count(f'href="{docx_viewer}"'), 2)
+        self.assertEqual(html.count(docx_download + '?dl=1'), 1)
+        self.assertNotIn(f'href="{docx_download}"', html)
+        # 不能预览：文件名和下载按钮都是原来的下载地址
+        self.assertEqual(html.count(f'href="{pdf_download}"'), 2)
+        self.assertNotIn(pdf_download + '?dl=1', html)
+        self.assertNotIn(
+            reverse('attachment:viewer', kwargs={'token': pdf.download_token}),
+            html,
+        )
+        self.assertEqual(html.count('ti-eye'), 1)
+        self.assertEqual(html.count('ti-download'), 2)
+        self.assertIn('btn-sm', html)
+        self.assertNotIn('btn-icon', html)

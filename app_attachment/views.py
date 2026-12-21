@@ -282,6 +282,7 @@ class AttachmentDownloadView(AttachmentTokenMixin, View):
 
     GET /attachment/download/<token>/
     UUID token 防枚举：无效 token 统一返回 403。
+    默认内联打开；?dl=1 才作为附件下载（能预览的文件，操作列下载按钮用这个）。
     """
 
     def get(self, request, token):
@@ -290,7 +291,7 @@ class AttachmentDownloadView(AttachmentTokenMixin, View):
             filename = attachment.display_name or attachment.filename
             return FileResponse(
                 attachment.file.open('rb'),
-                as_attachment=False,
+                as_attachment=request.GET.get('dl') == '1',
                 filename=filename,
             )
         except FileNotFoundError:
@@ -338,7 +339,7 @@ class AttachmentViewerView(AttachmentTokenMixin, View):
                 static_url += '/'
             context['office_boot'] = {
                 'downloadUrl': download_url,
-                'fileName': attachment.filename,
+                'fileName': attachment.display_name or attachment.filename,
                 'fileType': attachment.office_file_type,
                 'packagesPath': static_url + 'onlyoffice-web-comp/public/packages',
             }

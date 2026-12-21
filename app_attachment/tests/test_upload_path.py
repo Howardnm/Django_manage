@@ -1,6 +1,8 @@
 """存储路径长度，以及写库失败时不留下磁盘文件。"""
+import json
 import shutil
 import tempfile
+from urllib.parse import quote
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -11,6 +13,7 @@ from django.db import transaction
 from django.db.models.sql.compiler import SQLInsertCompiler
 from django.db.utils import DataError
 from django.test import TestCase, override_settings
+from django.urls import reverse
 
 from app_attachment.models import Attachment
 from app_form_management.models import FormSubmission, FormTemplate
@@ -70,6 +73,30 @@ class AttachmentUploadPathTests(TestCase):
         self.assertLessEqual(len(att.file.name), 255)
         self.assertEqual(att.display_name, stem + '.pdf')
         self.assertTrue(default_storage.exists(att.file.name))
+
+    def test_download_uses_original_name_not_stored_name(self):
+        """空格会被洗成下划线；新文件的显示名称和下载名仍是上传时的原名。"""
+        created = self._create('季度 报告.docx')
+        stored = created.file.name.rsplit('/', 1)[-1]
+        self.assertEqual(stored, '季度_报告.docx')
+        self.assertEqual(created.display_name, '季度 报告.docx')
+
+        self.client.force_login(self.admin)
+        url = reverse('attachment:download', kwargs={'token': created.download_token})
+        inline = self.client.get(url)
+        forced = self.client.get(url, {'dl': '1'})
+        original = "filename*=utf-8''" + quote('季度 报告.docx')
+        for response in (inline, forced):
+            disposition = response['Content-Disposition']
+            self.assertIn(original, disposition)
+            self.assertNotIn('季度_报告', disposition)
+
+        viewer = self.client.get(reverse(
+            'attachment:viewer', kwargs={'token': created.download_token}))
+        self.assertContains(viewer, 'download="季度 报告.docx"')
+        # json_script 把非 ASCII 转成 \uXXXX，空格仍在，下划线名不出现。
+        self.assertContains(viewer, json.dumps('季度 报告.docx'))
+        self.assertNotContains(viewer, '季度_报告')
 
     def test_insert_error_removes_new_file(self):
         written = []

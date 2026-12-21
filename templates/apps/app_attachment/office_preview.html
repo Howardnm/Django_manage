@@ -16,7 +16,7 @@
             <button type="button" class="office-preview-btn" data-office-action="new" disabled>
                 {% if office_boot.fileType == "XLSX" %}新建表格{% elif office_boot.fileType == "PPTX" %}新建演示{% else %}新建文档{% endif %}
             </button>
-            <a class="office-preview-btn" href="{{ download_url }}" download="{{ attachment.filename }}">下载原文件</a>
+            <a class="office-preview-btn" href="{{ download_url }}" download="{{ attachment.display_name|default:attachment.filename }}">下载原文件</a>
             <button type="button" class="office-preview-btn" data-office-action="export" data-office-needs-ready disabled>导出</button>
             <button type="button" class="office-preview-btn" data-office-action="logs" data-office-needs-ready disabled>打印日志</button>
             <button type="button" class="office-preview-btn" data-office-action="readonly" data-office-needs-ready disabled>只读</button>

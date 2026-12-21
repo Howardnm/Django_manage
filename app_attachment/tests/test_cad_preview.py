@@ -237,3 +237,13 @@ class AttachmentViewerTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(b''.join(response.streaming_content), b'step-bytes')
+        self.assertIn('inline', response['Content-Disposition'])
+
+    def test_dl_query_forces_attachment_disposition(self):
+        att = self._create('part.stp', b'step-bytes')
+        self.client.force_login(self.admin)
+        url = reverse('attachment:download', kwargs={'token': att.download_token})
+        response = self.client.get(url, {'dl': '1'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b''.join(response.streaming_content), b'step-bytes')
+        self.assertTrue(response['Content-Disposition'].startswith('attachment'))

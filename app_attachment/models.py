@@ -110,8 +110,9 @@ class Attachment(models.Model):
         return self.display_name or self.filename
 
     def save(self, *args, **kwargs):
-        # 自动填充显示名称。此时 upload_to 还没跑，file.name 仍是客户端原名。
-        if not self.display_name and self.file:
+        # 新文件的显示名称一律用客户端原名。此时 upload_to 还没跑，
+        # file.name 还没被清洗成磁盘名；已落盘的记录再次保存不改这个字段。
+        if self.file and not self.file._committed:
             self.display_name = self.file.name.rsplit('/', 1)[-1]
         # 自动记录文件大小
         if self.file and not self.file_size:

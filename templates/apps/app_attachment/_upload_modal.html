@@ -34,12 +34,6 @@
             {% endif %}
         </div>
 
-        <div class="mb-3">
-            <label class="form-label">显示名称</label>
-            {{ form.display_name }}
-            <small class="form-hint">留空则自动使用文件名</small>
-        </div>
-
         {% if config.categories|length > 1 %}
         <div class="mb-3">
             <label class="form-label">文件分类</label>

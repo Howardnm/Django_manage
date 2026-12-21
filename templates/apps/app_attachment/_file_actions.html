@@ -1,0 +1,31 @@
+{% load attachment_tags %}
+{# 操作列。show_delete 决定是否渲染删除；delete_target 是 hx-target，不传则刷新通用附件面板。 #}
+<div class="btn-list flex-nowrap justify-content-end">
+    {% if att.preview_kind %}
+    <a href="{% url 'attachment:viewer' token=att.download_token %}"
+       class="btn btn-sm btn-outline-azure"
+       target="_blank"
+       rel="noopener"
+       title="{% if att.preview_kind == 'cad3d' %}3D 预览{% else %}预览{% endif %}">
+        <i class="ti ti-eye me-1"></i>预览
+    </a>
+    {% endif %}
+    {# 能预览的强制下载；不能预览的与文件名相同，走原来的打开地址。 #}
+    <a href="{% if att.preview_kind %}{% url 'attachment:download' token=att.download_token %}?dl=1{% else %}{% attachment_open_url att %}{% endif %}"
+       class="btn btn-sm btn-outline-primary"
+       target="_blank">
+        <i class="ti ti-download me-1"></i>下载
+    </a>
+    {% if show_delete %}
+    <button type="button"
+            class="btn btn-sm btn-outline-danger"
+            hx-post="{% url 'attachment:delete' att.pk %}"
+            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+            hx-confirm="确定要删除此附件吗？"
+            hx-target="{% if delete_target %}{{ delete_target }}{% else %}#attachment-panel-{{ content_type_id }}-{{ object_id }}{% endif %}"
+            hx-swap="none"
+            title="删除">
+        <i class="ti ti-trash me-1"></i>删除
+    </button>
+    {% endif %}
+</div>

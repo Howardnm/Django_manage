@@ -19,19 +19,14 @@
                 <th>大小</th>
                 <th>上传人</th>
                 <th>上传时间</th>
-                <th class="w-1"></th>
+                <th class="text-end"></th>
             </tr>
         </thead>
         <tbody>
             {% for att in attachments %}
             <tr>
                 <td>
-                    <a href="{% url 'attachment:download' token=att.download_token %}"
-                       target="_blank"
-                       class="text-reset fw-bold">
-                        <i class="{{ att.file_icon_class }} me-1"></i>
-                        {{ att.display_name }}
-                    </a>
+                    {% include 'apps/app_attachment/_file_name.html' %}
                     {% if att.description %}
                     <br><small class="text-muted text-truncate d-inline-block" style="max-width: 200px;" title="{{ att.description }}">{{ att.description|truncatechars:40 }}</small>
                     {% endif %}
@@ -49,18 +44,7 @@
                 </td>
                 <td class="text-muted">{{ att.uploaded_at|date:"Y-m-d H:i" }}</td>
                 <td class="text-end text-nowrap">
-                    {% include 'apps/app_attachment/_cad_preview_button.html' %}
-                    {% if config.allow_delete %}
-                    <button class="btn btn-sm btn-icon btn-ghost-danger"
-                            hx-post="{% url 'attachment:delete' att.pk %}"
-                            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
-                            hx-confirm="确定要删除此附件吗？"
-                            hx-target="#attachment-panel-{{ content_type_id }}-{{ object_id }}"
-                            hx-swap="none"
-                            title="删除">
-                        <i class="ti ti-trash"></i>
-                    </button>
-                    {% endif %}
+                    {% include 'apps/app_attachment/_file_actions.html' with show_delete=config.allow_delete %}
                 </td>
             </tr>
             {% empty %}

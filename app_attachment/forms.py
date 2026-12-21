@@ -27,7 +27,8 @@ class AttachmentUploadForm(TablerFormMixin, forms.ModelForm):
 
     class Meta:
         model = Attachment
-        fields = ['file', 'display_name', 'category', 'group_key', 'version', 'description']
+        # 显示名称不开放填写：保存时由模型写入上传时的原文件名。
+        fields = ['file', 'category', 'group_key', 'version', 'description']
         widgets = {
             'description': forms.Textarea(attrs={
                 'rows': 2,
@@ -36,9 +37,6 @@ class AttachmentUploadForm(TablerFormMixin, forms.ModelForm):
             'version': forms.NumberInput(attrs={
                 'min': 1,
                 'placeholder': '版本号',
-            }),
-            'display_name': forms.TextInput(attrs={
-                'placeholder': '留空则使用文件名',
             }),
         }
 

@@ -42,6 +42,8 @@ class UploadFailureFeedbackTests(TestCase):
 
     def test_upload_form_advertises_size_limit(self):
         response = self.client.get(self.url)
+        self.assertNotContains(response, '显示名称')
+        self.assertNotContains(response, 'name="display_name"')
         self.assertContains(response, f'data-max-bytes="{MAX_UPLOAD_BYTES}"')
         self.assertContains(response, '最大 50MB')
         self.assertContains(response, 'attachmentUploadSize.check(this)')
