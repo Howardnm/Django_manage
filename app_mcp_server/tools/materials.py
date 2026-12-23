@@ -8,7 +8,7 @@ from app_formula.mixins import FormulaAccessMixin
 from app_formula.models import LabFormula
 from app_material.mixins import MaterialAccessMixin
 from app_material.models import MaterialLibrary
-from app_mcp_server.access import gated_get, gated_qs
+from app_mcp_server.access import gated_qs, raise_empty
 from app_mcp_server.core.server import READ_ONLY, mcp
 from app_mcp_server.responses import (
     ToolErrorOut,
@@ -92,17 +92,34 @@ def search_material_library(
 @mcp.tool(annotations=READ_ONLY)
 @safe_tool
 def get_material_and_formulas(
-    ctx: Context, grade_name: str,
+    ctx: Context, grade_name: str, sap_material_code: str = "",
 ) -> MaterialWithFormulasOut | ToolErrorOut:
     """Get detailed performance data and associated lab experiment formulas for a material grade.
 
+    A grade name is not necessarily unique (the same grade may map to different SAP codes across plants). Pass sap_material_code to disambiguate; if multiple visible materials share the grade and no sap_material_code is given, the tool returns an error listing the candidate SAP codes.
     associated_formulas_history may be shorter than associated_formulas_total when some formulas are outside your data scope; associated_formulas_hidden carries the count and associated_formulas_note explains it. Absent fields on the material are null.
     On failure returns {"ok": false, "error_code": ..., "message": ..., "hint": ...} instead of raising.
     """
-    material = gated_get(
+    filters = {"grade_name": grade_name}
+    sap_material_code = (sap_material_code or "").strip()
+    if sap_material_code:
+        filters["sap_material_code"] = sap_material_code
+
+    isolated = gated_qs(
         ctx, "get_material_and_formulas", _material_qs(),
-        MaterialAccessMixin, _MATERIAL_PERM, grade_name=grade_name,
+        MaterialAccessMixin, _MATERIAL_PERM,
     )
+    candidates = list(isolated.filter(**filters)[:2])
+    if not candidates:
+        raise_empty(ctx, "get_material_and_formulas", _material_qs(), filters)
+    if len(candidates) > 1:
+        sap_list = "、".join(c.sap_material_code for c in candidates)
+        raise ToolFailure(
+            "INVALID_ARGUMENT",
+            f"牌号「{grade_name}」对应多份材料，请传入 sap_material_code 指定具体材料。",
+            f"可见的同名材料 SAP 物料号：{sap_list}。请带 sap_material_code 重新调用。",
+        )
+    material = candidates[0]
 
     formula_qs = LabFormula.objects.filter(project__material=material).prefetch_related(
         "bom_lines__raw_material__category",

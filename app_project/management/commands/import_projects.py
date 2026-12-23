@@ -515,8 +515,6 @@ def _material_issues(project, row, context):
             issues.append(f'材料类型为空，无法创建成品 {sap}')
         elif context['types'].get(type_name) is None:
             issues.append(f'材料类型「{type_name}」无法关联，成品 {sap} 未创建')
-        elif row['材料牌号'] and MaterialLibrary.objects.filter(grade_name=row['材料牌号']).exists():
-            issues.append(f'材料牌号「{row["材料牌号"]}」已被占用，成品 {sap} 未创建')
         else:
             issues.append(f'成品 {sap} 未关联')
         return issues
@@ -896,8 +894,7 @@ class Command(BaseCommand):
         supplied = row['材料牌号']
         generated = False
         if supplied:
-            if MaterialLibrary.objects.filter(grade_name=supplied).exists():
-                return None
+            # 牌号允许跨基地/SAP 重复；按 SAP 码未命中即为新 SAP，可沿用 Excel 牌号。
             grade_name = supplied
         else:
             grade_name = _new_grade_name()

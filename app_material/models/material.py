@@ -99,12 +99,10 @@ class TestConfig(models.Model):
 # 6. 材料主表 (Material Library)
 # ==========================================
 class MaterialLibrary(models.Model):
-    grade_name = models.CharField("材料牌号", max_length=100, unique=True)
+    # 牌号不唯一：同一牌号可在不同生产基地对应不同 SAP 码；SAP 码仍全局唯一。
+    grade_name = models.CharField("材料牌号", max_length=100, db_index=True)
     manufacturer = models.CharField("生产基地", max_length=100, blank=True)
-    sap_material_code = models.CharField(
-        "SAP物料号", max_length=50, unique=True,
-        help_text="对应SAP系统的物料编码，用于排产样品分拨时自动预填",
-    )
+    sap_material_code = models.CharField("SAP物料号", max_length=50, unique=True,help_text="对应SAP系统的物料编码，用于排产样品分拨时自动预填")
     category = models.ForeignKey(MaterialType, on_delete=models.PROTECT, verbose_name="所属类型")
     scenarios = models.ManyToManyField(ApplicationScenario, blank=True, verbose_name="适用场景", related_name="materials")
     characteristics = models.ManyToManyField(MaterialCharacteristic, blank=True, verbose_name="特征属性", related_name="materials")
@@ -129,7 +127,10 @@ class MaterialLibrary(models.Model):
         help_text="创建该材料的用户；存量数据可能为空",
     )
 
-    def __str__(self): return f"{self.grade_name}"
+    def __str__(self):
+        if self.sap_material_code:
+            return f"{self.grade_name}（{self.sap_material_code}）"
+        return self.grade_name
 
     def get_grouped_properties(self):
         grouped = defaultdict(list)

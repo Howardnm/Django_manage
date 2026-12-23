@@ -368,7 +368,7 @@ Stdio 没有 JWT，工具会拒绝查询。
 | `search_projects` | 搜索项目（名称/负责人/客户/OEM） | `keyword`, `is_terminated` |
 | `get_project_details` | 项目详情 + 进度时间线 + 附件 | `project_id` 或 `project_name` |
 | `search_material_library` | 搜索物料库（牌号/制造商/类别） | `keyword`, `category` |
-| `get_material_and_formulas` | 物料性能数据 + 关联实验配方 | `grade_name` |
+| `get_material_and_formulas` | 物料性能数据 + 关联实验配方 | `grade_name`（同名多条时需 `sap_material_code` 消歧） |
 | `search_formulas` | 搜索配方（编码/名称） | `keyword` |
 | `get_formula_detail` | 配方详情（BOM、成本、测试结果） | `code` |
 

@@ -18,11 +18,15 @@ class AppMaterialConfig(AppConfig):
 
         from common_utils.text_search import text_q
 
+        def _material_label(m):
+            from app_material.utils.search_picker_config import format_material_choice_label
+            return format_material_choice_label(m.grade_name, m.sap_material_code)
+
         register_autocomplete('material',
             lambda q: text_q(
-                MaterialLibrary.objects.only('pk', 'grade_name', 'manufacturer'),
+                MaterialLibrary.objects.only('pk', 'grade_name', 'manufacturer', 'sap_material_code'),
                 q, 'grade_name', 'manufacturer'),
-            lambda m: {'value': m.pk, 'text': f'{m.grade_name} ({m.manufacturer})'},
+            lambda m: {'value': m.pk, 'text': _material_label(m)},
             'material_detail',
             access_filter=make_autocomplete_access_filter(MaterialAccessMixin),
         )
@@ -67,7 +71,7 @@ class AppMaterialConfig(AppConfig):
                 q, 'grade_name', 'manufacturer'),
             lambda m: {
                 'value': m.pk,
-                'text': m.grade_name,
+                'text': _material_label(m),
                 'grade_name': m.grade_name,
                 'manufacturer': m.manufacturer,
                 'sap_material_code': m.sap_material_code,

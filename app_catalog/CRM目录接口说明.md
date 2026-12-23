@@ -212,7 +212,7 @@ GET /api/catalog/v1/materials/?scenarios=12&category=3&characteristics=8
 |---|---|---|---|
 | `pk` | 整数 | 是 | 材料主键。详情和下载都用它 |
 | `display_name` | 字符串 | 是 | 与 `grade_name` 相同，方便直接展示 |
-| `grade_name` | 字符串 | 是 | 材料牌号，全局唯一 |
+| `grade_name` | 字符串 | 是 | 材料牌号（不唯一，同一牌号可在不同生产基地对应不同 SAP 码；请用 `sap_material_code` 或 `pk` 作稳定标识） |
 | `manufacturer` | 字符串 | 是 | 生产基地。没填时为 `""` |
 | `sap_material_code` | 字符串 | 是 | SAP 物料号，全局唯一 |
 | `category` | 对象 | 是 | 所属材料类型，见下表 |

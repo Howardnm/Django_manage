@@ -41,6 +41,18 @@ class MaterialForm(TablerFormMixin, forms.ModelForm):
         self.fields['scenarios'].queryset = ApplicationScenario.objects.all()
         self.fields['characteristics'].queryset = MaterialCharacteristic.objects.all()
 
+    def clean_sap_material_code(self):
+        """规范化并预检重复：MySQL 默认排序规则大小写不敏感，Python 侧唯一校验区分大小写。"""
+        value = (self.cleaned_data.get('sap_material_code') or '').strip().upper()
+        if not value:
+            return value
+        qs = MaterialLibrary.objects.filter(sap_material_code__iexact=value)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise forms.ValidationError("SAP物料号已存在。")
+        return value
+
 
 class MaterialDataPointForm(TablerFormMixin, forms.ModelForm):
     value_select = forms.ChoiceField(choices=[], required=False, widget=forms.Select(attrs={'class': 'form-select value-select', 'style': 'display:none;'}))

@@ -383,6 +383,23 @@ class McpToolAccessTests(McpToolFixtureMixin, TestCase):
             "NO_PERMISSION",
         )
 
+    def test_material_ambiguous_grade_requires_sap_code(self):
+        other = MaterialLibrary.objects.create(
+            grade_name="PA66-A", sap_material_code="SAP-A3",
+            category=self.mt, creator=self.alice,
+        )
+        result = get_material_and_formulas(
+            fake_ctx(self.alice, "get_material_and_formulas"), grade_name="PA66-A",
+        )
+        self.assertFailure(result, "INVALID_ARGUMENT")
+        self.assertIn("SAP-A", result["hint"])
+
+        data = get_material_and_formulas(
+            fake_ctx(self.alice, "get_material_and_formulas"),
+            grade_name="PA66-A", sap_material_code="SAP-A3",
+        )
+        self.assertEqual(data["id"], other.pk)
+
     def test_material_visible_formulas_hidden(self):
         """材料可见但配方被 L4 隔离：保留材料数据，并明说列表为空是权限所致。"""
         material_open = ModuleAccessConfig.objects.get(module_code="material")
