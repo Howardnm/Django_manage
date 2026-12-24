@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <div class="row align-items-center">
+        <div class="col">
+            <div class="page-pretitle">
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="{% url 'quality_standard_list' %}">成品质量标准</a></li>
+                        <li class="breadcrumb-item active">{{ material.grade_name }}</li>
+                    </ol>
+                </nav>
+            </div>
+            <h2 class="page-title">{{ material.grade_name }}</h2>
+            <div class="text-muted mt-1">
+                {{ material.sap_material_code }}
+                {% if material.material_color_name %} · {{ material.material_color_name }}{% endif %}
+                · {{ material.category.name }}
+            </div>
+        </div>
+        <div class="col-auto ms-auto">
+            <a href="{% url 'quality_standard_add' %}?material={{ material.pk }}" class="btn btn-primary">
+                <i class="ti ti-plus"></i> 为该成品新建标准
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="card mt-3">
+    {% include 'apps/list_modules/tools_search_filter.html' %}
+    <div class="table-responsive">
+        <table class="table card-table table-vcenter text-nowrap table-hover">
+            <thead>
+                <tr>
+                    <th>标准类型</th>
+                    <th>客户</th>
+                    <th>状态</th>
+                    <th class="w-1">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for standard in standards %}
+                <tr>
+                    <td><a href="{% url 'quality_standard_detail' standard.material_id standard.pk %}">{{ standard.get_standard_type_display }}</a></td>
+                    <td>{{ standard.customer|default:"—" }}</td>
+                    <td>
+                        {% if standard.workflow_instance_id %}
+                        <span class="badge bg-yellow-lt">审批中</span>
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{% url 'quality_standard_detail' standard.material_id standard.pk %}" class="btn btn-sm btn-icon btn-ghost-primary" title="查看"><i class="ti ti-eye"></i></a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4" class="text-center py-5">
+                        <div class="empty">
+                            <div class="empty-icon"><i class="ti ti-database-off fs-1 opacity-50"></i></div>
+                            <p class="text-muted">没有符合条件的标准</p>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        if (window.initRemoteTomSelectAll) {
+            initRemoteTomSelectAll(document, {apiUrl: "{% url 'common_autocomplete' %}"});
+        }
+    });
+</script>
+{% endblock %}

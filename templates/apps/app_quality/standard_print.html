@@ -1,0 +1,351 @@
+{% extends "printing/base_print.html" %}
+
+{% block print_title %}{{ title|default:"产品标准" }}{% endblock %}
+
+{% block extra_css %}
+body,
+.print-page,
+.print-page * {
+    font-family: "宋体", SimSun, "Songti SC", STSong, serif;
+    color: #000;
+    -webkit-text-fill-color: #000;
+}
+.print-page .ink-red {
+    color: #FF0000;
+    -webkit-text-fill-color: #FF0000;
+}
+.print-page .std-value {
+    font-family: Arial, "Helvetica Neue", sans-serif;
+    font-weight: 700;
+}
+.print-page .std-limit { font-size: 12pt; }
+.sheet {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
+    font-size: 11pt;
+    margin-bottom: 10px;
+    border: 1px solid #000;
+    color: #000;
+}
+.sheet:last-child { margin-bottom: 0; }
+.sheet.meta { margin-top: 0.5em; }
+.sheet.meta,
+.sheet.meta > tbody > tr > td {
+    border: none;
+}
+.sheet.meta > tbody > tr > td.value {
+    border-bottom: 1px solid #000;
+    font-weight: 700;
+}
+.sheet.meta .label { font-weight: 400; }
+.sheet > tbody > tr > td {
+    border: none;
+    border-right: 1px solid #000;
+    border-bottom: 1px solid #000;
+    padding: 2px 4px;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    color: #000;
+}
+.sheet > tbody > tr > td:last-child { border-right: none; }
+.sheet > tbody > tr:last-child > td { border-bottom: none; }
+.sheet .section {
+    text-align: center;
+    font-weight: 700;
+    font-size: 12pt;
+    letter-spacing: 0.35em;
+    background: #fff;
+}
+.sheet .label {
+    font-weight: 700;
+    font-size: 12pt;
+    text-align: center;
+    white-space: nowrap;
+}
+.sheet.meta .label { font-size: 11pt; font-weight: 400; }
+.sheet.center > tbody > tr > td { text-align: center; }
+.sheet .top { vertical-align: top; }
+.pre { white-space: pre-line; }
+.doc-title {
+    display: inline-block;
+    font-size: 18pt;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    line-height: 1.2;
+    border-top: 6px solid #000;
+    padding-top: 4px;
+}
+.doc-code { font-size: 14pt; margin-top: 2px; }
+.release-box {
+    border: 1px solid #000;
+    padding: 4px 10px;
+    font-size: 14pt;
+    line-height: 1.45;
+    text-align: left;
+}
+.release-box .box { width: 16px; height: 16px; }
+.release-box .box.is-on::after { left: 5px; top: 1px; width: 4px; height: 10px; }
+.box {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border: 1px solid #000;
+    margin-right: 3px;
+    vertical-align: -1px;
+    position: relative;
+}
+.box.is-on::after {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 0;
+    width: 3px;
+    height: 7px;
+    border: solid #000;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+}
+.tick-gap { margin-right: 10px; }
+.inset {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0;
+}
+.inset td {
+    border: 0;
+    border-top: 1px solid #000;
+    color: #000;
+}
+.inset td + td { border-left: 1px solid #000; }
+.inset.flush tr:first-child td { border-top: 0; }
+/* 宋体没有粗体字库，屏幕上的加粗是浏览器描的，打印会丢掉。描边会真正印出来。 */
+@media print {
+    .doc-title,
+    .sheet.meta > tbody > tr > td.value {
+        font-weight: 700;
+        -webkit-text-stroke: 0.45px currentColor;
+    }
+    .sheet .section,
+    .sheet .label {
+        font-weight: 700;
+        -webkit-text-stroke: 0.8px currentColor;
+    }
+    .sheet.meta .label,
+    .sheet.meta > tbody > tr > td.value.std-value {
+        -webkit-text-stroke: 0;
+    }
+    .sheet.meta .label { font-weight: 400; }
+}
+{% endblock %}
+
+{% block print_content %}
+{% if not version %}
+<div class="print-page d-flex align-items-center justify-content-center" style="min-height:200mm;">
+    <p class="text-muted fs-3">暂无数据可打印</p>
+</div>
+{% else %}
+<div class="print-page">
+    <div class="d-flex align-items-center mb-2">
+        <div style="width:32%;">
+            {% if company_logo_url %}
+            <img src="{{ company_logo_url }}" alt="赛特塑胶" style="max-height:46px;max-width:100%;">
+            {% endif %}
+        </div>
+        <div class="flex-grow-1"></div>
+        <div class="d-flex align-items-center gap-3">
+            <div class="release-box">
+                <div><span class="box{% if is_formal %} is-on{% endif %}"></span>正式</div>
+                <div><span class="box{% if not is_formal %} is-on{% endif %}"></span>临时</div>
+            </div>
+            <div class="text-end">
+                <div class="doc-title">{{ title }}</div>
+                <div class="doc-code">ST/(技)表—011(<span class="ink-red">A/1</span>)</div>
+            </div>
+        </div>
+    </div>
+
+    <table class="sheet meta">
+        <colgroup>
+            <col style="width:7%;"><col style="width:17%;">
+            <col style="width:8%;"><col style="width:16%;">
+            <col style="width:10%;"><col style="width:22%;">
+            <col style="width:10%;"><col style="width:10%;">
+        </colgroup>
+        <tr>
+            <td class="label">SAP:</td>
+            <td class="value std-value">{{ standard.material.sap_material_code }}</td>
+            <td class="label" rowspan="2">客户:</td>
+            <td class="value" rowspan="2">{{ customer_name }}</td>
+            <td class="label" rowspan="2">产品类别:</td>
+            <td class="value" rowspan="2">{{ version.product_category }}</td>
+            <td class="label ink-red" rowspan="2">技术编号:</td>
+            <td class="value" rowspan="2">{{ version.technical_code }}</td>
+        </tr>
+        <tr>
+            <td class="label">K3:</td>
+            <td class="value std-value">{{ version.k3_code }}</td>
+        </tr>
+    </table>
+
+    <table class="sheet center">
+        <colgroup>
+            <col style="width:18%;"><col style="width:10%;"><col style="width:14%;">
+            <col style="width:14%;"><col style="width:26%;"><col style="width:18%;">
+        </colgroup>
+        <tr><td class="section" colspan="6">性能标准</td></tr>
+        <tr>
+            <td class="label">项目</td>
+            <td class="label">单位</td>
+            <td class="label">测试方法</td>
+            <td class="label">标准</td>
+            <td class="label">测试条件/要求</td>
+            <td class="label">备注</td>
+        </tr>
+        {% for item in items %}
+        <tr>
+            <td>{{ item.name }}</td>
+            <td class="text-center">{{ item.unit }}</td>
+            <td>{{ item.method }}</td>
+            <td class="text-center std-value std-limit">{{ item.standard }}</td>
+            <td>{{ item.condition }}</td>
+            <td class="pre">{{ item.remark }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+
+    <table class="sheet">
+        <colgroup>
+            <col style="width:14%;"><col style="width:86%;">
+        </colgroup>
+        <tr><td class="section" colspan="2">工艺标准</td></tr>
+        <tr>
+            <td class="label">烘料条件</td>
+            <td class="pre top">{{ version.drying_condition }}</td>
+        </tr>
+        <tr>
+            <td class="label">注塑要求</td>
+            <td class="pre top">{{ version.injection_requirement }}</td>
+        </tr>
+        <tr>
+            <td class="label">其它</td>
+            <td class="pre top">{{ version.other_process_requirement }}</td>
+        </tr>
+    </table>
+
+    <table class="sheet">
+        <colgroup>
+            <col style="width:14%;"><col style="width:86%;">
+        </colgroup>
+        <tr><td class="section" colspan="2">其他标准</td></tr>
+        <tr>
+            <td class="label">粒径、外观等</td>
+            <td class="p-0">
+                <div class="px-1 py-1 pre">{{ version.appearance_requirement }}</div>
+                <table class="inset">
+                    <colgroup><col style="width:50%;"><col style="width:50%;"></colgroup>
+                    <tr>
+                        <td>黑点等级：{{ version.black_spot_grade }}</td>
+                        <td>色板要求：{{ version.color_plate_requirement }}</td>
+                    </tr>
+                    <tr>
+                        <td colspan="2">
+                            烘料除味：
+                            <span class="tick-gap"><span class="box{% if version.deodorization_required %} is-on{% endif %}"></span>是</span>
+                            <span class="tick-gap"><span class="box{% if not version.deodorization_required %} is-on{% endif %}"></span>否</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="2">
+                            颜色要求：
+                            <span class="tick-gap"><span class="box{% if version.color_visual_check %} is-on{% endif %}"></span>目测</span>
+                            <span class="tick-gap"><span class="box{% if version.color_instrument_check %} is-on{% endif %}"></span>机测</span>
+                            <span class="tick-gap"><span class="box{% if version.color_compare_previous_batch %} is-on{% endif %}"></span>需要对比上一批次</span>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+        <tr>
+            <td class="label">环保</td>
+            <td class="p-0">
+                <table class="inset flush">
+                    <tr>
+                        <td>
+                            <span class="box{% if version.rohs_required %} is-on{% endif %}"></span>RoHS{% if version.rohs_standard %}：{{ version.rohs_standard }}{% endif %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>
+                            <span class="box{% if version.reach_required %} is-on{% endif %}"></span>REACH{% if version.reach_standard %}：{{ version.reach_standard }}{% endif %}
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+        <tr>
+            <td class="label">包装、标识</td>
+            <td class="p-0">
+                <table class="inset flush">
+                    <colgroup>
+                        <col style="width:18%;"><col style="width:32%;">
+                        <col style="width:18%;"><col style="width:32%;">
+                    </colgroup>
+                    <tr>
+                        <td class="label">包装袋</td>
+                        <td class="ink-red text-center" colspan="3">{{ version.package_bag }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">内膜袋使用</td>
+                        <td colspan="3">
+                            <span class="tick-gap"><span class="box{% if version.inner_bag_used %} is-on{% endif %}"></span>是</span>
+                            <span class="tick-gap"><span class="box{% if not version.inner_bag_used %} is-on{% endif %}"></span>否</span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="label">产品名称</td>
+                        <td>{{ version.package_product_name }}</td>
+                        <td class="label">客户名称</td>
+                        <td>{{ version.package_customer_name }}</td>
+                    </tr>
+                    <tr>
+                        <td class="label">颜色</td>
+                        <td>{{ version.package_color }}</td>
+                        <td class="label">客户编码</td>
+                        <td>{{ version.package_customer_code }}</td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <table class="sheet">
+        <colgroup>
+            <col style="width:34%;"><col style="width:8%;"><col style="width:16%;">
+            <col style="width:14%;"><col style="width:14%;"><col style="width:14%;">
+        </colgroup>
+        <tr><td class="section" colspan="6">变更履历栏</td></tr>
+        <tr>
+            <td class="label">变更内容</td>
+            <td class="label">版本</td>
+            <td class="label">编制日期</td>
+            <td class="label">编制</td>
+            <td class="label">审核</td>
+            <td class="label">批准</td>
+        </tr>
+        {% for row in history %}
+        <tr>
+            <td class="pre">{{ row.change_reason }}</td>
+            <td class="text-center">{{ row.version_no }}</td>
+            <td class="text-center">{{ row.prepared_date }}</td>
+            <td class="text-center">{{ row.prepared_by }}</td>
+            <td class="text-center">{{ row.reviewer }}</td>
+            <td class="text-center">{{ row.approver }}</td>
+        </tr>
+        {% endfor %}
+    </table>
+</div>
+{% endif %}
+{% endblock %}

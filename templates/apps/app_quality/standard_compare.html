@@ -4,7 +4,15 @@
 <div class="page-header">
     <div class="row align-items-center">
         <div class="col">
-            <div class="page-pretitle"><a href="{% url 'quality_standard_detail' standard.pk %}">{{ standard }}</a></div>
+            <div class="page-pretitle">
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="{% url 'quality_standard_list' %}">成品质量标准</a></li>
+                        <li class="breadcrumb-item"><a href="{% url 'quality_standard_material' standard.material_id %}">{{ standard.material.grade_name }}</a></li>
+                        <li class="breadcrumb-item"><a href="{% url 'quality_standard_detail' standard.material_id standard.pk %}">{{ standard }}</a></li>
+                    </ol>
+                </nav>
+            </div>
             <h2 class="page-title">版本对比</h2>
         </div>
     </div>
@@ -44,15 +52,34 @@
 
 {% if diff %}
 <div class="card mb-3">
-    <div class="card-header"><h3 class="card-title">控制指标</h3></div>
+    <div class="card-header"><h3 class="card-title">标准字段变更</h3></div>
+    <div class="table-responsive">
+        <table class="table card-table table-vcenter">
+            <thead><tr><th>字段</th><th>左侧</th><th>右侧</th></tr></thead>
+            <tbody>
+                {% for row in diff.field_changes %}
+                <tr>
+                    <td>{{ row.name }}</td>
+                    <td>{{ row.left }}</td>
+                    <td>{{ row.right }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="3" class="text-muted">标准字段没有差异。</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<div class="card mb-3">
+    <div class="card-header"><h3 class="card-title">性能标准</h3></div>
     <div class="table-responsive">
         <table class="table card-table table-vcenter">
             <thead>
                 <tr>
                     <th>项目</th><th>变化</th>
-                    <th>左目标</th><th>右目标</th>
-                    <th>左下限</th><th>右下限</th>
-                    <th>左上限</th><th>右上限</th>
+                    <th>左值</th><th>右值</th>
+                    <th>左最小</th><th>右最小</th>
+                    <th>左最大</th><th>右最大</th>
                 </tr>
             </thead>
             <tbody>
@@ -60,35 +87,15 @@
                 <tr>
                     <td>{{ row.name }}</td>
                     <td>{{ row.change }}</td>
-                    <td>{{ row.left_target|default:"—" }}</td>
-                    <td>{{ row.right_target|default:"—" }}</td>
+                    <td>{{ row.left_value|default:"—" }}</td>
+                    <td>{{ row.right_value|default:"—" }}</td>
                     <td>{{ row.left_min|default:"—" }}</td>
                     <td>{{ row.right_min|default:"—" }}</td>
                     <td>{{ row.left_max|default:"—" }}</td>
                     <td>{{ row.right_max|default:"—" }}</td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="8" class="text-muted">控制指标没有差异。</td></tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-<div class="card mb-3">
-    <div class="card-header"><h3 class="card-title">补充字段</h3></div>
-    <div class="table-responsive">
-        <table class="table card-table table-vcenter">
-            <thead><tr><th>字段</th><th>变化</th><th>左侧</th><th>右侧</th></tr></thead>
-            <tbody>
-                {% for row in diff.field_rows %}
-                <tr>
-                    <td>{{ row.name }}</td>
-                    <td>{{ row.change }}</td>
-                    <td>{{ row.left|default:"—" }}</td>
-                    <td>{{ row.right|default:"—" }}</td>
-                </tr>
-                {% empty %}
-                <tr><td colspan="4" class="text-muted">补充字段没有差异。</td></tr>
+                <tr><td colspan="8" class="text-muted">性能标准没有差异。</td></tr>
                 {% endfor %}
             </tbody>
         </table>

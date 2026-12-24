@@ -127,8 +127,6 @@ class MenuModule:
             "sub_items": [
                 {"name": "质量标准列表", "url_name": "quality_standard_list",
                  "permissions": ["app_quality.view_qualitystandard"]},
-                {"name": "标准补充字段", "url_name": "quality_field_list",
-                 "permissions": ["app_quality.view_qualityfielddefinition"]},
             ],
         }
 

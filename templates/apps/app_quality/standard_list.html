@@ -5,7 +5,7 @@
     <div class="row align-items-center">
         <div class="col">
             <h2 class="page-title">{{ page_title }}</h2>
-            <div class="text-muted mt-1">成品的内部控制指标和客户控制指标。变更需审批后生效。</div>
+            <div class="text-muted mt-1">按成品查看内部控制指标和客户控制指标。变更需审批后生效。</div>
         </div>
         <div class="col-auto ms-auto">
             <a href="{% url 'quality_standard_add' %}" class="btn btn-primary">
@@ -23,32 +23,40 @@
                 <tr>
                     <th>成品牌号</th>
                     <th>SAP 物料号</th>
-                    <th>标准类型</th>
-                    <th>客户</th>
-                    <th>现行版本</th>
+                    <th>颜色</th>
+                    <th>产品类别</th>
+                    <th>标准数</th>
+                    <th>客户数</th>
                     <th>状态</th>
                     <th class="w-1">操作</th>
                 </tr>
             </thead>
             <tbody>
-                {% for standard in standards %}
+                {% for material in materials %}
                 <tr>
-                    <td><a href="{% url 'quality_standard_detail' standard.pk %}">{{ standard.material.grade_name }}</a></td>
-                    <td>{{ standard.material.sap_material_code }}</td>
-                    <td>{{ standard.get_standard_type_display }}</td>
-                    <td>{{ standard.customer|default:"—" }}</td>
-                    <td>{% if standard.current_version_id %}V{{ standard.current_version.version_no }}{% else %}—{% endif %}</td>
-                    <td><span class="badge {{ standard.approval_css_class }}">{{ standard.approval_label }}</span></td>
+                    <td><a href="{% url 'quality_standard_material' material.material_id %}">{{ material.grade_name }}</a></td>
+                    <td>{{ material.sap_material_code }}</td>
+                    <td>{{ material.material_color_name|default:"—" }}</td>
+                    <td>{{ material.category_name|default:"—" }}</td>
+                    <td>{{ material.standard_count }}</td>
+                    <td>{{ material.customer_count }}</td>
                     <td>
-                        <a href="{% url 'quality_standard_detail' standard.pk %}" class="btn btn-sm btn-icon btn-ghost-primary" title="查看"><i class="ti ti-eye"></i></a>
+                        {% if material.in_approval %}
+                        <span class="badge bg-yellow-lt">审批中</span>
+                        {% else %}
+                        —
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{% url 'quality_standard_material' material.material_id %}" class="btn btn-sm btn-icon btn-ghost-primary" title="查看"><i class="ti ti-eye"></i></a>
                     </td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="7" class="text-center py-5">
+                    <td colspan="8" class="text-center py-5">
                         <div class="empty">
                             <div class="empty-icon"><i class="ti ti-database-off fs-1 opacity-50"></i></div>
-                            <p class="text-muted">还没有质量标准</p>
+                            <p class="text-muted">还没有成品标准</p>
                         </div>
                     </td>
                 </tr>
@@ -59,14 +67,4 @@
 </div>
 <br>
 {% include 'apps/list_modules/paginator.html' %}
-{% endblock %}
-
-{% block extra_js %}
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        if (window.initRemoteTomSelectAll) {
-            initRemoteTomSelectAll(document, {apiUrl: "{% url 'common_autocomplete' %}"});
-        }
-    });
-</script>
 {% endblock %}

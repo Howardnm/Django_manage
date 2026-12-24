@@ -1,0 +1,82 @@
+<div class="card card-sm mb-2">
+    <div class="card-header bg-yellow-lt py-1">
+        <h3 class="card-title text-yellow"><i class="ti ti-list-check me-2"></i>其他标准</h3>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-sm table-vcenter table-bordered card-table mb-0" style="font-size: 13px;">
+            <tbody>
+                <tr>
+                    <td class="fw-bold text-nowrap" style="width: 7rem;">{{ version_form.appearance_requirement.label }}</td>
+                    <td class="p-1" colspan="3">
+                        {{ version_form.appearance_requirement }}
+                        {% if version_form.appearance_requirement.errors %}<div class="text-danger small">{{ version_form.appearance_requirement.errors.0 }}</div>{% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-bold text-nowrap">{{ version_form.black_spot_grade.label }}</td>
+                    <td class="p-1">
+                        {{ version_form.black_spot_grade }}
+                        {% if version_form.black_spot_grade.errors %}<div class="text-danger small">{{ version_form.black_spot_grade.errors.0 }}</div>{% endif %}
+                    </td>
+                    <td class="fw-bold text-nowrap" style="width: 7rem;">{{ version_form.color_plate_requirement.label }}</td>
+                    <td class="p-1">
+                        {{ version_form.color_plate_requirement }}
+                        {% if version_form.color_plate_requirement.errors %}<div class="text-danger small">{{ version_form.color_plate_requirement.errors.0 }}</div>{% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-bold text-nowrap">{{ version_form.deodorization_required.label }}</td>
+                    <td class="p-1">
+                        <label class="form-check form-switch m-0">
+                            {{ version_form.deodorization_required }}
+                            <span class="form-check-label">是</span>
+                        </label>
+                    </td>
+                    <td class="fw-bold text-nowrap">颜色要求</td>
+                    <td class="p-1">
+                        <label class="form-check form-check-inline m-0 me-3">
+                            {{ version_form.color_visual_check }}
+                            <span class="form-check-label">{{ version_form.color_visual_check.label }}</span>
+                        </label>
+                        <label class="form-check form-check-inline m-0 me-3">
+                            {{ version_form.color_instrument_check }}
+                            <span class="form-check-label">{{ version_form.color_instrument_check.label }}</span>
+                        </label>
+                        <label class="form-check form-check-inline m-0">
+                            {{ version_form.color_compare_previous_batch }}
+                            <span class="form-check-label">{{ version_form.color_compare_previous_batch.label }}</span>
+                        </label>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-bold text-nowrap">{{ version_form.rohs_required.label }}</td>
+                    <td class="p-1">
+                        <div class="d-flex align-items-center gap-2">
+                            <label class="form-check form-switch m-0">
+                                {{ version_form.rohs_required }}
+                                <span class="form-check-label">是</span>
+                            </label>
+                            <div class="flex-fill">
+                                {{ version_form.rohs_standard }}
+                                {% if version_form.rohs_standard.errors %}<div class="text-danger small">{{ version_form.rohs_standard.errors.0 }}</div>{% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    <td class="fw-bold text-nowrap">{{ version_form.reach_required.label }}</td>
+                    <td class="p-1">
+                        <div class="d-flex align-items-center gap-2">
+                            <label class="form-check form-switch m-0">
+                                {{ version_form.reach_required }}
+                                <span class="form-check-label">是</span>
+                            </label>
+                            <div class="flex-fill">
+                                {{ version_form.reach_standard }}
+                                {% if version_form.reach_standard.errors %}<div class="text-danger small">{{ version_form.reach_standard.errors.0 }}</div>{% endif %}
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>

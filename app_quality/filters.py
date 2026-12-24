@@ -1,13 +1,26 @@
 import django_filters
 from django import forms
 
-from app_quality.models import QualityFieldDefinition, QualityStandard, StandardType
+from app_quality.models import QualityStandard, StandardType
 from app_repository.models import Customer
 from common_utils.filters import TablerFilterMixin
 
 
-class QualityStandardFilter(TablerFilterMixin, django_filters.FilterSet):
+class QualityMaterialFilter(TablerFilterMixin, django_filters.FilterSet):
+    """成品列表只按牌号和 SAP 收窄，客户和审批状态是某一份标准的条件。"""
+
     q = django_filters.CharFilter(method='filter_search', label='搜索', widget=forms.TextInput(attrs={'placeholder': '牌号 / SAP'}))
+
+    class Meta:
+        model = QualityStandard
+        fields = ['q']
+
+    def filter_search(self, queryset, name, value):
+        from common_utils.text_search import text_q
+        return text_q(queryset, value, 'material__grade_name', 'material__sap_material_code')
+
+
+class QualityStandardFilter(TablerFilterMixin, django_filters.FilterSet):
     standard_type = django_filters.ChoiceFilter(choices=StandardType.choices, label='标准类型', empty_label='全部类型', widget=forms.Select(attrs={'class': 'form-select no-tomselect'}))
     customer = django_filters.ModelChoiceFilter(
         queryset=Customer.objects.none(),
@@ -28,7 +41,7 @@ class QualityStandardFilter(TablerFilterMixin, django_filters.FilterSet):
 
     class Meta:
         model = QualityStandard
-        fields = ['q', 'standard_type', 'customer', 'in_approval']
+        fields = ['standard_type', 'customer', 'in_approval']
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -36,25 +49,9 @@ class QualityStandardFilter(TablerFilterMixin, django_filters.FilterSet):
         if selected and str(selected).isdigit():
             self.form.fields['customer'].queryset = Customer.objects.filter(pk=int(selected))
 
-    def filter_search(self, queryset, name, value):
-        from common_utils.text_search import text_q
-        return text_q(queryset, value, 'material__grade_name', 'material__sap_material_code')
-
     def filter_in_approval(self, queryset, name, value):
         if value == 'yes':
             return queryset.filter(workflow_instance__isnull=False)
         if value == 'no':
             return queryset.filter(workflow_instance__isnull=True)
         return queryset
-
-
-class QualityFieldFilter(TablerFilterMixin, django_filters.FilterSet):
-    q = django_filters.CharFilter(method='filter_search', label='搜索', widget=forms.TextInput(attrs={'placeholder': '名称 / 编码'}))
-
-    class Meta:
-        model = QualityFieldDefinition
-        fields = ['q']
-
-    def filter_search(self, queryset, name, value):
-        from common_utils.text_search import text_q
-        return text_q(queryset, value, 'name', 'code')

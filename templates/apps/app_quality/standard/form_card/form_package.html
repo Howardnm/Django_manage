@@ -1,0 +1,51 @@
+<div class="card card-sm mb-2">
+    <div class="card-header bg-green-lt py-1">
+        <h3 class="card-title text-green"><i class="ti ti-package me-2"></i>包装、标识</h3>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-sm table-vcenter table-bordered card-table mb-0" style="font-size: 13px;">
+            <tbody>
+                <tr>
+                    <td class="fw-bold text-nowrap" style="width: 7rem;">{{ version_form.package_bag.label }}</td>
+                    <td class="p-1" colspan="3">
+                        {{ version_form.package_bag }}
+                        {% if version_form.package_bag.errors %}<div class="text-danger small">{{ version_form.package_bag.errors.0 }}</div>{% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-bold text-nowrap" style="width: 7rem;">{{ version_form.inner_bag_used.label }}</td>
+                    <td class="p-1" colspan="3">
+                        <label class="form-check form-switch m-0">
+                            {{ version_form.inner_bag_used }}
+                            <span class="form-check-label">是</span>
+                        </label>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-bold text-nowrap">{{ version_form.package_product_name.label }}</td>
+                    <td class="p-1">
+                        {{ version_form.package_product_name }}
+                        {% if version_form.package_product_name.errors %}<div class="text-danger small">{{ version_form.package_product_name.errors.0 }}</div>{% endif %}
+                    </td>
+                    <td class="fw-bold text-nowrap" style="width: 7rem;">{{ version_form.package_customer_name.label }}</td>
+                    <td class="p-1">
+                        {{ version_form.package_customer_name }}
+                        {% if version_form.package_customer_name.errors %}<div class="text-danger small">{{ version_form.package_customer_name.errors.0 }}</div>{% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-bold text-nowrap">{{ version_form.package_color.label }}</td>
+                    <td class="p-1">
+                        {{ version_form.package_color }}
+                        {% if version_form.package_color.errors %}<div class="text-danger small">{{ version_form.package_color.errors.0 }}</div>{% endif %}
+                    </td>
+                    <td class="fw-bold text-nowrap">{{ version_form.package_customer_code.label }}</td>
+                    <td class="p-1">
+                        {{ version_form.package_customer_code }}
+                        {% if version_form.package_customer_code.errors %}<div class="text-danger small">{{ version_form.package_customer_code.errors.0 }}</div>{% endif %}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>

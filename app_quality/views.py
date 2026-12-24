@@ -1,19 +1,25 @@
 from django.contrib import messages
 from django.db import IntegrityError, transaction
+from django.db.models import Case, Count, IntegerField, Max, Value, When
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
 from django.views import View
-from django.views.generic import CreateView, ListView, UpdateView
+from django.views.generic import CreateView, ListView
 
-from app_quality.filters import QualityFieldFilter, QualityStandardFilter
+from app_material.models import MaterialLibrary
+from app_quality.filters import QualityMaterialFilter, QualityStandardFilter
 from app_quality.forms import (
-    FieldValueFormSet, ItemFormSet, QualityFieldDefinitionForm, QualityStandardCreateForm,
+    ItemFormSet, QualityStandardCreateForm, QualityStandardVersionForm, change_item_formset,
+    posted_change_formset,
 )
 from app_quality.mixins import QualityAccessMixin
-from app_quality.models import QualityFieldDefinition, QualityStandard
+from app_quality.models import QualityStandard, StandardType
+from app_quality.printing.renderer import QualityStandardSheetRenderer
 from app_quality.services import (
-    QualityServiceError, compare_versions, delete_draft, ensure_field_rows, open_draft, submit_version,
+    QualityServiceError, compare_versions, delete_draft, ensure_change_available, open_draft,
+    prepare_change, submit_version,
 )
+from common_utils.printing import PrintableMixin
 
 
 def _item_formset(data, version):
@@ -21,22 +27,30 @@ def _item_formset(data, version):
     return ItemFormSet(data, instance=version, queryset=queryset, prefix='items')
 
 
-def _field_formset(data, version):
-    queryset = version.field_values.select_related('field')
-    return FieldValueFormSet(data, instance=version, queryset=queryset, prefix='fields')
-
-
 class QualityStandardListView(QualityAccessMixin, ListView):
     permission_required = 'app_quality.view_qualitystandard'
     model = QualityStandard
     template_name = 'apps/app_quality/standard_list.html'
-    context_object_name = 'standards'
+    context_object_name = 'materials'
     paginate_by = 15
 
     def get_queryset(self):
-        qs = super().get_queryset().select_related('material', 'customer', 'current_version', 'created_by')
-        self.filterset = QualityStandardFilter(self.request.GET, queryset=qs)
-        return self.filterset.qs
+        qs = super().get_queryset()
+        self.filterset = QualityMaterialFilter(self.request.GET, queryset=qs)
+        return (
+            self.filterset.qs.order_by()
+            .values('material_id')
+            .annotate(
+                grade_name=Max('material__grade_name'),
+                sap_material_code=Max('material__sap_material_code'),
+                material_color_name=Max('material__material_color_name'),
+                category_name=Max('material__category__name'),
+                standard_count=Count('id'),
+                customer_count=Count('customer', distinct=True),
+                in_approval=Count('workflow_instance'),
+            )
+            .order_by('grade_name', 'material_id')
+        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -53,9 +67,19 @@ class QualityStandardCreateView(QualityAccessMixin, CreateView):
     form_class = QualityStandardCreateForm
     template_name = 'apps/app_quality/form_page.html'
 
+    def get_initial(self):
+        initial = super().get_initial()
+        material_id = self.request.GET.get('material')
+        if material_id and str(material_id).isdigit():
+            initial['material'] = material_id
+        return initial
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['page_title'] = '新建质量标准'
+        raw_id = self.request.POST.get('material') or self.request.GET.get('material')
+        if raw_id and str(raw_id).isdigit():
+            context['prefill_material'] = MaterialLibrary.objects.filter(pk=int(raw_id)).first()
         return context
 
     def form_valid(self, form):
@@ -67,22 +91,48 @@ class QualityStandardCreateView(QualityAccessMixin, CreateView):
         except IntegrityError:
             form.add_error(None, '这份标准已经存在。')
             return self.form_invalid(form)
-        return redirect('quality_standard_edit', pk=self.object.pk)
+        return redirect('quality_standard_edit', material_pk=self.object.material_id, pk=self.object.pk)
+
+
+class QualityStandardMaterialView(QualityAccessMixin, View):
+    permission_required = 'app_quality.view_qualitystandard'
+    template_name = 'apps/app_quality/standard_material.html'
+
+    def get(self, request, material_pk):
+        standards = self.apply_isolation(
+            QualityStandard.objects.filter(material_id=material_pk).select_related(
+                'material', 'material__category', 'customer'))
+        if not standards.exists():
+            raise Http404
+        material = standards.first().material
+        filterset = QualityStandardFilter(request.GET, queryset=standards)
+        rows = filterset.qs.annotate(
+            type_order=Case(
+                When(standard_type=StandardType.INTERNAL, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            ),
+        ).order_by('type_order', 'customer__company_name', 'pk')
+        return render(request, self.template_name, {
+            'page_title': material.grade_name,
+            'material': material,
+            'standards': rows,
+            'filter': filterset,
+        })
 
 
 class QualityStandardDetailView(QualityAccessMixin, View):
     permission_required = 'app_quality.view_qualitystandard'
     template_name = 'apps/app_quality/standard_detail.html'
 
-    def get(self, request, pk):
-        standard = self._get_standard(pk)
-        version = standard.current_version
+    def get(self, request, material_pk, pk):
+        standard = self._get_standard(material_pk, pk)
+        version = self._requested_version(standard, request.GET.get('version'))
+        if version is None:
+            version = standard.current_version
         if version is None:
             version = standard.versions.order_by('-version_no').first()
         groups = version.grouped_items() if version else []
-        field_values = []
-        if version:
-            field_values = version.field_values.select_related('field')
         versions = standard.versions.select_related('created_by', 'workflow_instance')
         draft = standard.versions.filter(status='DRAFT').first()
         return render(request, self.template_name, {
@@ -90,79 +140,138 @@ class QualityStandardDetailView(QualityAccessMixin, View):
             'standard': standard,
             'version': version,
             'groups': groups,
-            'field_values': field_values,
             'versions': versions,
             'draft': draft,
         })
 
-    def _get_standard(self, pk):
+    def _requested_version(self, standard, raw_pk):
+        """审批页带来的版本号。不属于本标准就当没带，回退到现行版。"""
+        if not raw_pk or not str(raw_pk).isdigit():
+            return None
+        return standard.versions.filter(pk=int(raw_pk)).first()
+
+    def _get_standard(self, material_pk, pk):
         qs = self.apply_isolation(QualityStandard.objects.select_related(
-            'material', 'customer', 'current_version', 'workflow_instance', 'created_by'))
-        standard = get_object_or_404(qs, pk=pk)
+            'material', 'material__category', 'customer', 'current_version',
+            'workflow_instance', 'created_by'))
+        standard = get_object_or_404(qs, pk=pk, material_id=material_pk)
         self.check_object_permission(standard)
         return standard
+
+
+class QualityStandardPrintView(PrintableMixin, QualityStandardDetailView):
+    """打印当前正在看的那一版。权限与详情页相同。"""
+
+    def get(self, request, material_pk, pk):
+        standard = self._get_standard(material_pk, pk)
+        version = self._requested_version(standard, request.GET.get('version'))
+        if version is None:
+            version = standard.current_version
+        if version is None:
+            version = standard.versions.order_by('-version_no').first()
+        if version is None:
+            raise Http404
+        self.standard = standard
+        self.version = version
+        return self.render_print_response()
+
+    def get_print_renderer(self):
+        return QualityStandardSheetRenderer(standard=self.standard, version=self.version)
 
 
 class QualityStandardEditView(QualityAccessMixin, View):
     permission_required = 'app_quality.change_qualitystandard'
     template_name = 'apps/app_quality/standard_form.html'
 
-    def get(self, request, pk):
-        standard = self._get_standard(pk)
+    def get(self, request, material_pk, pk):
+        standard = self._get_standard(material_pk, pk)
         draft = standard.versions.filter(status='DRAFT').first()
-        if draft is None:
-            messages.error(request, '没有可编辑的草稿。')
-            return redirect('quality_standard_detail', pk=pk)
-        ensure_field_rows(draft)
-        return render(request, self.template_name, self._context(standard, draft))
+        if draft is not None:
+            return render(request, self.template_name, self._context(standard, draft))
+        try:
+            draft, items = prepare_change(standard, request.user)
+        except QualityServiceError as exc:
+            messages.error(request, str(exc))
+            return redirect('quality_standard_detail', material_pk=material_pk, pk=pk)
+        return render(request, self.template_name, self._context(
+            standard, draft, item_formset=change_item_formset(draft, items)))
 
-    def post(self, request, pk):
-        standard = self._get_standard(pk)
+    def post(self, request, material_pk, pk):
+        standard = self._get_standard(material_pk, pk)
         if request.POST.get('action') == 'open':
+            if standard.current_version_id and not standard.versions.filter(status='DRAFT').exists():
+                return redirect('quality_standard_edit', material_pk=material_pk, pk=pk)
             try:
                 open_draft(standard, request.user)
             except QualityServiceError as exc:
                 messages.error(request, str(exc))
-                return redirect('quality_standard_detail', pk=pk)
-            return redirect('quality_standard_edit', pk=pk)
+                return redirect('quality_standard_detail', material_pk=material_pk, pk=pk)
+            return redirect('quality_standard_edit', material_pk=material_pk, pk=pk)
+        creating = False
         draft = standard.versions.filter(status='DRAFT').first()
         if draft is None:
-            messages.error(request, '没有可编辑的草稿。')
-            return redirect('quality_standard_detail', pk=pk)
-        item_formset = _item_formset(request.POST, draft)
-        field_formset = _field_formset(request.POST, draft)
-        if item_formset.is_valid() and field_formset.is_valid():
+            creating = True
+            try:
+                draft, _items = prepare_change(standard, request.user)
+            except QualityServiceError as exc:
+                messages.error(request, str(exc))
+                return redirect('quality_standard_detail', material_pk=material_pk, pk=pk)
+            version_form = QualityStandardVersionForm(request.POST, instance=draft)
+            item_formset = posted_change_formset(request.POST, draft)
+        else:
+            version_form = QualityStandardVersionForm(request.POST, instance=draft)
+            item_formset = _item_formset(request.POST, draft)
+        if not (version_form.is_valid() and item_formset.is_valid()):
+            messages.error(request, '保存失败，请修正标出的问题。')
+            return self._render_edit(request, standard, draft, version_form, item_formset)
+        if request.POST.get('action') == 'submit' and not (request.POST.get('change_reason') or '').strip():
+            messages.error(request, '请填写变更原因。')
+            return self._render_edit(request, standard, draft, version_form, item_formset)
+        try:
             with transaction.atomic():
+                if creating:
+                    locked = QualityStandard.objects.select_for_update().get(pk=standard.pk)
+                    ensure_change_available(locked)
+                version_form.save()
                 item_formset.save()
-                field_formset.save()
-            if request.POST.get('action') == 'submit':
-                try:
+                if request.POST.get('action') == 'submit':
                     submit_version(draft, request.user, request.POST.get('change_reason'))
-                except QualityServiceError as exc:
-                    messages.error(request, str(exc))
-                    return render(request, self.template_name, self._context(
-                        standard, draft, item_formset, field_formset, request.POST.get('change_reason', '')))
-                messages.success(request, '已提交审批。')
-                return redirect('quality_standard_detail', pk=standard.pk)
+        except IntegrityError:
+            messages.error(request, '已有未提交的草稿。')
+            return redirect('quality_standard_detail', material_pk=material_pk, pk=pk)
+        except QualityServiceError as exc:
+            messages.error(request, str(exc))
+            if str(exc) in ('已有未提交的草稿。', '该标准正在审批，不能编辑。'):
+                return redirect('quality_standard_detail', material_pk=material_pk, pk=pk)
+            if creating and draft.pk:
+                draft.pk = None
+                version_form = QualityStandardVersionForm(request.POST, instance=draft)
+                item_formset = posted_change_formset(request.POST, draft)
+            return self._render_edit(request, standard, draft, version_form, item_formset)
+        if request.POST.get('action') == 'submit':
+            messages.success(request, '已提交审批。')
+        else:
             messages.success(request, '草稿已保存。')
-            return redirect('quality_standard_edit', pk=standard.pk)
-        messages.error(request, '保存失败，请修正标出的问题。')
-        return render(request, self.template_name, self._context(
-            standard, draft, item_formset, field_formset, request.POST.get('change_reason', '')))
+        return redirect('quality_standard_detail', material_pk=material_pk, pk=standard.pk)
 
-    def _get_standard(self, pk):
-        qs = self.apply_isolation(QualityStandard.objects.select_related('material', 'customer', 'workflow_instance'))
-        standard = get_object_or_404(qs, pk=pk)
+    def _render_edit(self, request, standard, draft, version_form, item_formset):
+        return render(request, self.template_name, self._context(
+            standard, draft, version_form, item_formset, request.POST.get('change_reason', '')))
+
+    def _get_standard(self, material_pk, pk):
+        qs = self.apply_isolation(QualityStandard.objects.select_related(
+            'material', 'material__category', 'customer', 'workflow_instance'))
+        standard = get_object_or_404(qs, pk=pk, material_id=material_pk)
         self.check_edit_permission(standard)
         return standard
 
-    def _context(self, standard, draft, item_formset=None, field_formset=None, change_reason=''):
+    def _context(self, standard, draft, version_form=None, item_formset=None, change_reason=''):
         return {
             'page_title': f'编辑标准: {standard}',
             'standard': standard,
             'draft': draft,
+            'version_form': version_form if version_form is not None else QualityStandardVersionForm(instance=draft),
             'item_formset': item_formset if item_formset is not None else _item_formset(None, draft),
-            'field_formset': field_formset if field_formset is not None else _field_formset(None, draft),
             'change_reason': change_reason,
         }
 
@@ -170,32 +279,32 @@ class QualityStandardEditView(QualityAccessMixin, View):
 class QualityStandardDeleteDraftView(QualityAccessMixin, View):
     permission_required = 'app_quality.delete_qualitystandard'
 
-    def post(self, request, pk):
+    def post(self, request, material_pk, pk):
         qs = self.apply_isolation(QualityStandard.objects.all())
-        standard = get_object_or_404(qs, pk=pk)
+        standard = get_object_or_404(qs, pk=pk, material_id=material_pk)
         self.check_edit_permission(standard)
         draft = standard.versions.filter(status='DRAFT').first()
         if draft is None:
             messages.error(request, '没有可删除的草稿。')
-            return redirect('quality_standard_detail', pk=pk)
+            return redirect('quality_standard_detail', material_pk=material_pk, pk=pk)
         try:
             kept = delete_draft(draft)
         except QualityServiceError as exc:
             messages.error(request, str(exc))
-            return redirect('quality_standard_detail', pk=pk)
+            return redirect('quality_standard_detail', material_pk=material_pk, pk=pk)
         messages.success(request, '草稿已删除。')
         if kept is None:
             return redirect('quality_standard_list')
-        return redirect('quality_standard_detail', pk=kept.pk)
+        return redirect('quality_standard_detail', material_pk=kept.material_id, pk=kept.pk)
 
 
 class QualityStandardCompareView(QualityAccessMixin, View):
     permission_required = 'app_quality.view_qualitystandard'
     template_name = 'apps/app_quality/standard_compare.html'
 
-    def get(self, request, pk):
+    def get(self, request, material_pk, pk):
         qs = self.apply_isolation(QualityStandard.objects.select_related('material', 'customer'))
-        standard = get_object_or_404(qs, pk=pk)
+        standard = get_object_or_404(qs, pk=pk, material_id=material_pk)
         self.check_object_permission(standard)
         versions = list(standard.versions.all())
         left = self._pick(versions, request.GET.get('left'))
@@ -220,51 +329,3 @@ class QualityStandardCompareView(QualityAccessMixin, View):
             if version.pk == pk:
                 return version
         return None
-
-
-class QualityFieldListView(QualityAccessMixin, ListView):
-    """字段目录是模块配置，不按创建人隔离。"""
-
-    permission_required = 'app_quality.view_qualityfielddefinition'
-    model = QualityFieldDefinition
-    template_name = 'apps/app_quality/field_list.html'
-    context_object_name = 'fields'
-    paginate_by = 20
-
-    def get_queryset(self):
-        self.filterset = QualityFieldFilter(self.request.GET, queryset=QualityFieldDefinition.objects.all())
-        return self.filterset.qs
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context.update({'filter': self.filterset, 'page_title': '标准补充字段'})
-        return context
-
-
-class QualityFieldCreateView(QualityAccessMixin, CreateView):
-    permission_required = 'app_quality.add_qualityfielddefinition'
-    model = QualityFieldDefinition
-    form_class = QualityFieldDefinitionForm
-    template_name = 'apps/app_quality/form_page.html'
-    success_url = reverse_lazy('quality_field_list')
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['page_title'] = '新增补充字段'
-        return context
-
-
-class QualityFieldUpdateView(QualityAccessMixin, UpdateView):
-    permission_required = 'app_quality.change_qualityfielddefinition'
-    model = QualityFieldDefinition
-    form_class = QualityFieldDefinitionForm
-    template_name = 'apps/app_quality/form_page.html'
-    success_url = reverse_lazy('quality_field_list')
-
-    def get_queryset(self):
-        return QualityFieldDefinition.objects.all()
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context['page_title'] = f'编辑字段: {self.object.name}'
-        return context

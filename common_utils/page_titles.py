@@ -46,13 +46,11 @@ PAGE_TITLES = {
 
     # 质量标准
     'quality_standard_list': '成品质量标准',
+    'quality_standard_material': '{material.grade_name}',
     'quality_standard_add': '新建质量标准',
     'quality_standard_detail': '{standard}',
     'quality_standard_edit': '编辑标准: {standard}',
     'quality_standard_compare': '版本对比: {standard}',
-    'quality_field_list': '标准补充字段',
-    'quality_field_add': '新增补充字段',
-    'quality_field_edit': '编辑字段: {object.name}',
 
     # 原材料
     'raw_material_list': '原材料库管理',

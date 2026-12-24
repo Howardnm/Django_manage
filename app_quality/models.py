@@ -17,16 +17,9 @@ class VersionStatus(models.TextChoices):
     REJECTED = 'REJECTED', '已驳回'
 
 
-class FieldDataType(models.TextChoices):
-    NUMBER = 'NUMBER', '数值'
-    TEXT = 'TEXT', '文本'
-    SELECT = 'SELECT', '选择'
-
-
-class FieldAppliesTo(models.TextChoices):
-    BOTH = 'BOTH', '内部和客户'
-    INTERNAL = 'INTERNAL', '仅内部标准'
-    CUSTOMER = 'CUSTOMER', '仅客户标准'
+class ReleaseType(models.TextChoices):
+    FORMAL = 'FORMAL', '正式'
+    TEMPORARY = 'TEMPORARY', '临时'
 
 
 class QualityConfig(models.Model):
@@ -52,7 +45,7 @@ class QualityConfig(models.Model):
 
 
 class QualityStandard(models.Model):
-    """一份标准的身份。指标和补充字段都在版本上，不在这里。"""
+    """一份标准的身份。产品标准字段和指标都在版本上，不在这里。"""
 
     material = models.ForeignKey('app_material.MaterialLibrary', on_delete=models.PROTECT, related_name='quality_standards', verbose_name="成品")
     standard_type = models.CharField("标准类型", max_length=20, choices=StandardType.choices)
@@ -70,7 +63,7 @@ class QualityStandard(models.Model):
         ordering = ['-updated_at']
         constraints = [
             models.CheckConstraint(
-                condition=Q(standard_type=StandardType.INTERNAL, customer__isnull=True) | Q(standard_type=StandardType.CUSTOMER, customer__isnull=False),
+                condition=Q(standard_type=StandardType.INTERNAL) | Q(standard_type=StandardType.CUSTOMER, customer__isnull=False),
                 name='quality_standard_customer_matches_type',
             ),
         ]
@@ -83,20 +76,21 @@ class QualityStandard(models.Model):
         label = self.material.grade_name
         if self.standard_type == StandardType.CUSTOMER and self.customer_id:
             return f'{label} / {self.customer}'
+        if self.customer_id:
+            return f'{label} / 内部标准 / {self.customer}'
         return f'{label} / 内部标准'
 
     def clean(self):
-        if self.standard_type == StandardType.INTERNAL and self.customer_id:
-            raise ValidationError({'customer': '内部标准不能指定客户。'})
         if self.standard_type == StandardType.CUSTOMER and not self.customer_id:
             raise ValidationError({'customer': '客户标准必须指定客户。'})
 
     def save(self, *args, **kwargs):
-        # MySQL 不支持带条件的唯一约束，用身份键保证一份成品只有一条内部标准、每个客户一条。
-        if self.standard_type == StandardType.INTERNAL:
-            self.identity_key = f'I:{self.material_id}'
+        # MySQL 不支持带条件的唯一约束。不带客户的内部标准一份成品一条；带客户的按客户分开。
+        prefix = 'I' if self.standard_type == StandardType.INTERNAL else 'C'
+        if self.standard_type == StandardType.INTERNAL and not self.customer_id:
+            self.identity_key = f'{prefix}:{self.material_id}'
         else:
-            self.identity_key = f'C:{self.material_id}:{self.customer_id or 0}'
+            self.identity_key = f'{prefix}:{self.material_id}:{self.customer_id or 0}'
         update_fields = kwargs.get('update_fields')
         if update_fields is not None:
             kwargs['update_fields'] = set(update_fields) | {'identity_key'}
@@ -124,10 +118,51 @@ class QualityStandard(models.Model):
 
 
 class QualityStandardVersion(models.Model):
+    """某一版的产品标准快照。表头、工艺标准、其他标准、包装标识全部在这里留历史。"""
+
+    ROHS_STANDARD_DEFAULT = '《ST（质）-027 ROHS管控规范》'
+    REACH_STANDARD_DEFAULT = '《ST（质)-040-B3 REACH法规标准》'
+    APPEARANCE_REQUIREMENT_DEFAULT = '均匀、光滑、无连粒、杂质'
+    INJECTION_REQUIREMENT_DEFAULT = '特殊要求：样条放置8h后测试，首检除外'
+    OTHER_PROCESS_REQUIREMENT_DEFAULT = '如客户有其他要求，按客户要求执行'
+
     standard = models.ForeignKey(QualityStandard, on_delete=models.CASCADE, related_name='versions', verbose_name="所属标准")
     version_no = models.PositiveIntegerField("版本号")
     status = models.CharField("状态", max_length=20, choices=VersionStatus.choices, default=VersionStatus.DRAFT)
     change_reason = models.TextField("变更原因", blank=True)
+
+    # 表头。产品类别是这一版手填的文字，不跟材料类型关联。
+    product_category = models.CharField("产品类别", max_length=100, blank=True, default='')
+    technical_code = models.CharField("技术编号", max_length=50, blank=True, default='')
+    k3_code = models.CharField("K3 编码", max_length=50, blank=True, default='')
+    release_type = models.CharField("正式/临时", max_length=20, choices=ReleaseType.choices, default=ReleaseType.FORMAL)
+
+    # 工艺标准
+    drying_condition = models.TextField("烘料条件", blank=True, default='')
+    injection_requirement = models.TextField("注塑要求", blank=True, default='')
+    other_process_requirement = models.TextField("其它", blank=True, default='')
+
+    # 其他标准
+    appearance_requirement = models.TextField("粒径、外观等", blank=True, default='')
+    black_spot_grade = models.CharField("黑点等级", max_length=50, blank=True, default='')
+    color_plate_requirement = models.CharField("色板要求", max_length=100, blank=True, default='')
+    deodorization_required = models.BooleanField("烘料除味", default=False)
+    color_visual_check = models.BooleanField("颜色要求-目测", default=False)
+    color_instrument_check = models.BooleanField("颜色要求-机测", default=False)
+    color_compare_previous_batch = models.BooleanField("颜色要求-对比上一批次", default=False)
+    rohs_required = models.BooleanField("RoHS 要求", default=False)
+    rohs_standard = models.CharField("RoHS 引用标准", max_length=100, blank=True, default='')
+    reach_required = models.BooleanField("REACH 要求", default=False)
+    reach_standard = models.CharField("REACH 引用标准", max_length=100, blank=True, default='')
+
+    # 包装、标识。包装袋是打印页上那行红字，如「参考包装确认书；赛特 PP 蓝字包装袋」。
+    package_bag = models.CharField("包装袋", max_length=200, blank=True, default='')
+    inner_bag_used = models.BooleanField("内膜袋使用", default=False)
+    package_product_name = models.CharField("产品名称", max_length=100, blank=True, default='')
+    package_customer_name = models.CharField("客户名称", max_length=100, blank=True, default='')
+    package_color = models.CharField("颜色", max_length=100, blank=True, default='')
+    package_customer_code = models.CharField("客户编码", max_length=50, blank=True, default='')
+
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='quality_standard_versions', verbose_name="创建人")
     workflow_instance = models.ForeignKey('app_workflow.WorkflowInstance', on_delete=models.SET_NULL, null=True, blank=True, related_name='quality_standard_versions', verbose_name="审批流程")
     open_key = models.PositiveBigIntegerField("未完结键", null=True, blank=True, unique=True, editable=False)
@@ -157,12 +192,23 @@ class QualityStandardVersion(models.Model):
     @property
     def status_css_class(self):
         return {
-            VersionStatus.DRAFT: 'bg-secondary',
-            VersionStatus.PENDING: 'bg-yellow',
-            VersionStatus.CURRENT: 'bg-green',
-            VersionStatus.SUPERSEDED: 'bg-blue',
-            VersionStatus.REJECTED: 'bg-red',
-        }.get(self.status, 'bg-secondary')
+            VersionStatus.DRAFT: 'bg-secondary-lt',
+            VersionStatus.PENDING: 'bg-yellow-lt',
+            VersionStatus.CURRENT: 'bg-green-lt',
+            VersionStatus.SUPERSEDED: 'bg-blue-lt',
+            VersionStatus.REJECTED: 'bg-red-lt',
+        }.get(self.status, 'bg-secondary-lt')
+
+    @property
+    def color_requirements_summary(self):
+        names = []
+        if self.color_visual_check:
+            names.append('目测')
+        if self.color_instrument_check:
+            names.append('机测')
+        if self.color_compare_previous_batch:
+            names.append('对比上一批次')
+        return '、'.join(names)
 
     def grouped_items(self):
         """按测试项分类分组，供详情页展示。"""
@@ -180,16 +226,17 @@ class QualityStandardVersion(models.Model):
 
 
 class QualityStandardItem(models.Model):
-    """某一版上的一条控制指标。只存控制值，测试项定义仍在材料库。"""
+    """某一版上的一条性能标准。测试项目、单位和测试方法引用材料库 TestConfig，测试条件手填。"""
 
     version = models.ForeignKey(QualityStandardVersion, on_delete=models.CASCADE, related_name='items', verbose_name="版本")
     test_config = models.ForeignKey('app_material.TestConfig', on_delete=models.PROTECT, related_name='quality_standard_items', verbose_name="测试项目")
-    target_value = models.DecimalField("目标值", max_digits=10, decimal_places=3, null=True, blank=True)
-    min_value = models.DecimalField("下限", max_digits=10, decimal_places=3, null=True, blank=True)
-    max_value = models.DecimalField("上限", max_digits=10, decimal_places=3, null=True, blank=True)
-    target_value_text = models.CharField("目标值(文本)", max_length=50, blank=True)
-    min_value_text = models.CharField("下限(文本)", max_length=50, blank=True)
-    max_value_text = models.CharField("上限(文本)", max_length=50, blank=True)
+    value = models.DecimalField("数值", max_digits=10, decimal_places=3, null=True, blank=True)
+    value_text = models.CharField("文本结果", max_length=50, blank=True)
+    min_value = models.DecimalField("最小值", max_digits=10, decimal_places=3, null=True, blank=True)
+    max_value = models.DecimalField("最大值", max_digits=10, decimal_places=3, null=True, blank=True)
+    min_value_text = models.CharField("最小值(文本)", max_length=50, blank=True)
+    max_value_text = models.CharField("最大值(文本)", max_length=50, blank=True)
+    condition = models.CharField("测试条件/要求", max_length=100, blank=True, default='')
     remark = models.CharField("备注", max_length=50, blank=True)
 
     class Meta:
@@ -209,8 +256,8 @@ class QualityStandardItem(models.Model):
         return text
 
     @property
-    def display_target(self):
-        return self._show(self.target_value, self.target_value_text)
+    def display_value(self):
+        return self._show(self.value, self.value_text)
 
     @property
     def display_min(self):
@@ -220,57 +267,17 @@ class QualityStandardItem(models.Model):
     def display_max(self):
         return self._show(self.max_value, self.max_value_text)
 
-
-class QualityFieldDefinition(models.Model):
-    """补充字段目录。值在版本上，目录本身不进版本。"""
-
-    name = models.CharField("字段名称", max_length=50)
-    code = models.CharField("字段编码", max_length=40, unique=True, help_text="小写字母开头，只含小写字母、数字和下划线。被版本引用后不可改。")
-    data_type = models.CharField("数据类型", max_length=20, choices=FieldDataType.choices, default=FieldDataType.TEXT)
-    options = models.TextField("选项", blank=True, help_text="选择类型用，英文逗号分隔。")
-    unit = models.CharField("单位", max_length=20, blank=True)
-    order = models.PositiveIntegerField("排序", default=0)
-    is_required = models.BooleanField("提交时必填", default=False)
-    is_active = models.BooleanField("启用", default=True)
-    applies_to = models.CharField("适用范围", max_length=20, choices=FieldAppliesTo.choices, default=FieldAppliesTo.BOTH)
-
-    class Meta:
-        verbose_name = "标准补充字段"
-        verbose_name_plural = verbose_name
-        ordering = ['order', 'pk']
-
-    def __str__(self):
-        return self.name
-
-    def get_options_list(self):
-        if not self.options:
-            return []
-        return [opt.strip() for opt in self.options.split(',') if opt.strip()]
-
     @property
-    def is_referenced(self):
-        return self.values.exists()
-
-
-class QualityStandardFieldValue(models.Model):
-    version = models.ForeignKey(QualityStandardVersion, on_delete=models.CASCADE, related_name='field_values', verbose_name="版本")
-    field = models.ForeignKey(QualityFieldDefinition, on_delete=models.PROTECT, related_name='values', verbose_name="字段")
-    value_number = models.DecimalField("数值", max_digits=10, decimal_places=3, null=True, blank=True)
-    value_text = models.CharField("文本值", max_length=200, blank=True)
-
-    class Meta:
-        verbose_name = "标准补充字段值"
-        verbose_name_plural = verbose_name
-        constraints = [
-            models.UniqueConstraint(fields=['version', 'field'], name='uniq_quality_field_value'),
-        ]
-        ordering = ['field__order', 'field__pk']
-
-    def __str__(self):
-        return f'{self.field.name}'
-
-    @property
-    def display_value(self):
-        if self.field.data_type == FieldDataType.NUMBER:
-            return '' if self.value_number is None else self.value_number
-        return self.value_text
+    def standard_display(self):
+        """图片里的「标准」列，例如 ≥18、1.05~1.08、报告值。"""
+        if self.test_config.data_type != 'NUMBER':
+            text = (self.value_text or '').strip()
+            return text or self.display_min or self.display_max or ''
+        lo, hi, value = self.min_value, self.max_value, self.value
+        if lo is not None and hi is not None:
+            return f'{lo}~{hi}'
+        if lo is not None:
+            return f'≥{lo}'
+        if hi is not None:
+            return f'≤{hi}'
+        return '' if value is None else str(value)

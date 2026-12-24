@@ -1,16 +1,12 @@
-import re
-
 from django import forms
 from django.forms import inlineformset_factory
 
 from app_material.models.material import TestConfig
 from app_quality.models import (
-    FieldDataType, QualityFieldDefinition, QualityStandard, QualityStandardFieldValue,
-    QualityStandardItem, QualityStandardVersion, StandardType,
+    QualityStandard, QualityStandardItem, QualityStandardVersion, StandardType,
 )
 from common_utils.filters import TablerFormMixin
 
-_CODE_RE = re.compile(r'^[a-z][a-z0-9_]{0,39}$')
 _REMOTE = {'class': 'form-select remote-search', 'data-api-url': '/common/api/search/'}
 
 
@@ -35,6 +31,7 @@ class QualityStandardCreateForm(TablerFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         data = self.data or {}
         self.fields['customer'].required = False
+        self.fields['customer'].label_from_instance = lambda customer: customer.company_name
         _limit_choice_queryset(self.fields['material'], data.get('material') or self.initial.get('material'))
         _limit_choice_queryset(self.fields['customer'], data.get('customer') or self.initial.get('customer'))
 
@@ -43,17 +40,68 @@ class QualityStandardCreateForm(TablerFormMixin, forms.ModelForm):
         standard_type = cleaned.get('standard_type')
         customer = cleaned.get('customer')
         material = cleaned.get('material')
-        if standard_type == StandardType.INTERNAL:
-            cleaned['customer'] = None
-        elif standard_type == StandardType.CUSTOMER and not customer:
+        if standard_type == StandardType.CUSTOMER and not customer:
             self.add_error('customer', '客户标准必须指定客户。')
         if material and standard_type == StandardType.INTERNAL:
-            if QualityStandard.objects.filter(material=material, standard_type=StandardType.INTERNAL).exists():
+            existing = QualityStandard.objects.filter(material=material, standard_type=StandardType.INTERNAL)
+            if customer:
+                if existing.filter(customer=customer).exists():
+                    self.add_error('customer', '该成品对这个客户已有内部标准。')
+            elif existing.filter(customer__isnull=True).exists():
                 self.add_error('material', '该成品已有内部标准。')
         if material and customer and standard_type == StandardType.CUSTOMER:
             if QualityStandard.objects.filter(material=material, customer=customer, standard_type=StandardType.CUSTOMER).exists():
                 self.add_error('customer', '该成品对这个客户已有标准。')
         return cleaned
+
+
+class QualityStandardVersionForm(TablerFormMixin, forms.ModelForm):
+    """产品标准各分区的标量字段。字段随版本保存，进入版本历史。"""
+
+    class Meta:
+        model = QualityStandardVersion
+        fields = [
+            'product_category', 'technical_code', 'k3_code', 'release_type',
+            'drying_condition', 'injection_requirement', 'other_process_requirement',
+            'appearance_requirement', 'black_spot_grade', 'color_plate_requirement',
+            'deodorization_required',
+            'color_visual_check', 'color_instrument_check', 'color_compare_previous_batch',
+            'rohs_required', 'rohs_standard', 'reach_required', 'reach_standard',
+            'package_bag', 'inner_bag_used', 'package_product_name', 'package_customer_name',
+            'package_color', 'package_customer_code',
+        ]
+        widgets = {
+            'product_category': forms.TextInput(attrs={'placeholder': '产品类别'}),
+            'technical_code': forms.TextInput(attrs={'placeholder': '技术编号'}),
+            'k3_code': forms.TextInput(attrs={'placeholder': 'K3 编码'}),
+            'drying_condition': forms.Textarea(attrs={'rows': 2, 'placeholder': '烘料温度、时间'}),
+            'injection_requirement': forms.Textarea(attrs={'rows': 2, 'placeholder': '注塑温度、速度等要求'}),
+            'other_process_requirement': forms.Textarea(attrs={'rows': 2, 'placeholder': '其它工艺要求'}),
+            'appearance_requirement': forms.Textarea(attrs={'rows': 2, 'placeholder': '粒径、外观等要求'}),
+            'black_spot_grade': forms.TextInput(attrs={'placeholder': '黑点等级'}),
+            'color_plate_requirement': forms.TextInput(attrs={'placeholder': '色板要求'}),
+            'rohs_standard': forms.TextInput(attrs={'placeholder': 'RoHS 引用标准'}),
+            'reach_standard': forms.TextInput(attrs={'placeholder': 'REACH 引用标准'}),
+            'package_bag': forms.TextInput(attrs={'placeholder': '如：参考包装确认书；赛特 PP 蓝字包装袋'}),
+            'package_product_name': forms.TextInput(attrs={'placeholder': '包装上的产品名称'}),
+            'package_customer_name': forms.TextInput(attrs={'placeholder': '包装上的客户名称'}),
+            'package_color': forms.TextInput(attrs={'placeholder': '包装颜色'}),
+            'package_customer_code': forms.TextInput(attrs={'placeholder': '客户编码'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # 已建草稿若还是空的，编辑页也带出默认引用标准。用户改过的值不动。
+        if self.is_bound:
+            return
+        presets = {
+            'rohs_standard': QualityStandardVersion.ROHS_STANDARD_DEFAULT,
+            'reach_standard': QualityStandardVersion.REACH_STANDARD_DEFAULT,
+            'appearance_requirement': QualityStandardVersion.APPEARANCE_REQUIREMENT_DEFAULT,
+        }
+        for name, preset in presets.items():
+            if not (self.initial.get(name) or '').strip():
+                self.initial[name] = preset
 
 
 class QualityStandardItemForm(TablerFormMixin, forms.ModelForm):
@@ -63,23 +111,29 @@ class QualityStandardItemForm(TablerFormMixin, forms.ModelForm):
 
     class Meta:
         model = QualityStandardItem
-        fields = ['test_config', 'target_value', 'target_value_text', 'min_value', 'max_value', 'min_value_text', 'max_value_text', 'remark']
+        fields = ['test_config', 'value', 'value_text', 'min_value', 'max_value', 'min_value_text', 'max_value_text', 'condition', 'remark']
         widgets = {
             'test_config': forms.Select(attrs={
-                'class': 'form-select remote-search', 'data-model': 'test_config',
-                'data-api-url': '/common/api/search/', 'onchange': 'toggleValueInput(this)',
+                'class': 'form-select remote-search',
+                'data-model': 'quality_test_config',
+                'data-api-url': '/common/api/search/',
             }),
-            'target_value': forms.NumberInput(attrs={'step': '0.001', 'class': 'form-control value-number'}),
-            'target_value_text': forms.TextInput(attrs={'class': 'form-control value-text', 'style': 'display:none;'}),
+            'value': forms.NumberInput(attrs={'step': '0.001', 'class': 'form-control value-number'}),
+            'value_text': forms.TextInput(attrs={'class': 'form-control value-text', 'style': 'display:none;'}),
             'min_value': forms.NumberInput(attrs={'step': '0.001', 'class': 'form-control value-min'}),
             'max_value': forms.NumberInput(attrs={'step': '0.001', 'class': 'form-control value-max'}),
             'min_value_text': forms.TextInput(attrs={'class': 'form-control value-min-text', 'style': 'display:none;'}),
             'max_value_text': forms.TextInput(attrs={'class': 'form-control value-max-text', 'style': 'display:none;'}),
+            'condition': forms.TextInput(attrs={'placeholder': '测试条件/要求'}),
             'remark': forms.TextInput(attrs={'placeholder': '备注'}),
         }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if self.instance and not self.instance.pk:
+            config_id = self._initial_config_id()
+            if config_id and not self.instance.test_config_id:
+                self.instance.test_config_id = config_id
         config_ids = set()
         posted = self.data.get(self.add_prefix('test_config')) if self.data else None
         if posted:
@@ -87,42 +141,57 @@ class QualityStandardItemForm(TablerFormMixin, forms.ModelForm):
                 config_ids.add(int(posted))
             except (TypeError, ValueError):
                 pass
-        if self.instance and self.instance.pk and self.instance.test_config_id:
+        if self.instance and self.instance.test_config_id:
             config_ids.add(self.instance.test_config_id)
         self.fields['test_config'].queryset = TestConfig.objects.filter(pk__in=config_ids) if config_ids else TestConfig.objects.none()
+        self.fields['test_config'].required = False
 
         for name in ('value_select', 'min_value_select', 'max_value_select'):
             self.fields[name].widget.attrs['style'] = 'display:none;'
 
         config = None
-        if self.instance and self.instance.pk and self.instance.test_config_id:
+        if self.instance and self.instance.test_config_id:
             config = self.instance.test_config
         elif posted:
             config = TestConfig.objects.filter(pk=posted).first()
         if config is not None:
             self._apply_data_type(config)
 
+    def _initial_config_id(self):
+        raw = self.initial.get('test_config') if self.initial else None
+        if raw is None or raw == '':
+            return None
+        if hasattr(raw, 'pk'):
+            return raw.pk
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+
     def _apply_data_type(self, config):
         dtype = config.data_type
         if dtype == 'TEXT':
-            self._hide('target_value', 'min_value', 'max_value')
-            self._show('target_value_text', 'min_value_text', 'max_value_text')
+            self._hide('value', 'min_value', 'max_value')
+            self._show('value_text', 'min_value_text', 'max_value_text')
         elif dtype == 'SELECT':
-            self._hide('target_value', 'target_value_text', 'min_value', 'max_value', 'min_value_text', 'max_value_text')
+            self._hide('value', 'value_text', 'min_value', 'max_value', 'min_value_text', 'max_value_text')
             options = [(opt, opt) for opt in config.get_options_list()]
             for select_name, text_name in (
-                ('value_select', 'target_value_text'),
+                ('value_select', 'value_text'),
                 ('min_value_select', 'min_value_text'),
                 ('max_value_select', 'max_value_text'),
             ):
                 self.fields[select_name].widget.attrs['style'] = 'display:block;'
                 self.fields[select_name].choices = [('', '---------')] + options
-                current = getattr(self.instance, text_name, '') if self.instance and self.instance.pk else ''
+                if self.instance and self.instance.pk:
+                    current = getattr(self.instance, text_name, '') or ''
+                else:
+                    current = (self.initial.get(text_name) if self.initial else '') or ''
                 if current:
                     self.fields[select_name].initial = current
                     self.fields[select_name].widget.attrs['data-current-value'] = current
         else:
-            self._hide('target_value_text', 'min_value_text', 'max_value_text')
+            self._hide('value_text', 'min_value_text', 'max_value_text')
 
     def _hide(self, *names):
         for name in names:
@@ -138,18 +207,18 @@ class QualityStandardItemForm(TablerFormMixin, forms.ModelForm):
         if not config:
             return cleaned
         if config.data_type == 'SELECT':
-            cleaned['target_value_text'] = cleaned.get('value_select') or ''
+            cleaned['value_text'] = cleaned.get('value_select') or ''
             cleaned['min_value_text'] = cleaned.get('min_value_select') or ''
             cleaned['max_value_text'] = cleaned.get('max_value_select') or ''
-            cleaned['target_value'] = None
+            cleaned['value'] = None
             cleaned['min_value'] = None
             cleaned['max_value'] = None
         elif config.data_type == 'TEXT':
-            cleaned['target_value'] = None
+            cleaned['value'] = None
             cleaned['min_value'] = None
             cleaned['max_value'] = None
         else:
-            cleaned['target_value_text'] = ''
+            cleaned['value_text'] = ''
             cleaned['min_value_text'] = ''
             cleaned['max_value_text'] = ''
             min_val = cleaned.get('min_value')
@@ -159,80 +228,38 @@ class QualityStandardItemForm(TablerFormMixin, forms.ModelForm):
         return cleaned
 
 
-class QualityFieldValueForm(TablerFormMixin, forms.ModelForm):
-    value_select = forms.ChoiceField(choices=[], required=False, widget=forms.Select(attrs={'class': 'form-select no-tomselect', 'style': 'display:none;'}))
-
-    class Meta:
-        model = QualityStandardFieldValue
-        fields = ['value_number', 'value_text']
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        field = self.instance.field if self.instance and self.instance.field_id else None
-        self.fields['value_number'].required = False
-        self.fields['value_text'].required = False
-        if field is None:
-            return
-        if field.data_type == FieldDataType.NUMBER:
-            self.fields['value_text'].widget.attrs['style'] = 'display:none;'
-        elif field.data_type == FieldDataType.SELECT:
-            self.fields['value_number'].widget.attrs['style'] = 'display:none;'
-            self.fields['value_text'].widget.attrs['style'] = 'display:none;'
-            self.fields['value_select'].widget.attrs['style'] = 'display:block;'
-            self.fields['value_select'].choices = [('', '---------')] + [(opt, opt) for opt in field.get_options_list()]
-            if self.instance.value_text:
-                self.fields['value_select'].initial = self.instance.value_text
-        else:
-            self.fields['value_number'].widget.attrs['style'] = 'display:none;'
-
-    def clean(self):
-        cleaned = super().clean()
-        field = self.instance.field if self.instance and self.instance.field_id else None
-        if field is None:
-            return cleaned
-        if field.data_type == FieldDataType.SELECT:
-            cleaned['value_text'] = cleaned.get('value_select') or ''
-            cleaned['value_number'] = None
-        elif field.data_type == FieldDataType.TEXT:
-            cleaned['value_number'] = None
-        else:
-            cleaned['value_text'] = ''
-        return cleaned
-
-
 ItemFormSet = inlineformset_factory(
     QualityStandardVersion, QualityStandardItem,
-    form=QualityStandardItemForm, extra=0, can_delete=True,
-)
-FieldValueFormSet = inlineformset_factory(
-    QualityStandardVersion, QualityStandardFieldValue,
-    form=QualityFieldValueForm, extra=0, can_delete=False,
+    form=QualityStandardItemForm, extra=7, can_delete=True,
 )
 
+_ITEM_INITIAL_FIELDS = (
+    'value', 'value_text', 'min_value', 'max_value', 'min_value_text', 'max_value_text',
+    'condition', 'remark',
+)
 
-class QualityFieldDefinitionForm(TablerFormMixin, forms.ModelForm):
-    class Meta:
-        model = QualityFieldDefinition
-        fields = ['name', 'code', 'data_type', 'applies_to', 'options', 'unit', 'order', 'is_required', 'is_active']
-        widgets = {
-            'options': forms.Textarea(attrs={'rows': 2}),
-        }
 
-    def clean_code(self):
-        code = (self.cleaned_data.get('code') or '').strip()
-        if not _CODE_RE.match(code):
-            raise forms.ValidationError('编码须以小写字母开头，只含小写字母、数字和下划线。')
-        return code
+def change_item_formset(version, source_items):
+    """发起变更的性能行：无主键，避免保存时改到现行版。"""
+    extra = len(source_items) + 7
+    formset_class = inlineformset_factory(
+        QualityStandardVersion, QualityStandardItem,
+        form=QualityStandardItemForm, extra=extra, can_delete=True,
+    )
+    initial = []
+    for item in source_items:
+        row = {'test_config': item.test_config_id}
+        for name in _ITEM_INITIAL_FIELDS:
+            row[name] = getattr(item, name)
+        initial.append(row)
+    return formset_class(
+        instance=version, queryset=QualityStandardItem.objects.none(),
+        initial=initial, prefix='items',
+    )
 
-    def clean(self):
-        cleaned = super().clean()
-        if cleaned.get('data_type') == FieldDataType.SELECT and not (cleaned.get('options') or '').strip():
-            self.add_error('options', '选择类型必须填写选项。')
-        instance = self.instance
-        if not instance.pk or not instance.is_referenced:
-            return cleaned
-        if 'code' in cleaned and cleaned['code'] != instance.code:
-            self.add_error('code', '已被版本引用，不能修改编码。')
-        if 'data_type' in cleaned and cleaned['data_type'] != instance.data_type:
-            self.add_error('data_type', '已被版本引用，不能修改数据类型。')
-        return cleaned
+
+def posted_change_formset(data, version):
+    """提交时按 POST 建行。不带 initial，否则未改动的预填行会被当成没变而丢掉。"""
+    return ItemFormSet(
+        data, instance=version, queryset=QualityStandardItem.objects.none(), prefix='items',
+    )

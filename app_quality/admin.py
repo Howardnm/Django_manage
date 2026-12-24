@@ -1,8 +1,7 @@
 from django.contrib import admin
 
 from app_quality.models import (
-    QualityConfig, QualityFieldDefinition, QualityStandard, QualityStandardFieldValue,
-    QualityStandardItem, QualityStandardVersion,
+    QualityConfig, QualityStandard, QualityStandardItem, QualityStandardVersion,
 )
 
 
@@ -30,17 +29,5 @@ class QualityStandardVersionAdmin(admin.ModelAdmin):
 
 @admin.register(QualityStandardItem)
 class QualityStandardItemAdmin(admin.ModelAdmin):
-    list_display = ('version', 'test_config', 'target_value', 'min_value', 'max_value')
+    list_display = ('version', 'test_config', 'value', 'min_value', 'max_value', 'condition', 'remark')
     raw_id_fields = ('version', 'test_config')
-
-
-@admin.register(QualityFieldDefinition)
-class QualityFieldDefinitionAdmin(admin.ModelAdmin):
-    list_display = ('name', 'code', 'data_type', 'applies_to', 'is_required', 'is_active', 'order')
-    list_filter = ('data_type', 'applies_to', 'is_active')
-
-
-@admin.register(QualityStandardFieldValue)
-class QualityStandardFieldValueAdmin(admin.ModelAdmin):
-    list_display = ('version', 'field', 'value_number', 'value_text')
-    raw_id_fields = ('version', 'field')

@@ -1,0 +1,45 @@
+<div class="card card-sm mb-2">
+    <div class="card-header bg-blue-lt py-1">
+        <h3 class="card-title text-blue"><i class="ti ti-file-text me-2"></i>基本信息</h3>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-sm table-vcenter table-bordered card-table mb-0" style="font-size: 13px;">
+            <tbody>
+                <tr>
+                    <td class="fw-bold text-nowrap" style="width: 7rem;">SAP 物料号</td>
+                    <td>{{ standard.material.sap_material_code|default:"—" }}</td>
+                    <td class="fw-bold text-nowrap" style="width: 7rem;">成品牌号</td>
+                    <td>{{ standard.material.grade_name }}</td>
+                </tr>
+                <tr>
+                    <td class="fw-bold text-nowrap">{{ version_form.product_category.label }}</td>
+                    <td class="p-1">
+                        {{ version_form.product_category }}
+                        {% if version_form.product_category.errors %}<div class="text-danger small">{{ version_form.product_category.errors.0 }}</div>{% endif %}
+                    </td>
+                    <td class="fw-bold text-nowrap">客户</td>
+                    <td>{{ standard.customer|default:"—" }}</td>
+                </tr>
+                <tr>
+                    <td class="fw-bold text-nowrap">{{ version_form.technical_code.label }}</td>
+                    <td class="p-1">
+                        {{ version_form.technical_code }}
+                        {% if version_form.technical_code.errors %}<div class="text-danger small">{{ version_form.technical_code.errors.0 }}</div>{% endif %}
+                    </td>
+                    <td class="fw-bold text-nowrap">{{ version_form.k3_code.label }}</td>
+                    <td class="p-1">
+                        {{ version_form.k3_code }}
+                        {% if version_form.k3_code.errors %}<div class="text-danger small">{{ version_form.k3_code.errors.0 }}</div>{% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <td class="fw-bold text-nowrap">{{ version_form.release_type.label }}</td>
+                    <td class="p-1" colspan="3">
+                        {{ version_form.release_type }}
+                        {% if version_form.release_type.errors %}<div class="text-danger small">{{ version_form.release_type.errors.0 }}</div>{% endif %}
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>

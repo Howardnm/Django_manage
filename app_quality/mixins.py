@@ -7,21 +7,18 @@ class QualityAccessMixin(UnifiedAccessMixin):
     module_code = 'quality'
     module_name = '成品质量标准'
     module_description = (
-        '成品质量标准。控制质量标准增删改查与版本对比、标准补充字段目录。'
+        '成品质量标准。控制质量标准增删改查与版本对比。'
         '按创建人做部门隔离。'
     )
     module_notes = """
-【视图】9 个（app_quality/views.py）
-  · 质量标准 列表/新建/详情/编辑/删除草稿/版本对比
-  · 标准补充字段目录 列表/新增/编辑（QualityFieldDefinition）
-  · ⚠️ QualityFieldListView / QualityFieldUpdateView 的 get_queryset 不调 super()，
-    直接 QualityFieldDefinition.objects.all()，绕过 mixin 隔离
+【视图】8 个（app_quality/views.py）
+  · 质量标准 成品列表/成品标准列表/新建/详情/打印/编辑/删除草稿/版本对比
 
 【非视图消费点】
-  · 自动补全 2 个 key（apps.py:24/36）：quality_material、quality_customer
-    —— 用自定义 _quality_reader（apps.py:18-22），只校验 user_has_access，
+  · 自动补全 3 个 key（apps.py）：quality_material、quality_customer、quality_test_config
+    —— 前两个用自定义 _quality_reader，只校验 user_has_access，
     不做 L4/L5 归属过滤
-  · 菜单：顶级「成品质量标准」+ 2 个子项
+  · 菜单：顶级「成品质量标准」+ 1 个子项
 
 【覆写方法】Mixin 无覆写。
 
