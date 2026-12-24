@@ -71,7 +71,6 @@ class TestingTaskService:
 
         complete = TestingTaskService._is_complete(task)
         if complete:
-            # 填满矩阵还不是完成。操作员在回写或手动完成时写入。
             if task.status == TestingTask.Status.PENDING:
                 StateMachine.transition(task, TestingTask.Status.IN_PROGRESS, user)
             if task.status == TestingTask.Status.IN_PROGRESS:
@@ -83,6 +82,12 @@ class TestingTaskService:
                 # 完整后又改动导致不完整 → 退回测试中
                 StateMachine.transition(task, TestingTask.Status.IN_PROGRESS, user)
             # task.status == IN_PROGRESS → 保持
+
+        # 保存即记提交人。后一次保存覆盖前一次；user 为空时不改已有测试员。
+        # 回写 / 手动完成仍会在终态再覆盖一次。
+        if user:
+            task.assigned_to = user
+            task.save(update_fields=['assigned_to'])
 
         logger.info(f"TestingTask {task.pk} results filled ({len(results_matrix)} entries)")
 

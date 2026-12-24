@@ -97,7 +97,7 @@
                         </tr>
                         <tr>
                             <td class="fw-bold text-nowrap">操作员</td>
-                            <td>{{ injection_task.operator.realname|default:"-" }}</td>
+                            <td>{% if injection_task.operator %}{{ injection_task.operator.get_full_name|default:injection_task.operator.username }}{% else %}-{% endif %}</td>
                         </tr>
                         <tr>
                             <td class="fw-bold text-nowrap">创建时间</td>

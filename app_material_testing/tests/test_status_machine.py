@@ -115,22 +115,40 @@ class TestingTaskStatusMachineTests(TestCase):
         self.task.refresh_from_db()
         self.assertEqual(self.task.status, TestingTask.Status.IN_PROGRESS)
 
-    def test_fill_partial_does_not_assign_tester(self):
+    def test_fill_partial_assigns_tester(self):
         self.task.assigned_to = None
         self.task.save(update_fields=['assigned_to'])
         TestingTaskService.fill_results(self.task, [
             self._mat(self.tc1, self.f1, '10.5'),
         ], self.user)
         self.task.refresh_from_db()
-        self.assertIsNone(self.task.assigned_to_id)
+        self.assertEqual(self.task.assigned_to_id, self.user.pk)
 
-    def test_fill_full_does_not_assign_tester(self):
-        """填满矩阵还不是完成，不记测试员。"""
+    def test_fill_full_assigns_tester(self):
+        """保存完整矩阵时记下提交人，不必等到回写。"""
         self.task.assigned_to = None
         self.task.save(update_fields=['assigned_to'])
         TestingTaskService.fill_results(self.task, self._full_matrix(), self.user)
         self.task.refresh_from_db()
-        self.assertIsNone(self.task.assigned_to_id)
+        self.assertEqual(self.task.assigned_to_id, self.user.pk)
+
+    def test_fill_overwrites_tester(self):
+        other = _make_user('filler')
+        TestingTaskService.fill_results(self.task, [
+            self._mat(self.tc1, self.f1, '10.5'),
+        ], self.user)
+        TestingTaskService.fill_results(self.task, [
+            self._mat(self.tc1, self.f1, '11.0'),
+        ], other)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.assigned_to_id, other.pk)
+
+    def test_fill_without_user_keeps_existing_tester(self):
+        TestingTaskService.fill_results(self.task, [
+            self._mat(self.tc1, self.f1, '10.5'),
+        ], None)
+        self.task.refresh_from_db()
+        self.assertEqual(self.task.assigned_to_id, self.user.pk)
 
     def test_fill_full_reaches_completed(self):
         TestingTaskService.fill_results(self.task, self._full_matrix(), self.user)
