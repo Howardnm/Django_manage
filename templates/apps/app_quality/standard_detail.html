@@ -275,7 +275,12 @@
                         </td>
                         <td>
                             {% if standard.current_version_id and item.pk != standard.current_version_id %}
+                            {# 左旧右新：版本号更小的放左侧，草稿或待审的新版则现行版在左 #}
+                            {% if item.version_no < standard.current_version.version_no %}
+                            <a href="{% url 'quality_standard_compare' standard.material_id standard.pk %}?left={{ item.pk }}&right={{ standard.current_version_id }}">与现行版对比</a>
+                            {% else %}
                             <a href="{% url 'quality_standard_compare' standard.material_id standard.pk %}?left={{ standard.current_version_id }}&right={{ item.pk }}">与现行版对比</a>
+                            {% endif %}
                             {% elif item.workflow_instance_id %}
                             <a href="{% url 'workflow_instance_detail' item.workflow_instance_id %}">流程</a>
                             {% endif %}

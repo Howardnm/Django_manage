@@ -782,6 +782,28 @@ class FormAndAccessTests(QualityFixture):
         self.assertContains(default, history_url)
         self.assertContains(default, '查看详细')
 
+    def test_history_compare_puts_older_on_the_left(self):
+        self.client.force_login(self.user)
+        standard = self._standard()
+        older = self._version(standard, 1, VersionStatus.SUPERSEDED)
+        current = self._version(standard, 2, VersionStatus.CURRENT)
+        newer = self._version(standard, 3, VersionStatus.DRAFT)
+        standard.current_version = current
+        standard.save(update_fields=['current_version'])
+
+        detail = self.client.get(reverse('quality_standard_detail', args=[standard.material_id, standard.pk]))
+        compare = reverse('quality_standard_compare', args=[standard.material_id, standard.pk])
+        self.assertContains(detail, f'{compare}?left={older.pk}&right={current.pk}')
+        self.assertContains(detail, f'{compare}?left={current.pk}&right={newer.pk}')
+        self.assertNotContains(detail, f'{compare}?left={current.pk}&right={older.pk}')
+
+        page = self.client.get(compare, {'left': older.pk, 'right': current.pk})
+        self.assertContains(page, 'card card-sm mb-2')
+        self.assertContains(page, 'table table-sm table-vcenter table-bordered card-table mb-0')
+        self.assertContains(page, '<th>项目</th><th>变化</th>')
+        self.assertNotContains(page, '左值')
+        self.assertNotContains(page, '左最小')
+
     def test_detail_customer_shows_short_name_without_code(self):
         self.client.force_login(self.user)
         self.customer.short_name = '延锋简称'
@@ -946,7 +968,8 @@ class PrintSheetTests(QualityFixture):
         self.assertContains(pending_page, '此页不是现行版本（审批中）')
 
         current_page = self.client.get(reverse('quality_standard_print', args=[standard.material_id, standard.pk]))
-        self.assertContains(current_page, '该标准正在审批中')
+        self.assertContains(current_page, '有比该现行版本更新的版本在审批中')
+        self.assertNotContains(current_page, '该标准正在审批中')
         self.assertContains(current_page, '此页是现行版本')
         self.assertNotContains(current_page, '此页不是现行版本')
 

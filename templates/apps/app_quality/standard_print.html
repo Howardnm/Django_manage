@@ -62,7 +62,7 @@ body,
     border-spacing: 0;
     table-layout: fixed;
     font-size: 11pt;
-    margin-bottom: 10px;
+    margin-bottom: 1px;
     border: 1px solid #000;
     color: #000;
 }
@@ -84,7 +84,7 @@ body,
     padding: 2px 4px;
     vertical-align: middle;
     overflow-wrap: anywhere;
-    line-height: 1.2;
+    line-height: 1.24;
     color: #000;
 }
 .sheet > tbody > tr > td:last-child { border-right: none; }
@@ -190,7 +190,13 @@ body,
     {% else %}
     <div class="note-line">此页不是现行版本（{{ version.get_status_display }}）</div>
     {% endif %}
-    {% if standard.is_locked %}<div class="note-line">该标准正在审批中</div>{% endif %}
+    {% if standard.is_locked %}
+    {% if version.status == 'CURRENT' %}
+    <div class="note-line">有比该现行版本更新的版本在审批中</div>
+    {% else %}
+    <div class="note-line">该标准正在审批中</div>
+    {% endif %}
+    {% endif %}
 </div>
 <div class="print-page">
     <div class="d-flex align-items-center mb-2">

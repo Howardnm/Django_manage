@@ -96,6 +96,8 @@
         var form = document.getElementById('quality-standard-form');
         if (!form) return;
         var fields = form.querySelectorAll('[data-required-label]');
+        var reason = form.querySelector('[name="change_reason"]');
+        var reasonMessage = '请填写变更原因。';
         function messageFor(field) {
             return '请填写' + field.dataset.requiredLabel + '。';
         }
@@ -107,6 +109,14 @@
                 field.setCustomValidity('');
             });
         });
+        if (reason) {
+            reason.addEventListener('invalid', function () {
+                reason.setCustomValidity(reason.value.trim() ? '' : reasonMessage);
+            });
+            reason.addEventListener('input', function () {
+                reason.setCustomValidity('');
+            });
+        }
         form.addEventListener('submit', function (event) {
             var firstBlank = null;
             fields.forEach(function (field) {
@@ -114,6 +124,12 @@
                 field.setCustomValidity(blank ? messageFor(field) : '');
                 if (blank && !firstBlank) firstBlank = field;
             });
+            var submitting = event.submitter && event.submitter.value === 'submit';
+            if (reason) {
+                var reasonBlank = submitting && !reason.value.trim();
+                reason.setCustomValidity(reasonBlank ? reasonMessage : '');
+                if (reasonBlank && !firstBlank) firstBlank = reason;
+            }
             if (!firstBlank) return;
             event.preventDefault();
             firstBlank.reportValidity();

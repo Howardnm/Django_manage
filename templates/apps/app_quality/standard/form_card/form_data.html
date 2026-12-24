@@ -206,6 +206,14 @@
         if (option.standard !== undefined && standard) standard.textContent = option.standard || '—';
     }
 
+    function fillCondition(selectElement) {
+        const row = selectElement.closest('tr');
+        const input = row && row.querySelector('input[name$="-condition"]');
+        if (!input) return;
+        const option = selectElement.tomselect && selectElement.tomselect.options[selectedConfigId(selectElement)];
+        input.value = (option && option.condition) || '';
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
         const apiUrl = "{% url 'common_autocomplete' %}";
 
@@ -215,6 +223,7 @@
                 el.tomselect.on('item_add', function () {
                     toggleValueInput(el);
                     updateTestConfigMeta(el);
+                    fillCondition(el);
                 });
             }
             if (window.bindFormulaTableDropdowns) {
