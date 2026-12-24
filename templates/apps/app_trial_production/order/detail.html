@@ -27,6 +27,12 @@
         </div>
         <div class="col-auto ms-auto">
             <div class="btn-list">
+                <a href="{% url 'trial_extrusion_board' %}" class="btn btn-outline-azure">
+                    <i class="ti ti-calendar-event me-1"></i>排产工作台
+                </a>
+                <a href="{% url 'trial_extrusion_task_list' %}" class="btn btn-outline-azure">
+                    <i class="ti ti-tool me-1"></i>挤出任务
+                </a>
                 {% if order.project %}
                 <a href="{% url 'project_formula_process' order.project.pk %}{% if order.project_node %}?stage={{ order.project_node.stage }}&round={{ order.project_node.round }}{% if formulas %}&formula_id={{ formulas.0.pk }}{% endif %}{% elif order.skip_extrusion %}?stage=COMPETITOR{% if formulas %}&formula_id={{ formulas.0.pk }}{% endif %}{% endif %}"
                    class="btn btn-outline-secondary">
