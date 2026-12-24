@@ -37,6 +37,17 @@
     padding-bottom: 2px;
     line-height: 1.2;
 }
+/* BOM 表（第 2 表）行高略高，方便手写核对 */
+.print-page .print-sheet-table th,
+.print-page .print-sheet-table td {
+    padding-top: 5px;
+    padding-bottom: 5px;
+}
+/* 原料数据行字号略大于表头（表本身 10px）；序号列保持原先的 small */
+.print-page .print-sheet-table tr.print-bom-row td:not(:first-child),
+.print-page .print-sheet-table tr.print-bom-foot td {
+    font-size: 11px;
+}
 .print-process + .print-process { margin-top: -1px; }
 /* 温度数字与其他表同字号，固定列宽，不把相邻单元格撑开 */
 .print-temp td { white-space: nowrap; overflow: hidden; }
@@ -168,15 +179,15 @@
 
         {# ── BOM 数据 ── #}
         {% for row in page.bom_rows %}
-        <tr>
+        <tr class="print-bom-row">
             <td class="text-center small fw-bold">{{ row.row_index }}</td>
-            <td class="text-start ps-1 small">{{ row.feeding_port_label }}</td>
-            <td class="text-start ps-1 small">{{ row.weighing_scale }}</td>
+            <td class="text-start ps-1">{{ row.feeding_port_label }}</td>
+            <td class="text-start ps-1">{{ row.weighing_scale }}</td>
             <td class="text-start ps-1 fw-bold">{{ row.sap_code|default:'' }}</td>
             <td class="text-start ps-1 fw-bold">{{ row.material_name }}{% if row.material_name and row.material_model %} {% endif %}{{ row.material_model|default:'' }}</td>
             {% for fd in row.formula_data %}
             <td class="bg-blue-lt fw-bold text-end pe-1">{{ fd.pct|default:'' }}</td>
-            <td class="text-end fw-bold pe-1">{{ fd.qty|floatformat:3 }}</td>
+            <td class="text-end fw-bold pe-1">{% if fd.qty %}{{ fd.qty|floatformat:3 }}{% endif %}</td>
             {% endfor %}
         </tr>
         {% empty %}
@@ -187,16 +198,16 @@
         {% endfor %}
 
         {# ── 总数合计 ── #}
-        <tr class="table-active fw-bold">
+        <tr class="table-active fw-bold print-bom-foot">
             <td class="print-label-bg fw-bold text-nowrap text-center" colspan="5">总数</td>
             {% for tot in page.bom_totals %}
             <td class="bg-blue-lt fw-bold text-end pe-1">{{ tot.pct_total|floatformat:1 }}</td>
-            <td class="text-end pe-1">{{ tot.kg_total|floatformat:3 }}</td>
+            <td class="text-end pe-1">{% if tot.kg_total %}{{ tot.kg_total|floatformat:3 }}{% endif %}</td>
             {% endfor %}
         </tr>
 
         {# ── 色粉（每配方独立显示）── #}
-        <tr>
+        <tr class="print-bom-foot">
             <td class="print-label-bg fw-bold text-nowrap text-center" colspan="5">色粉</td>
             {% for needs in page.formula_colors %}
             <td colspan="2" class="text-center">
