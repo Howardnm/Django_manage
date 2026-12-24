@@ -23,6 +23,7 @@
                 <tr>
                     <th>成品牌号</th>
                     <th>SAP 物料号</th>
+                    <th>K3</th>
                     <th>颜色</th>
                     <th>产品类别</th>
                     <th>标准数</th>
@@ -34,18 +35,17 @@
             <tbody>
                 {% for material in materials %}
                 <tr>
-                    <td><a href="{% url 'quality_standard_material' material.material_id %}">{{ material.grade_name }}</a></td>
-                    <td>{{ material.sap_material_code }}</td>
-                    <td>{{ material.material_color_name|default:"—" }}</td>
-                    <td>{{ material.category_name|default:"—" }}</td>
+                    <td><a href="{% url 'quality_standard_material' material.material_id %}" class="fw-bold text-primary">{{ material.grade_name }}</a></td>
+                    <td class="fw-bold">{{ material.sap_material_code }}</td>
+                    <td class="fw-bold">{{ material.k3_display }}</td>
+                    <td class="fw-bold">{{ material.material_color_name|default:"—" }}</td>
+                    <td class="fw-bold">{{ material.category_display }}</td>
                     <td>{{ material.standard_count }}</td>
                     <td>{{ material.customer_count }}</td>
                     <td>
-                        {% if material.in_approval %}
-                        <span class="badge bg-yellow-lt">审批中</span>
-                        {% else %}
-                        —
-                        {% endif %}
+                        {% for badge in material.status_badges %}
+                        <span class="badge {{ badge.css_class }} me-1">{{ badge.label }}</span>
+                        {% endfor %}
                     </td>
                     <td>
                         <a href="{% url 'quality_standard_material' material.material_id %}" class="btn btn-sm btn-icon btn-ghost-primary" title="查看"><i class="ti ti-eye"></i></a>
@@ -53,7 +53,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="8" class="text-center py-5">
+                    <td colspan="9" class="text-center py-5">
                         <div class="empty">
                             <div class="empty-icon"><i class="ti ti-database-off fs-1 opacity-50"></i></div>
                             <p class="text-muted">还没有成品标准</p>

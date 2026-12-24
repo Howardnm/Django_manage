@@ -10,15 +10,52 @@ body,
     color: #000;
     -webkit-text-fill-color: #000;
 }
+.print-float-btn,
+.print-float-btn * {
+    color: #fff;
+    -webkit-text-fill-color: #fff;
+}
+.print-float-note {
+    position: fixed;
+    top: 68px;
+    right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    max-width: 280px;
+}
+.print-float-note .note-line {
+    padding: 8px 14px;
+    background: #f59f00;
+    color: #fff;
+    -webkit-text-fill-color: #fff;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.18);
+}
+.print-float-note .note-line.is-current {
+    background: #2fb344;
+}
+@media print {
+    .print-float-note { display: none !important; }
+}
 .print-page .ink-red {
     color: #FF0000;
     -webkit-text-fill-color: #FF0000;
 }
 .print-page .std-value {
     font-family: Arial, "Helvetica Neue", sans-serif;
-    font-weight: 700;
+    font-weight: 600;
 }
-.print-page .std-limit { font-size: 12pt; }
+.print-page .std-sign {
+    font-family: "宋体", SimSun, "Songti SC", STSong, serif;
+    font-weight: 400;
+}
 .sheet {
     width: 100%;
     border-collapse: separate;
@@ -30,14 +67,14 @@ body,
     color: #000;
 }
 .sheet:last-child { margin-bottom: 0; }
-.sheet.meta { margin-top: 0.5em; }
+.sheet.meta { margin-top: 0.5em; margin-bottom: 0; }
 .sheet.meta,
 .sheet.meta > tbody > tr > td {
     border: none;
 }
 .sheet.meta > tbody > tr > td.value {
     border-bottom: 1px solid #000;
-    font-weight: 700;
+    font-weight: 600;
 }
 .sheet.meta .label { font-weight: 400; }
 .sheet > tbody > tr > td {
@@ -54,18 +91,15 @@ body,
 .sheet > tbody > tr:last-child > td { border-bottom: none; }
 .sheet .section {
     text-align: center;
-    font-weight: 700;
-    font-size: 12pt;
+    font-weight: 600;
     letter-spacing: 0.35em;
     background: #fff;
 }
 .sheet .label {
-    font-weight: 700;
-    font-size: 12pt;
+    font-weight: 600;
     text-align: center;
     white-space: nowrap;
 }
-.sheet.meta .label { font-size: 11pt; font-weight: 400; }
 .sheet.center > tbody > tr > td { text-align: center; }
 .sheet .top { vertical-align: top; }
 .pre { white-space: pre-line; }
@@ -123,15 +157,18 @@ body,
 .inset.flush tr:first-child td { border-top: 0; }
 /* 宋体没有粗体字库，屏幕上的加粗是浏览器描的，打印会丢掉。描边会真正印出来。 */
 @media print {
-    .doc-title,
-    .sheet.meta > tbody > tr > td.value {
+    .doc-title {
         font-weight: 700;
         -webkit-text-stroke: 0.45px currentColor;
     }
+    .sheet.meta > tbody > tr > td.value {
+        font-weight: 600;
+        -webkit-text-stroke: 0.25px currentColor;
+    }
     .sheet .section,
     .sheet .label {
-        font-weight: 700;
-        -webkit-text-stroke: 0.8px currentColor;
+        font-weight: 600;
+        -webkit-text-stroke: 0.4px currentColor;
     }
     .sheet.meta .label,
     .sheet.meta > tbody > tr > td.value.std-value {
@@ -147,6 +184,14 @@ body,
     <p class="text-muted fs-3">暂无数据可打印</p>
 </div>
 {% else %}
+<div class="print-float-note" role="status">
+    {% if version.status == 'CURRENT' %}
+    <div class="note-line is-current">此页是现行版本</div>
+    {% else %}
+    <div class="note-line">此页不是现行版本（{{ version.get_status_display }}）</div>
+    {% endif %}
+    {% if standard.is_locked %}<div class="note-line">该标准正在审批中</div>{% endif %}
+</div>
 <div class="print-page">
     <div class="d-flex align-items-center mb-2">
         <div style="width:32%;">
@@ -209,7 +254,7 @@ body,
             <td>{{ item.name }}</td>
             <td class="text-center">{{ item.unit }}</td>
             <td>{{ item.method }}</td>
-            <td class="text-center std-value std-limit">{{ item.standard }}</td>
+            <td class="text-center std-value">{{ item.standard }}</td>
             <td>{{ item.condition }}</td>
             <td class="pre">{{ item.remark }}</td>
         </tr>

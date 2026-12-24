@@ -18,7 +18,7 @@
                         {% if version_form.product_category.errors %}<div class="text-danger small">{{ version_form.product_category.errors.0 }}</div>{% endif %}
                     </td>
                     <td class="fw-bold text-nowrap">客户</td>
-                    <td>{{ standard.customer|default:"—" }}</td>
+                    <td>{% if standard.customer %}{{ standard.customer.short_name|default:standard.customer.company_name }}{% else %}—{% endif %}</td>
                 </tr>
                 <tr>
                     <td class="fw-bold text-nowrap">{{ version_form.technical_code.label }}</td>

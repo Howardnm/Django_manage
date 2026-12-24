@@ -58,6 +58,15 @@ class QualityStandardCreateForm(TablerFormMixin, forms.ModelForm):
 class QualityStandardVersionForm(TablerFormMixin, forms.ModelForm):
     """产品标准各分区的标量字段。字段随版本保存，进入版本历史。"""
 
+    # 工艺标准、其他标准、包装标识里的填写框。开关不在此列。
+    REQUIRED_TEXT_FIELDS = (
+        'drying_condition', 'injection_requirement', 'other_process_requirement',
+        'appearance_requirement', 'black_spot_grade', 'color_plate_requirement',
+        'rohs_standard', 'reach_standard',
+        'package_bag', 'package_product_name', 'package_customer_name',
+        'package_color', 'package_customer_code',
+    )
+
     class Meta:
         model = QualityStandardVersion
         fields = [
@@ -91,6 +100,11 @@ class QualityStandardVersionForm(TablerFormMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        for name in self.REQUIRED_TEXT_FIELDS:
+            field = self.fields[name]
+            field.required = True
+            field.error_messages['required'] = f'请填写{field.label}。'
+            field.widget.attrs['data-required-label'] = field.label
         # 已建草稿若还是空的，编辑页也带出默认引用标准。用户改过的值不动。
         if self.is_bound:
             return

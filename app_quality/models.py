@@ -116,6 +116,23 @@ class QualityStandard(models.Model):
             return 'bg-green'
         return 'bg-secondary'
 
+    @property
+    def list_status_label(self):
+        """列表徽章。锁定优先，不带版本号。"""
+        if self.is_locked:
+            return '审批中'
+        if self.current_version_id:
+            return '现行'
+        return '未生效'
+
+    @property
+    def list_status_css_class(self):
+        if self.is_locked:
+            return 'bg-yellow-lt'
+        if self.current_version_id:
+            return 'bg-green-lt'
+        return 'bg-secondary-lt'
+
 
 class QualityStandardVersion(models.Model):
     """某一版的产品标准快照。表头、工艺标准、其他标准、包装标识全部在这里留历史。"""

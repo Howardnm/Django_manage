@@ -7,14 +7,17 @@ from decimal import Decimal
 from typing import Any
 
 from django.db.models import Prefetch
+from django.utils.html import escape, format_html
+from django.utils.safestring import mark_safe
 
 from app_quality.models import ReleaseType, StandardType
 from app_workflow.models import ApprovalHistory
 from common_utils.printing.base import BasePrintRenderer, PrintConfig
 
 _DECIMAL = re.compile(r'\d+\.\d+')
-# ≧、≦ 是中文里的大于等于、小于等于。≥、≤ 和半角 >、< 都换过来。
-_CN_SIGNS = str.maketrans({'≥': '≧', '≤': '≦', '>': '＞', '<': '＜'})
+_SIGN = re.compile(r'[≥≤＞＜]')
+# ≥、≤ 用宋体。≧、≦ 是宋体里的双线，半角 >、< 收成全角。
+_CN_SIGNS = str.maketrans({'≧': '≥', '≦': '≤', '>': '＞', '<': '＜'})
 
 
 def _trim_decimals(text: str) -> str:
@@ -27,6 +30,18 @@ def _trim_decimals(text: str) -> str:
         return format(number, 'f')
 
     return _DECIMAL.sub(replace, text)
+
+
+def _with_sign_font(text: str):
+    """比较符号单独用宋体，数字和文字仍走单元格字体。"""
+    pieces = []
+    last = 0
+    for match in _SIGN.finditer(text):
+        pieces.append(escape(text[last:match.start()]))
+        pieces.append(format_html('<span class="std-sign">{}</span>', match.group()))
+        last = match.end()
+    pieces.append(escape(text[last:]))
+    return mark_safe(''.join(str(piece) for piece in pieces))
 
 
 class QualityStandardSheetRenderer(BasePrintRenderer):
@@ -49,7 +64,7 @@ class QualityStandardSheetRenderer(BasePrintRenderer):
         return {
             'standard': standard,
             'version': version,
-            'title': '产品标准(客户)' if standard.standard_type == StandardType.CUSTOMER else '产品标准(内控)',
+            'title': '产品标准(出货)' if standard.standard_type == StandardType.CUSTOMER else '产品标准(内控)',
             'form_code': self.FORM_CODE,
             'is_formal': version.release_type == ReleaseType.FORMAL,
             'customer_name': (customer.short_name or customer.company_name) if customer else '',
@@ -68,7 +83,8 @@ class QualityStandardSheetRenderer(BasePrintRenderer):
                 'name': config.name,
                 'unit': config.unit or '',
                 'method': config.standard or '',
-                'standard': _trim_decimals(item.standard_display or '').translate(_CN_SIGNS),
+                'standard': _with_sign_font(
+                    _trim_decimals(item.standard_display or '').translate(_CN_SIGNS)),
                 'condition': item.condition or '',
                 'remark': item.remark or '',
             })

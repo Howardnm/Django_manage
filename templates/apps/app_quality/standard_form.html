@@ -93,6 +93,31 @@
         if (window.bindFormulaTableDropdowns) {
             bindFormulaTableDropdowns(document);
         }
+        var form = document.getElementById('quality-standard-form');
+        if (!form) return;
+        var fields = form.querySelectorAll('[data-required-label]');
+        function messageFor(field) {
+            return '请填写' + field.dataset.requiredLabel + '。';
+        }
+        fields.forEach(function (field) {
+            field.addEventListener('invalid', function () {
+                field.setCustomValidity(field.value.trim() ? '' : messageFor(field));
+            });
+            field.addEventListener('input', function () {
+                field.setCustomValidity('');
+            });
+        });
+        form.addEventListener('submit', function (event) {
+            var firstBlank = null;
+            fields.forEach(function (field) {
+                var blank = !field.value.trim();
+                field.setCustomValidity(blank ? messageFor(field) : '');
+                if (blank && !firstBlank) firstBlank = field;
+            });
+            if (!firstBlank) return;
+            event.preventDefault();
+            firstBlank.reportValidity();
+        });
     });
 </script>
 {% endblock %}

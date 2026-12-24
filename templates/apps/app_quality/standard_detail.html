@@ -21,6 +21,11 @@
         </div>
         <div class="col-auto ms-auto">
             <div class="btn-list">
+                {% if standard.is_locked %}
+                <a href="{% url 'workflow_instance_detail' standard.workflow_instance_id %}" class="btn btn-warning">
+                    <i class="ti ti-clock me-1"></i>审批中
+                </a>
+                {% endif %}
                 {% if version %}
                 <a href="{% url 'quality_standard_print' standard.material_id standard.pk %}?version={{ version.pk }}"
                    target="_blank" class="btn btn-outline-secondary">
@@ -43,14 +48,7 @@
     </div>
 </div>
 
-{% if standard.is_locked %}
-<div class="alert alert-warning">
-    审批中，现行版本不可改。
-    {% if standard.workflow_instance_id %}
-    <a href="{% url 'workflow_instance_detail' standard.workflow_instance_id %}">查看流程</a>
-    {% endif %}
-</div>
-{% elif draft and standard.current_version_id %}
+{% if draft and not standard.is_locked and standard.current_version_id %}
 <div class="alert alert-info">有一份未提交的草稿（V{{ draft.version_no }}）。</div>
 {% endif %}
 
@@ -75,7 +73,7 @@
                     <td class="fw-bold text-nowrap">产品类别</td>
                     <td>{{ version.product_category|default:"—" }}</td>
                     <td class="fw-bold text-nowrap">客户</td>
-                    <td>{{ standard.customer|default:"—" }}</td>
+                    <td>{% if standard.customer %}{{ standard.customer.short_name|default:standard.customer.company_name }}{% else %}—{% endif %}</td>
                 </tr>
                 <tr>
                     <td class="fw-bold text-nowrap">技术编号</td>

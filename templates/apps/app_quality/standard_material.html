@@ -35,6 +35,10 @@
                 <tr>
                     <th>标准类型</th>
                     <th>客户</th>
+                    <th>K3</th>
+                    <th>产品类别</th>
+                    <th>技术编号</th>
+                    <th>正式/临时</th>
                     <th>状态</th>
                     <th class="w-1">操作</th>
                 </tr>
@@ -42,22 +46,20 @@
             <tbody>
                 {% for standard in standards %}
                 <tr>
-                    <td><a href="{% url 'quality_standard_detail' standard.material_id standard.pk %}">{{ standard.get_standard_type_display }}</a></td>
-                    <td>{{ standard.customer|default:"—" }}</td>
-                    <td>
-                        {% if standard.workflow_instance_id %}
-                        <span class="badge bg-yellow-lt">审批中</span>
-                        {% else %}
-                        —
-                        {% endif %}
-                    </td>
+                    <td><a href="{% url 'quality_standard_detail' standard.material_id standard.pk %}" class="fw-bold text-primary">{{ standard.get_standard_type_display }}</a></td>
+                    <td class="fw-bold">{{ standard.customer|default:"—" }}</td>
+                    <td class="fw-bold">{{ standard.k3_display }}</td>
+                    <td class="fw-bold">{{ standard.category_display }}</td>
+                    <td class="fw-bold">{{ standard.technical_code_display }}</td>
+                    <td>{{ standard.release_type_display }}</td>
+                    <td><span class="badge {{ standard.list_status_css_class }}">{{ standard.list_status_label }}</span></td>
                     <td>
                         <a href="{% url 'quality_standard_detail' standard.material_id standard.pk %}" class="btn btn-sm btn-icon btn-ghost-primary" title="查看"><i class="ti ti-eye"></i></a>
                     </td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="4" class="text-center py-5">
+                    <td colspan="8" class="text-center py-5">
                         <div class="empty">
                             <div class="empty-icon"><i class="ti ti-database-off fs-1 opacity-50"></i></div>
                             <p class="text-muted">没有符合条件的标准</p>

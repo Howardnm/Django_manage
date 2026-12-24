@@ -128,15 +128,19 @@ class DraftAndHistoryTests(QualityFixture):
         self.assertEqual(draft.injection_requirement, QualityStandardVersion.INJECTION_REQUIREMENT_DEFAULT)
         self.assertEqual(draft.other_process_requirement, QualityStandardVersion.OTHER_PROCESS_REQUIREMENT_DEFAULT)
 
+        self.customer.short_name = '延锋简称'
+        self.customer.save(update_fields=['short_name'])
         customer_standard = self._standard(standard_type=StandardType.CUSTOMER, customer=self.customer)
         customer_draft = open_draft(customer_standard, self.user)
-        self.assertEqual(customer_draft.package_customer_name, '延锋')
-        self.assertEqual(customer_draft.package_customer_code, 'C001')
+        self.assertEqual(customer_draft.package_customer_name, '延锋简称')
+        self.assertEqual(customer_draft.package_customer_code, '')
 
+        self.customer.short_name = ''
+        self.customer.save(update_fields=['short_name'])
         internal_with_customer = self._standard(customer=self.customer)
         internal_draft = open_draft(internal_with_customer, self.user)
         self.assertEqual(internal_draft.package_customer_name, '延锋')
-        self.assertEqual(internal_draft.package_customer_code, 'C001')
+        self.assertEqual(internal_draft.package_customer_code, '')
 
     def test_new_draft_copies_all_snapshot_fields_and_items(self):
         standard = self._standard()
@@ -307,6 +311,9 @@ class FormAndAccessTests(QualityFixture):
                     data[name] = 'on'
                 continue
             data[name] = '' if value is None else str(value)
+        for name in QualityStandardVersionForm.REQUIRED_TEXT_FIELDS:
+            if not str(data.get(name, '')).strip():
+                data[name] = '已填'
         data.update({
             'items-TOTAL_FORMS': '7',
             'items-INITIAL_FORMS': '0',
@@ -332,6 +339,24 @@ class FormAndAccessTests(QualityFixture):
         draft.refresh_from_db()
         self.assertEqual(draft.technical_code, '新编号')
         self.assertEqual(draft.status, VersionStatus.DRAFT)
+
+    def test_edit_page_requires_process_other_and_package_text(self):
+        self.client.force_login(self.user)
+        standard = self._standard()
+        draft = open_draft(standard, self.user)
+        page = self.client.get(reverse('quality_standard_edit', args=[standard.material_id, standard.pk]))
+        self.assertContains(page, 'data-required-label="烘料条件"')
+        self.assertContains(page, 'data-required-label="客户编码"')
+        self.assertContains(page, '请填写')
+
+        response = self.client.post(
+            reverse('quality_standard_edit', args=[standard.material_id, standard.pk]),
+            self._edit_post(draft, action='save', drying_condition='   ', package_customer_code=''))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '请填写烘料条件。')
+        self.assertContains(response, '请填写客户编码。')
+        draft.refresh_from_db()
+        self.assertEqual(draft.drying_condition, '')
 
     def _current(self, standard, technical_code='T-001'):
         current = self._version(standard, 1, VersionStatus.CURRENT, technical_code=technical_code)
@@ -475,6 +500,153 @@ class FormAndAccessTests(QualityFixture):
         self.assertEqual(rows[self.material.pk]['customer_count'], 1)
         self.assertNotContains(response, '延锋')
 
+    def _list(self, **params):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('quality_standard_list'), params)
+        self.assertEqual(response.status_code, 200)
+        rows = {row['material_id']: row for row in response.context['materials']}
+        return response, rows
+
+    def _adopt(self, standard, **kwargs):
+        version = self._version(standard, kwargs.pop('version_no', 1), kwargs.pop('status', VersionStatus.CURRENT), **kwargs)
+        if version.status == VersionStatus.CURRENT:
+            standard.current_version = version
+            standard.save(update_fields=['current_version'])
+        return version
+
+    def test_list_shows_representative_k3_and_category(self):
+        internal = self._standard()
+        self._version(internal, 1, VersionStatus.SUPERSEDED, k3_code='OLD', product_category='旧类别')
+        self._adopt(internal, version_no=2, k3_code='K3-INT', product_category='PP')
+        self._version(internal, 3, VersionStatus.DRAFT, k3_code='DRAFT-K3', product_category='草稿类别')
+        customer_standard = self._standard(standard_type=StandardType.CUSTOMER, customer=self.customer)
+        self._adopt(customer_standard, k3_code='K3-INT', product_category='客户料')
+
+        _response, rows = self._list()
+
+        row = rows[self.material.pk]
+        self.assertEqual(row['k3_display'], 'K3-INT')
+        self.assertEqual(row['category_display'], 'PP、客户料')
+        self.assertNotIn('OLD', row['k3_display'])
+        self.assertNotIn('DRAFT-K3', row['k3_display'])
+        self.assertNotIn('旧类别', row['category_display'])
+        self.assertNotIn('草稿类别', row['category_display'])
+
+    def test_list_uses_latest_version_when_nothing_is_current(self):
+        standard = self._standard()
+        self._version(standard, 1, VersionStatus.SUPERSEDED, k3_code='OLD')
+        self._version(standard, 2, VersionStatus.DRAFT, k3_code='DRAFT-K3', product_category='')
+
+        _response, rows = self._list()
+
+        row = rows[self.material.pk]
+        self.assertEqual(row['k3_display'], 'DRAFT-K3')
+        self.assertEqual(row['category_display'], '工程塑料')
+
+    def test_list_filters_k3_category_and_customer_separately(self):
+        internal = self._standard()
+        self._adopt(internal, k3_code='AAA', product_category='PP-EPDM')
+        self._standard(standard_type=StandardType.CUSTOMER, customer=self.customer)
+        other_customer = Customer.objects.create(company_name='华阳', customer_code='C002', short_name='华阳搜索')
+        other = MaterialLibrary.objects.create(
+            grade_name='QA-200', sap_material_code='SAP-OTHER', category=self.material_type,
+            creator=self.user)
+        other_standard = self._standard(material=other, standard_type=StandardType.CUSTOMER, customer=other_customer)
+        self._adopt(other_standard, k3_code='AAA', product_category='另一类')
+        pigment = MaterialType.objects.create(name='色母')
+        blank = MaterialLibrary.objects.create(
+            grade_name='QA-300', sap_material_code='SAP-BLANK', category=pigment, creator=self.user)
+        self._standard(material=blank)
+
+        by_k3, k3_rows = self._list(k3='AAA')
+        self.assertEqual(set(k3_rows), {self.material.pk, other.pk})
+        self.assertEqual(k3_rows[self.material.pk]['standard_count'], 2)
+
+        _by_category, category_rows = self._list(product_category='PP-EPDM')
+        self.assertEqual(set(category_rows), {self.material.pk})
+
+        _by_type, type_rows = self._list(product_category='色母')
+        self.assertEqual(set(type_rows), {blank.pk})
+        self.assertEqual(type_rows[blank.pk]['category_display'], '色母')
+        self.assertEqual(type_rows[blank.pk]['k3_display'], '—')
+
+        _by_material_type, material_type_rows = self._list(product_category='工程塑料')
+        self.assertIn(self.material.pk, material_type_rows)
+        self.assertNotIn(blank.pk, material_type_rows)
+
+        _by_customer, customer_rows = self._list(customer='延锋')
+        self.assertEqual(set(customer_rows), {self.material.pk})
+        self.assertEqual(customer_rows[self.material.pk]['standard_count'], 2)
+
+        _by_code, code_rows = self._list(customer='C002')
+        self.assertEqual(set(code_rows), {other.pk})
+        _by_short, short_rows = self._list(customer='华阳搜索')
+        self.assertEqual(set(short_rows), {other.pk})
+
+        _both, both_rows = self._list(k3='AAA', customer='延锋')
+        self.assertEqual(set(both_rows), {self.material.pk})
+
+        self.assertContains(by_k3, 'placeholder="K3 编码"')
+        self.assertContains(by_k3, 'placeholder="产品类别"')
+        self.assertContains(by_k3, 'placeholder="客户名称 / 编码"')
+        self.assertContains(by_k3, 'class="fw-bold text-primary"')
+        self.assertContains(by_k3, 'AAA')
+
+    def test_list_search_keeps_wildcards(self):
+        standard = self._standard()
+        self._adopt(standard, k3_code='99.06.20.32000090')
+        other = MaterialLibrary.objects.create(
+            grade_name='QA-200', sap_material_code='SAP-OTHER', category=self.material_type,
+            creator=self.user)
+        self._standard(material=other)
+
+        _by_sap, sap_rows = self._list(q='SAP-QA-*')
+        self.assertEqual(set(sap_rows), {self.material.pk})
+
+        _by_k3, k3_rows = self._list(k3='99.06*')
+        self.assertEqual(set(k3_rows), {self.material.pk})
+
+    def test_list_status_badges_follow_approval_label(self):
+        current_standard = self._standard()
+        self._adopt(current_standard)
+        locked = self._standard(standard_type=StandardType.CUSTOMER, customer=self.customer)
+        self._adopt(locked)
+        definition = WorkflowDefinition.objects.create(name='质量变更', bpmn_xml='<xml/>', created_by=self.user)
+        locked.workflow_instance = WorkflowInstance.objects.create(definition=definition, started_by=self.user)
+        locked.save(update_fields=['workflow_instance'])
+
+        response, rows = self._list()
+
+        self.assertEqual(rows[self.material.pk]['status_badges'], [
+            {'label': '审批中', 'css_class': 'bg-yellow-lt'},
+            {'label': '现行', 'css_class': 'bg-green-lt'},
+        ])
+        self.assertContains(response, 'badge bg-yellow-lt')
+        self.assertContains(response, 'badge bg-green-lt')
+        self.assertNotContains(response, '现行 2')
+
+        alone = MaterialLibrary.objects.create(
+            grade_name='QA-200', sap_material_code='SAP-QA-200', category=self.material_type,
+            creator=self.user)
+        pending_only = self._standard(material=alone)
+        self._adopt(pending_only)
+        pending_only.workflow_instance = WorkflowInstance.objects.create(
+            definition=definition, started_by=self.user)
+        pending_only.save(update_fields=['workflow_instance'])
+        inactive = MaterialLibrary.objects.create(
+            grade_name='QA-300', sap_material_code='SAP-QA-300', category=self.material_type,
+            creator=self.user)
+        self._standard(material=inactive)
+        self._standard(material=inactive, standard_type=StandardType.CUSTOMER, customer=self.customer)
+
+        _response, rows = self._list()
+        self.assertEqual(rows[alone.pk]['status_badges'], [
+            {'label': '审批中', 'css_class': 'bg-yellow-lt'},
+        ])
+        self.assertEqual(rows[inactive.pk]['status_badges'], [
+            {'label': '未生效 2', 'css_class': 'bg-secondary-lt'},
+        ])
+
     def test_material_page_lists_customers_without_versions(self):
         self.client.force_login(self.user)
         internal = self._standard()
@@ -506,6 +678,73 @@ class FormAndAccessTests(QualityFixture):
         self.assertEqual(
             self.client.get(reverse('quality_standard_material', args=[missing.pk])).status_code,
             404)
+
+    def test_material_page_shows_representative_fields_and_filters(self):
+        self.client.force_login(self.user)
+        internal = self._standard()
+        self._version(
+            internal, 1, VersionStatus.SUPERSEDED,
+            k3_code='OLD', product_category='旧类别', technical_code='T-OLD')
+        self._adopt(
+            internal, version_no=2, k3_code='K3-INT', product_category='PP',
+            technical_code='T-2', release_type='TEMPORARY')
+        self._version(
+            internal, 3, VersionStatus.DRAFT,
+            k3_code='DRAFT-K3', product_category='草稿类别', technical_code='T-DRAFT')
+        bare = self._standard(standard_type=StandardType.CUSTOMER, customer=self.customer)
+        other = Customer.objects.create(company_name='华阳', customer_code='C002')
+        draft_only = self._standard(customer=other)
+        self._version(draft_only, 1, VersionStatus.SUPERSEDED, k3_code='OLD-2', product_category='不要')
+        self._version(draft_only, 2, VersionStatus.DRAFT, k3_code='NEW-2', product_category='  ', technical_code='T-NEW')
+
+        url = reverse('quality_standard_material', args=[self.material.pk])
+        internal_url = reverse('quality_standard_detail', args=[internal.material_id, internal.pk])
+        bare_url = reverse('quality_standard_detail', args=[bare.material_id, bare.pk])
+        draft_url = reverse('quality_standard_detail', args=[draft_only.material_id, draft_only.pk])
+        response = self.client.get(url)
+
+        self.assertContains(response, 'K3-INT')
+        self.assertContains(response, 'PP')
+        self.assertContains(response, 'T-2')
+        self.assertContains(response, '临时')
+        self.assertContains(response, 'NEW-2')
+        self.assertContains(response, 'T-NEW')
+        self.assertContains(response, '工程塑料')
+        self.assertNotContains(response, 'OLD')
+        self.assertNotContains(response, 'DRAFT-K3')
+        self.assertNotContains(response, '草稿类别')
+        self.assertNotContains(response, '不要')
+        self.assertNotContains(response, 'V2')
+        self.assertContains(response, 'class="fw-bold text-primary"')
+        self.assertContains(response, 'badge bg-green-lt')
+        self.assertContains(response, 'placeholder="K3 编码"')
+        self.assertContains(response, 'placeholder="产品类别"')
+
+        by_k3 = self.client.get(url, {'k3': 'K3-*'})
+        self.assertContains(by_k3, internal_url)
+        self.assertNotContains(by_k3, bare_url)
+        self.assertNotContains(by_k3, draft_url)
+
+        by_category = self.client.get(url, {'product_category': 'PP'})
+        self.assertContains(by_category, internal_url)
+        self.assertNotContains(by_category, bare_url)
+
+        by_type = self.client.get(url, {'product_category': '工程塑料'})
+        self.assertNotContains(by_type, internal_url)
+        self.assertContains(by_type, bare_url)
+        self.assertContains(by_type, draft_url)
+
+        definition = WorkflowDefinition.objects.create(name='质量变更', bpmn_xml='<xml/>', created_by=self.user)
+        internal.workflow_instance = WorkflowInstance.objects.create(definition=definition, started_by=self.user)
+        internal.save(update_fields=['workflow_instance'])
+        locked = self.client.get(url)
+        self.assertContains(locked, 'badge bg-yellow-lt')
+        pending = self.client.get(url, {'status': 'pending'})
+        self.assertContains(pending, internal_url)
+        self.assertNotContains(pending, bare_url)
+        current = self.client.get(url, {'status': 'current'})
+        self.assertNotContains(current, internal_url)
+        self.assertContains(current, '没有符合条件的标准')
 
     def test_workflow_router_points_at_submitted_version(self):
         standard = self._standard()
@@ -542,6 +781,38 @@ class FormAndAccessTests(QualityFixture):
         ) + f'?version={pending.pk}'
         self.assertContains(default, history_url)
         self.assertContains(default, '查看详细')
+
+    def test_detail_customer_shows_short_name_without_code(self):
+        self.client.force_login(self.user)
+        self.customer.short_name = '延锋简称'
+        self.customer.save(update_fields=['short_name'])
+        standard = self._standard(customer=self.customer)
+        self._version(standard, 1, VersionStatus.CURRENT)
+        response = self.client.get(reverse('quality_standard_detail', args=[standard.material_id, standard.pk]))
+        self.assertContains(response, '>延锋简称<')
+        self.assertNotContains(response, '>C001')
+        self.assertNotContains(response, '>延锋<')
+
+        self.customer.short_name = ''
+        self.customer.save(update_fields=['short_name'])
+        fallback = self.client.get(reverse('quality_standard_detail', args=[standard.material_id, standard.pk]))
+        self.assertContains(fallback, '>延锋<')
+        self.assertNotContains(fallback, '>C001')
+
+    def test_detail_shows_approval_button_while_locked(self):
+        self.client.force_login(self.user)
+        standard = self._standard()
+        self._version(standard, 1, VersionStatus.CURRENT)
+        definition = WorkflowDefinition.objects.create(name='质量变更', bpmn_xml='<xml/>', created_by=self.user)
+        instance = WorkflowInstance.objects.create(definition=definition, started_by=self.user)
+        standard.workflow_instance = instance
+        standard.save(update_fields=['workflow_instance'])
+
+        response = self.client.get(reverse('quality_standard_detail', args=[standard.material_id, standard.pk]))
+
+        self.assertContains(response, reverse('workflow_instance_detail', args=[instance.pk]))
+        self.assertContains(response, 'btn btn-warning')
+        self.assertNotContains(response, '现行版本不可改')
 
     def test_detail_links_back_to_material(self):
         self.client.force_login(self.user)
@@ -621,11 +892,15 @@ class PrintSheetTests(QualityFixture):
         self.assertContains(response, '延锋')
         self.assertNotContains(response, 'C001')
         self.assertContains(response, '拉伸强度')
-        self.assertContains(response, '≧18')
-        self.assertNotContains(response, '≥18')
+        self.assertContains(response, 'class="std-sign">≥</span>18')
+        self.assertNotContains(response, '≧18')
         self.assertNotContains(response, '18.000')
         self.assertContains(response, 'saite.png')
         self.assertContains(response, 'class="box is-on"></span>正式')
+        self.assertContains(response, '此页是现行版本')
+        self.assertContains(response, 'note-line is-current')
+        self.assertNotContains(response, '此页不是现行版本')
+        self.assertNotContains(response, '正在审批中')
         self.assertNotContains(response, 'class="box is-on"></span>临时')
         self.assertContains(response, '120℃，4h')
         self.assertContains(response, '首版')
@@ -650,13 +925,38 @@ class PrintSheetTests(QualityFixture):
         self.assertContains(response, '初版')
         self.assertNotContains(response, '新类别')
         self.assertNotContains(response, '第二版')
+        self.assertContains(response, '此页不是现行版本（已替代）')
+        self.assertNotContains(response, '正在审批中')
+
+    def test_print_pending_version_warns_it_is_in_approval(self):
+        self.client.force_login(self.user)
+        standard = self._standard()
+        current = self._version(standard, 1, VersionStatus.CURRENT)
+        pending = self._version(standard, 2, VersionStatus.PENDING)
+        standard.current_version = current
+        definition = WorkflowDefinition.objects.create(name='质量变更', bpmn_xml='<xml/>', created_by=self.user)
+        standard.workflow_instance = WorkflowInstance.objects.create(definition=definition, started_by=self.user)
+        standard.save(update_fields=['current_version', 'workflow_instance'])
+
+        pending_page = self.client.get(
+            reverse('quality_standard_print', args=[standard.material_id, standard.pk]),
+            {'version': pending.pk},
+        )
+        self.assertContains(pending_page, '该标准正在审批中')
+        self.assertContains(pending_page, '此页不是现行版本（审批中）')
+
+        current_page = self.client.get(reverse('quality_standard_print', args=[standard.material_id, standard.pk]))
+        self.assertContains(current_page, '该标准正在审批中')
+        self.assertContains(current_page, '此页是现行版本')
+        self.assertNotContains(current_page, '此页不是现行版本')
 
     def test_customer_standard_uses_customer_title(self):
         self.client.force_login(self.user)
         standard = self._standard(standard_type=StandardType.CUSTOMER, customer=self.customer)
         self._version(standard, 1, VersionStatus.CURRENT, product_category='客户料')
         response = self.client.get(reverse('quality_standard_print', args=[standard.material_id, standard.pk]))
-        self.assertContains(response, '产品标准(客户)')
+        self.assertContains(response, '产品标准(出货)')
+        self.assertNotContains(response, '产品标准(客户)')
         self.assertNotContains(response, '产品标准(内控)')
 
     def test_print_rejects_standard_from_another_material(self):

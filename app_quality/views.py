@@ -1,13 +1,13 @@
 from django.contrib import messages
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, IntegerField, Max, Value, When
+from django.db.models import Case, Count, IntegerField, Max, Q, Value, When
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views import View
 from django.views.generic import CreateView, ListView
 
 from app_material.models import MaterialLibrary
-from app_quality.filters import QualityMaterialFilter, QualityStandardFilter
+from app_quality.filters import QualityMaterialFilter, QualityStandardFilter, representative_versions
 from app_quality.forms import (
     ItemFormSet, QualityStandardCreateForm, QualityStandardVersionForm, change_item_formset,
     posted_change_formset,
@@ -25,6 +25,65 @@ from common_utils.printing import PrintableMixin
 def _item_formset(data, version):
     queryset = version.items.select_related('test_config', 'test_config__category')
     return ItemFormSet(data, instance=version, queryset=queryset, prefix='items')
+
+
+def _append_unique(bucket, key, value):
+    text = (value or '').strip()
+    if not text:
+        return
+    values = bucket.setdefault(key, [])
+    if text not in values:
+        values.append(text)
+
+
+def _status_badges(row):
+    """与 QualityStandard.approval_label 相同：锁定算审批中，不重复算成现行。"""
+    specs = (
+        ('pending_count', '审批中', 'bg-yellow-lt'),
+        ('current_count', '现行', 'bg-green-lt'),
+        ('inactive_count', '未生效', 'bg-secondary-lt'),
+    )
+    badges = []
+    for key, label, css_class in specs:
+        count = row[key]
+        if not count:
+            continue
+        if count > 1:
+            label = f'{label} {count}'
+        badges.append({'label': label, 'css_class': css_class})
+    if not badges:
+        badges.append({'label': '未生效', 'css_class': 'bg-secondary-lt'})
+    return badges
+
+
+def _attach_material_list_fields(rows, standards):
+    """当前页补 K3、产品类别和状态。只读这一页的成品，不进全表聚合。"""
+    material_ids = [row['material_id'] for row in rows]
+    k3_by_material = {}
+    category_by_material = {}
+    if material_ids:
+        versions = (
+            representative_versions(standards)
+            .filter(standard__material_id__in=material_ids)
+            .annotate(
+                _type_order=Case(
+                    When(standard__standard_type=StandardType.INTERNAL, then=Value(0)),
+                    default=Value(1),
+                    output_field=IntegerField(),
+                ),
+            )
+            .order_by('standard__material_id', '_type_order', 'standard__customer__company_name', 'standard_id')
+            .values_list('standard__material_id', 'k3_code', 'product_category')
+        )
+        for material_id, k3_code, product_category in versions:
+            _append_unique(k3_by_material, material_id, k3_code)
+            _append_unique(category_by_material, material_id, product_category)
+    for row in rows:
+        k3_values = k3_by_material.get(row['material_id'], [])
+        category_values = category_by_material.get(row['material_id'], [])
+        row['k3_display'] = '、'.join(k3_values) if k3_values else '—'
+        row['category_display'] = '、'.join(category_values) if category_values else (row['category_name'] or '—')
+        row['status_badges'] = _status_badges(row)
 
 
 class QualityStandardListView(QualityAccessMixin, ListView):
@@ -47,13 +106,18 @@ class QualityStandardListView(QualityAccessMixin, ListView):
                 category_name=Max('material__category__name'),
                 standard_count=Count('id'),
                 customer_count=Count('customer', distinct=True),
-                in_approval=Count('workflow_instance'),
+                pending_count=Count('id', filter=Q(workflow_instance__isnull=False)),
+                current_count=Count('id', filter=Q(workflow_instance__isnull=True, current_version__isnull=False)),
+                inactive_count=Count('id', filter=Q(workflow_instance__isnull=True, current_version__isnull=True)),
             )
             .order_by('grade_name', 'material_id')
         )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        materials = list(context['materials'])
+        _attach_material_list_fields(materials, self.filterset.qs)
+        context['materials'] = materials
         context.update({
             'filter': self.filterset,
             'page_title': '成品质量标准',
@@ -94,6 +158,24 @@ class QualityStandardCreateView(QualityAccessMixin, CreateView):
         return redirect('quality_standard_edit', material_pk=self.object.material_id, pk=self.object.pk)
 
 
+def _attach_standard_version_fields(standards, material):
+    """每份标准挂上代表版本的表头。产品类别为空时回退材料类型名。"""
+    versions = {
+        version.standard_id: version
+        for version in representative_versions(standards)
+    }
+    fallback = material.category.name if material.category_id else ''
+    rows = list(standards)
+    for standard in rows:
+        version = versions.get(standard.pk)
+        category = (version.product_category if version else '').strip()
+        standard.k3_display = ((version.k3_code if version else '').strip()) or '—'
+        standard.category_display = category or fallback or '—'
+        standard.technical_code_display = ((version.technical_code if version else '').strip()) or '—'
+        standard.release_type_display = version.get_release_type_display() if version else '—'
+    return rows
+
+
 class QualityStandardMaterialView(QualityAccessMixin, View):
     permission_required = 'app_quality.view_qualitystandard'
     template_name = 'apps/app_quality/standard_material.html'
@@ -113,6 +195,7 @@ class QualityStandardMaterialView(QualityAccessMixin, View):
                 output_field=IntegerField(),
             ),
         ).order_by('type_order', 'customer__company_name', 'pk')
+        rows = _attach_standard_version_fields(rows, material)
         return render(request, self.template_name, {
             'page_title': material.grade_name,
             'material': material,
