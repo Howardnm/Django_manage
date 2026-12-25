@@ -5,7 +5,6 @@ from app_catalog.api.views import (
     CatalogNavTreeView,
     MaterialBackgroundView,
     MaterialDownloadView,
-    MaterialTdsPdfView,
     router,
 )
 
@@ -27,11 +26,6 @@ urlpatterns = [
         'materials/<int:pk>/background/',
         MaterialBackgroundView.as_view(),
         name='material_background',
-    ),
-    path(
-        'materials/<int:pk>/tds.pdf/',
-        MaterialTdsPdfView.as_view(),
-        name='material_tds_pdf',
     ),
     path('', include(router.urls)),
 ]

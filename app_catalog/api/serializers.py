@@ -103,12 +103,11 @@ class MaterialDetailSerializer(MaterialLightSerializer):
     file_rohs = serializers.SerializerMethodField()
     grouped_properties = serializers.SerializerMethodField()
     processing_condition = serializers.SerializerMethodField()
-    tds_pdf = serializers.SerializerMethodField()
 
     class Meta(MaterialLightSerializer.Meta):
         fields = MaterialLightSerializer.Meta.fields + (
             'file_tds', 'file_msds', 'file_rohs',
-            'grouped_properties', 'processing_condition', 'tds_pdf',
+            'grouped_properties', 'processing_condition',
         )
 
     def get_processing_condition(self, obj):
@@ -139,10 +138,6 @@ class MaterialDetailSerializer(MaterialLightSerializer):
 
     def get_file_rohs(self, obj):
         return self._file_url(obj, 'rohs', 'RoHS')
-
-    def get_tds_pdf(self, obj):
-        """生成的物性表 PDF。相对路径，绝对地址由视图按当次请求拼。"""
-        return reverse('app_catalog:material_tds_pdf', kwargs={'pk': obj.pk})
 
     def get_grouped_properties(self, obj):
         grouped = defaultdict(list)

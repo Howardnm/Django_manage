@@ -91,7 +91,6 @@ JSON 里的文档地址和背景图地址都是本 API 的绝对 URL，要用同
 | GET | `/api/catalog/v1/materials/{pk}/` | 材料详情 |
 | GET | `/api/catalog/v1/materials/{pk}/download/{file_type}/` | 下载 TDS / MSDS / RoHS |
 | GET | `/api/catalog/v1/materials/{pk}/background/` | 下载材料背景图 |
-| GET | `/api/catalog/v1/materials/{pk}/tds.pdf/` | 下载生成的物性表 PDF |
 | GET | `/api/catalog/v1/background/{kind}/{pk}/` | 下载导航背景图 |
 
 以下路径都相对于 `https://{host}`。
@@ -323,7 +322,6 @@ GET /api/catalog/v1/materials/{pk}/
 | `file_rohs` | 字符串或 null | 是 | RoHS 环保报告的下载地址。没有则为 `null` |
 | `grouped_properties` | 数组 | 是 | 按指标分类分组的物性。没有物性时为 `[]` |
 | `processing_condition` | 对象或 null | 是 | 典型加工条件。没填时为 `null`，不是空对象 |
-| `tds_pdf` | 字符串 | 是 | 按物性数据生成的物性表 PDF 的绝对 URL。已发布材料始终有值。默认按范围填写典型值；地址后加 `?value_mode=single` 则只填默认数值。不是 `file_tds` 指向的上传文件 |
 
 ### 物性 `grouped_properties[]`
 
@@ -433,8 +431,7 @@ GET /api/catalog/v1/materials/{pk}/
     "injection_speed_range": "",
     "pre_dry_value": "",
     "pre_dry_range": ""
-  },
-  "tds_pdf": "https://{host}/api/catalog/v1/materials/101/tds.pdf/"
+  }
 }
 ```
 
@@ -470,32 +467,6 @@ GET /api/catalog/v1/materials/{pk}/download/{file_type}/
 |---|---|
 | 401 | 密钥无效 |
 | 404 | `file_type` 不是上述三个值；材料不存在或未发布；该类别没有未删除附件；磁盘上的文件已丢失 |
-
----
-
-## 下载物性表 PDF
-
-```http
-GET /api/catalog/v1/materials/{pk}/tds.pdf/
-```
-
-把填好的 Word 物性表转换成 PDF 后附件下载（`Content-Disposition` 为 attachment）。版式与后台导出的 Word 相同。请用详情里的 `tds_pdf`。这不是 `file_tds`：`file_tds` 是后台上传的 TDS 文件，没有上传时为 `null`；`tds_pdf` 每次现生成，已发布材料都有。
-
-服务器没有微软雅黑时，中文字形会用替代字体，和在 Windows 上打开的 Word 略有差别。
-
-### 查询参数
-
-| 参数 | 取值 | 说明 |
-|---|---|---|
-| `value_mode` | `single`，或其它（含不传） | `single` 只填默认数值。不传时优先填范围，规则与后台「导出物性表」相同 |
-
-### 错误
-
-| HTTP | 何时 |
-|---|---|
-| 401 | 密钥无效 |
-| 404 | 材料不存在或未发布 |
-| 503 | Word 已生成，但转成 PDF 失败 |
 
 ---
 

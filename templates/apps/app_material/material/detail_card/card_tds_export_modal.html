@@ -37,10 +37,7 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-link me-auto" data-bs-dismiss="modal">取消</button>
                 <button type="button" class="btn btn-primary" id="confirmTdsExport">
-                    <i class="ti ti-file-download me-1"></i>导出 Word
-                </button>
-                <button type="button" class="btn btn-primary" id="confirmTdsPdf">
-                    <i class="ti ti-file-type-pdf me-1"></i>导出 PDF
+                    <i class="ti ti-file-download me-1"></i>确认导出
                 </button>
             </div>
         </div>
@@ -48,18 +45,8 @@
 </div>
 
 <script>
-    function exportTds(format) {
-        const mode = document.querySelector('input[name="tds_value_mode"]:checked').value;
-        let url = "{% url 'material_export_tds' material.pk %}?value_mode=" + encodeURIComponent(mode);
-        if (format === 'pdf') {
-            url += '&format=pdf';
-        }
-        window.location.href = url;
-    }
     document.getElementById('confirmTdsExport').addEventListener('click', function () {
-        exportTds('docx');
-    });
-    document.getElementById('confirmTdsPdf').addEventListener('click', function () {
-        exportTds('pdf');
+        const mode = document.querySelector('input[name="tds_value_mode"]:checked').value;
+        window.location.href = "{% url 'material_export_tds' material.pk %}?value_mode=" + mode;
     });
 </script>

@@ -27,7 +27,7 @@ def query_cache_key(query_params):
 
 
 def absolute_material_backgrounds(payload, request):
-    """复制材料对象再拼背景图和物性表 PDF 的绝对地址。不改缓存里的原字典，也不重建嵌套对象。"""
+    """复制材料对象再拼背景图绝对地址。不改缓存里的原字典，也不重建嵌套对象。"""
     if not isinstance(payload, dict):
         return payload
     if 'results' in payload:
@@ -45,9 +45,8 @@ def _with_absolute_material_background(row, request):
     if not isinstance(row, dict):
         return row
     copied = dict(row)
-    for key in ('background', 'tds_pdf'):
-        if copied.get(key):
-            copied[key] = request.build_absolute_uri(copied[key])
+    if copied.get('background'):
+        copied['background'] = request.build_absolute_uri(copied['background'])
     return copied
 
 

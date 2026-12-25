@@ -1,8 +1,5 @@
 """CRM 目录 API。视图只解析参数、调用查询/服务并返回响应。"""
-from urllib.parse import quote
-
-from django.http import FileResponse, Http404, HttpResponse
-from django.shortcuts import get_object_or_404
+from django.http import FileResponse, Http404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, viewsets
 from rest_framework.pagination import PageNumberPagination
@@ -18,9 +15,6 @@ from app_catalog.selectors import (
     published_material_detail,
     published_materials,
 )
-from app_material.services.tds_pdf import TdsPdfError, build_tds_pdf
-from app_material.views.MaterialTds import tds_filename
-
 from app_catalog.services.catalog import (
     CatalogReadService,
     absolute_material_backgrounds,
@@ -77,21 +71,6 @@ class MaterialBackgroundView(CatalogAPIView):
             return FileResponse(attachment.file.open('rb'), as_attachment=False)
         except FileNotFoundError:
             raise Http404("物理文件丢失")
-
-
-class MaterialTdsPdfView(CatalogAPIView):
-    """已发布材料的物性表 PDF。按当次数据生成，不进缓存，不给媒体直链。"""
-
-    def get(self, request, pk):
-        material = get_object_or_404(published_material_detail(), pk=pk)
-        try:
-            payload = build_tds_pdf(material, request.GET.get('value_mode', 'range'))
-        except TdsPdfError:
-            return HttpResponse('物性表 PDF 转换失败，请稍后重试。', status=503)
-        filename = tds_filename(material.grade_name, 'pdf')
-        response = HttpResponse(payload, content_type='application/pdf')
-        response['Content-Disposition'] = f'attachment; filename="{quote(filename)}"'
-        return response
 
 
 class PublishedMaterialViewSet(viewsets.ReadOnlyModelViewSet):

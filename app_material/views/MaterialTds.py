@@ -2,7 +2,7 @@ import io
 from datetime import datetime
 from urllib.parse import quote
 
-from django.http import Http404, HttpResponse
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.views import View
 
@@ -82,31 +82,6 @@ def _fmt_num(value):
     return '%g' % float(value)
 
 
-def typical_value_text(item, value_mode='range'):
-    """物性典型值的展示文字。Word 和 PDF 都用这一份。
-
-    NUMBER：
-      single：只写默认数值 value；
-      其它：min 与 max 都有则写范围，相等时只写单值；
-            只有 min 写 ≥ min；只有 max 写 ≤ max；都没有则退回 value。
-    TEXT/SELECT：用 value（get_grouped_properties 已把 value_text 放进这个键）。
-    """
-    if item.get('data_type') == 'NUMBER':
-        if value_mode == 'single':
-            return _fmt_num(item.get('value'))
-        min_v, max_v = item.get('min_value'), item.get('max_value')
-        if min_v is not None and max_v is not None:
-            if min_v == max_v:
-                return _fmt_num(min_v)
-            return f"{_fmt_num(min_v)} ~ {_fmt_num(max_v)}"
-        if min_v is not None:
-            return f"≥ {_fmt_num(min_v)}"
-        if max_v is not None:
-            return f"≤ {_fmt_num(max_v)}"
-        return _fmt_num(item.get('value'))
-    return item.get('value') or ''
-
-
 def _set_cell_shading(cell, fill):
     tc_pr = cell._tc.get_or_add_tcPr()
     shd = OxmlElement('w:shd')
@@ -168,7 +143,24 @@ def _build_property_table(table, grouped_properties, value_mode='range'):
             _write_cell(row.cells[2], item['condition'] or '')
             _write_cell(row.cells[3], item['unit'] or '')
 
-            _write_cell(row.cells[4], typical_value_text(item, value_mode))
+            # 典型值
+            if item['data_type'] == 'NUMBER':
+                if value_mode == 'single':
+                    val_text = _fmt_num(item['value'])
+                else:
+                    min_v, max_v = item['min_value'], item['max_value']
+                    if min_v is not None and max_v is not None:
+                        val_text = _fmt_num(min_v) if min_v == max_v else f"{_fmt_num(min_v)} ~ {_fmt_num(max_v)}"
+                    elif min_v is not None:
+                        val_text = f"≥ {_fmt_num(min_v)}"
+                    elif max_v is not None:
+                        val_text = f"≤ {_fmt_num(max_v)}"
+                    else:
+                        val_text = _fmt_num(item['value'])
+            else:
+                # get_grouped_properties 对 TEXT/SELECT 已把 value_text 存入 value 键
+                val_text = item['value'] or ''
+            _write_cell(row.cells[4], val_text)
 
     # 无任何数据时给出占位提示
     if not grouped_properties:
@@ -177,43 +169,8 @@ def _build_property_table(table, grouped_properties, value_mode='range'):
         _write_cell(cell, '暂无性能数据', bold=True)
 
 
-def build_tds_docx(material, value_mode='range'):
-    """按模板填好一份物性表，返回 docx 字节。"""
-    document = Document(str(TDS_TEMPLATE_PATH))
-
-    # 1. 标题：所有「牌号 …」开头的段落（含第二页重复标题）替换为实际牌号（不含材料类型）
-    title = f"牌号 {material.grade_name}"
-    for p in document.paragraphs:
-        if p.text.strip().startswith('牌号'):
-            _replace_para_text(p, title)
-
-    # 2. 主要特征 / 主要应用
-    features = '、'.join(c.name for c in material.characteristics.all()) or '—'
-    applications = '、'.join(s.name for s in material.scenarios.all()) or '—'
-    for p in document.paragraphs:
-        t = p.text.strip()
-        if t.startswith('主要特征'):
-            _replace_para_text(p, f"主要特征：{features}")
-        elif t.startswith('主要应用'):
-            _replace_para_text(p, f"主要应用：{applications}")
-
-    # 3. 物性表（Table 0）动态重建；加工条件表（Table 1）按固定 8 行填充
-    #    典型值策略：range=优先范围值（默认），single=只填默认数值
-    _build_property_table(document.tables[0], material.get_grouped_properties(), value_mode)
-    _fill_processing_table(document.tables[1], material)
-
-    buffer = io.BytesIO()
-    document.save(buffer)
-    return buffer.getvalue()
-
-
-def tds_filename(grade_name, ext):
-    stamp = datetime.now().strftime('%Y%m%d')
-    return f"{grade_name}_TDS_{stamp}.{ext}"
-
-
 class MaterialTdsExportView(MaterialAccessMixin, View):
-    """导出材料物性表。缺省 docx；format=pdf 时在内存里生成 PDF。"""
+    """导出材料物性表 (TDS) docx：需具备查看权限。"""
     permission_required = 'app_material.view_materiallibrary'
 
     def get(self, request, pk):
@@ -224,25 +181,40 @@ class MaterialTdsExportView(MaterialAccessMixin, View):
             pk=pk,
         )
         self.check_object_permission(material)
-        value_mode = request.GET.get('value_mode', 'range')
-        export_format = (request.GET.get('format') or 'docx').lower()
 
-        if export_format == 'pdf':
-            from app_material.services.tds_pdf import TdsPdfError, build_tds_pdf
-            try:
-                payload = build_tds_pdf(material, value_mode)
-            except TdsPdfError:
-                return HttpResponse('物性表 PDF 转换失败，请稍后重试。', status=503)
-            content_type = 'application/pdf'
-            ext = 'pdf'
-        elif export_format == 'docx':
-            payload = build_tds_docx(material, value_mode)
-            content_type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-            ext = 'docx'
-        else:
-            raise Http404('不支持的导出格式')
+        document = Document(str(TDS_TEMPLATE_PATH))
 
-        filename = tds_filename(material.grade_name, ext)
-        response = HttpResponse(payload, content_type=content_type)
+        # 1. 标题：所有「牌号 …」开头的段落（含第二页重复标题）替换为实际牌号（不含材料类型）
+        title = f"牌号 {material.grade_name}"
+        for p in document.paragraphs:
+            if p.text.strip().startswith('牌号'):
+                _replace_para_text(p, title)
+
+        # 2. 主要特征 / 主要应用
+        features = '、'.join(c.name for c in material.characteristics.all()) or '—'
+        applications = '、'.join(s.name for s in material.scenarios.all()) or '—'
+        for p in document.paragraphs:
+            t = p.text.strip()
+            if t.startswith('主要特征'):
+                _replace_para_text(p, f"主要特征：{features}")
+            elif t.startswith('主要应用'):
+                _replace_para_text(p, f"主要应用：{applications}")
+
+        # 3. 物性表（Table 0）动态重建；加工条件表（Table 1）按固定 8 行填充
+        #    典型值策略：range=优先范围值（默认），single=只填默认数值
+        value_mode = self.request.GET.get('value_mode', 'range')
+        _build_property_table(document.tables[0], material.get_grouped_properties(), value_mode)
+        _fill_processing_table(document.tables[1], material)
+
+        # 4. 输出文件流
+        buffer = io.BytesIO()
+        document.save(buffer)
+        buffer.seek(0)
+
+        filename = f"{material.grade_name}_TDS_{datetime.now().strftime('%Y%m%d')}.docx"
+        response = HttpResponse(
+            buffer.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        )
         response['Content-Disposition'] = f'attachment; filename="{quote(filename)}"'
         return response

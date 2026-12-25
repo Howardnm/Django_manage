@@ -540,69 +540,6 @@ class CatalogApiTests(TestCase):
         self.assertIn(("BACKGROUND", "背景图"), config.categories)
         self.assertIsNone(config.allowed_extensions)
 
-    def test_detail_tds_pdf_is_generated_download(self):
-        self.auth()
-        listing = self.client.get("/api/catalog/v1/materials/")
-        self.assertNotIn("tds_pdf", listing.data["results"][0])
-
-        detail = self.client.get(f"/api/catalog/v1/materials/{self.published.pk}/")
-        url = detail.data["tds_pdf"]
-        self.assertIn(f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/", url)
-        self.assertNotIn("/media/", url)
-        self.assertTrue(url.startswith("http"))
-        self.assertIsInstance(detail.data["file_tds"], str)
-        self.assertEqual(set(detail.data["category"]), {"id", "name", "classification", "description"})
-        self.assertEqual(set(detail.data["grouped_properties"][0]), {"category_name", "items"})
-        self.assertIsNone(detail.data["processing_condition"])
-
-        from unittest.mock import patch
-
-        from app_material.services.tds_pdf import TdsPdfError
-        with patch(
-            "app_material.services.tds_pdf.docx_to_pdf",
-            side_effect=lambda raw: b"%PDF-1.4\n" + raw[:2],
-        ) as convert:
-            pdf = self.client.get(f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/")
-        self.assertEqual(pdf.status_code, 200)
-        self.assertEqual(pdf["Content-Type"], "application/pdf")
-        self.assertEqual(pdf.content, b"%PDF-1.4\nPK")
-        self.assertEqual(convert.call_args.args[0][:2], b"PK")
-        self.assertIn("attachment", pdf["Content-Disposition"].lower())
-        with patch("app_material.services.tds_pdf.docx_to_pdf", side_effect=TdsPdfError("转换失败")):
-            failed = self.client.get(f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/")
-        self.assertEqual(failed.status_code, 503)
-
-        guest = APIClient()
-        self.assertEqual(
-            guest.get(f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/").status_code,
-            401,
-        )
-        self.assertEqual(
-            self.client.get(f"/api/catalog/v1/materials/{self.hidden.pk}/tds.pdf/").status_code,
-            404,
-        )
-
-        with patch("app_catalog.api.views.build_tds_pdf", return_value=b"%PDF-1.4 mock") as mocked:
-            single = self.client.get(
-                f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/",
-                {"value_mode": "single"},
-            )
-        self.assertEqual(single.content, b"%PDF-1.4 mock")
-        self.assertEqual(mocked.call_args.args[1], "single")
-
-    @override_settings(ALLOWED_HOSTS=["a.example.com", "b.example.com", "testserver"])
-    def test_tds_pdf_url_follows_the_request_host(self):
-        self.auth()
-        path = f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/"
-        first = self.client.get(
-            f"/api/catalog/v1/materials/{self.published.pk}/", HTTP_HOST="a.example.com",
-        )
-        second = self.client.get(
-            f"/api/catalog/v1/materials/{self.published.pk}/", HTTP_HOST="b.example.com",
-        )
-        self.assertTrue(first.data["tds_pdf"].startswith(f"http://a.example.com{path}"))
-        self.assertTrue(second.data["tds_pdf"].startswith(f"http://b.example.com{path}"))
-
     def test_retired_handbook_routes_are_gone(self):
         self.assertEqual(self.client.get("/catalog/").status_code, 404)
         self.assertEqual(self.client.get("/api/external/materials/").status_code, 404)

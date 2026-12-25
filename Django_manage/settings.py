@@ -123,11 +123,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'Django_manage.wsgi.application'
 
-# 物性表 PDF 由填好的 docx 交给 LibreOffice 转换。
-# Windows 开发机可设为 soffice.exe 的完整路径。
-TDS_SOFFICE_PATH = os.environ.get('TDS_SOFFICE_PATH', 'soffice')
-TDS_SOFFICE_TIMEOUT = int(os.environ.get('TDS_SOFFICE_TIMEOUT', '60'))
-
 
 # ==============================================================================
 # 数据库配置
