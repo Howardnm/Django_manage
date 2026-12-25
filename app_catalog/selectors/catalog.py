@@ -2,7 +2,7 @@
 from collections import defaultdict
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Prefetch
+from django.db.models import OuterRef, Prefetch, Subquery
 from django.urls import reverse
 
 from app_attachment.models import Attachment
@@ -21,6 +21,9 @@ NAV_BACKGROUND_MODELS = {
     'type': MaterialType,
     'characteristic': MaterialCharacteristic,
 }
+
+# 成品材料背景图对外只认这几种后缀。上传分类本身不限制，不合格的文件当没有图。
+MATERIAL_BACKGROUND_EXTENSIONS = frozenset({'jpg', 'jpeg', 'png', 'webp'})
 
 
 def published_materials():
@@ -44,6 +47,32 @@ def published_material_detail():
             'scenarios', 'characteristics',
             Prefetch('properties', queryset=points),
         )
+    )
+
+
+def is_background_image(filename):
+    """最后一个后缀、忽略大小写。路径里的点不算。"""
+    name = str(filename or '').replace('\\', '/').rsplit('/', 1)[-1]
+    if '.' not in name:
+        return False
+    return name.rsplit('.', 1)[-1].lower() in MATERIAL_BACKGROUND_EXTENSIONS
+
+
+def annotate_material_background(queryset):
+    """标上按版本挑出的那张背景图路径。没有则为 None。
+
+    排序与 attachment_for 相同。后缀合不合格留给调用方判断，
+    这样列表给出的地址和取图接口看到的是同一张文件。子查询写进主查询，不按行再查。
+    """
+    content_type = ContentType.objects.get_for_model(queryset.model)
+    winner = Attachment.objects.filter(
+        content_type=content_type,
+        object_id=OuterRef('pk'),
+        category='BACKGROUND',
+        is_deleted=False,
+    ).order_by('-version', '-uploaded_at', '-pk')
+    return queryset.annotate(
+        background_file=Subquery(winner.values('file')[:1]),
     )
 
 

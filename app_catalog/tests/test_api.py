@@ -3,8 +3,10 @@ import tempfile
 from decimal import Decimal
 
 from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.core.files.base import ContentFile
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from datetime import timedelta
 from rest_framework.test import APIClient
@@ -376,6 +378,230 @@ class CatalogApiTests(TestCase):
             view = view_cls()
             view.object = obj
             self.assertEqual(view.get_success_url(), reverse(name, kwargs={"pk": obj.pk}))
+
+    def test_material_background_is_catalog_url_not_media(self):
+        self.auth()
+        listing = self.client.get("/api/catalog/v1/materials/")
+        self.assertEqual(set(listing.data), {"count", "next", "previous", "results"})
+        row = listing.data["results"][0]
+        self.assertIsNone(row["background"])
+        self.assertEqual(
+            set(row["category"]), {"id", "name", "classification", "description"},
+        )
+        self.assertEqual(set(row["scenarios"][0]), {"id", "name", "requirements"})
+        self.assertEqual(
+            set(row["characteristics"][0]), {"id", "name", "description"},
+        )
+
+        detail = self.client.get(f"/api/catalog/v1/materials/{self.published.pk}/")
+        self.assertIsNone(detail.data["background"])
+        self.assertIsInstance(detail.data["file_tds"], str)
+        self.assertIsNone(detail.data["file_msds"])
+        self.assertIsNone(detail.data["file_rohs"])
+        self.assertIsNone(detail.data["processing_condition"])
+        group = detail.data["grouped_properties"][0]
+        self.assertEqual(set(group), {"category_name", "items"})
+        self.assertEqual(
+            set(group["items"][0]["test_config"]),
+            {
+                "id", "name", "name_en", "standard", "condition",
+                "unit", "data_type", "order",
+            },
+        )
+
+        self._save_background(self.published, "grade.jpg", b"jpg-grade")
+        listed = self.client.get("/api/catalog/v1/materials/").data["results"][0]["background"]
+        again = self.client.get(f"/api/catalog/v1/materials/{self.published.pk}/")
+        self.assertIn(
+            f"/api/catalog/v1/materials/{self.published.pk}/background/", listed,
+        )
+        self.assertNotIn("/media/", listed)
+        self.assertTrue(listed.startswith("http"))
+        self.assertEqual(again.data["background"], listed)
+        self.assertEqual(again.data["category"]["name"], "PA66")
+        self.assertEqual(set(again.data["grouped_properties"][0]), {"category_name", "items"})
+
+        image = self.client.get(
+            f"/api/catalog/v1/materials/{self.published.pk}/background/",
+        )
+        self.assertEqual(image.status_code, 200)
+        self.assertEqual(b"".join(image.streaming_content), b"jpg-grade")
+        self.assertNotIn("attachment", image.get("Content-Disposition", "").lower())
+
+        guest = APIClient()
+        self.assertEqual(
+            guest.get(
+                f"/api/catalog/v1/materials/{self.published.pk}/background/",
+            ).status_code,
+            401,
+        )
+        self._save_background(self.hidden, "hidden.jpg", b"hidden")
+        self.assertEqual(
+            self.client.get(
+                f"/api/catalog/v1/materials/{self.hidden.pk}/background/",
+            ).status_code,
+            404,
+        )
+
+    def test_material_background_skips_non_image_and_deleted(self):
+        self.auth()
+        pdf = self._save_background(self.published, "note.pdf", b"%PDF")
+        self.assertIsNone(
+            self.client.get("/api/catalog/v1/materials/").data["results"][0]["background"],
+        )
+        missing = self.client.get(
+            f"/api/catalog/v1/materials/{self.published.pk}/background/",
+        )
+        self.assertEqual(missing.status_code, 404)
+
+        image = self._save_background(self.published, "grade.jpg", b"jpg-grade")
+        shown = self.client.get("/api/catalog/v1/materials/").data["results"][0]["background"]
+        self.assertIn("/background/", shown)
+        body = self.client.get(
+            f"/api/catalog/v1/materials/{self.published.pk}/background/",
+        )
+        self.assertEqual(b"".join(body.streaming_content), b"jpg-grade")
+
+        pdf.version = 3
+        pdf.save()
+        self.assertIsNone(
+            self.client.get("/api/catalog/v1/materials/").data["results"][0]["background"],
+        )
+        self.assertEqual(
+            self.client.get(
+                f"/api/catalog/v1/materials/{self.published.pk}/background/",
+            ).status_code,
+            404,
+        )
+
+        image.version = 4
+        image.save()
+        restored = self.client.get(
+            f"/api/catalog/v1/materials/{self.published.pk}/background/",
+        )
+        self.assertEqual(b"".join(restored.streaming_content), b"jpg-grade")
+        image.is_deleted = True
+        image.save()
+        self.assertIsNone(
+            self.client.get("/api/catalog/v1/materials/").data["results"][0]["background"],
+        )
+        self.assertEqual(
+            self.client.get(
+                f"/api/catalog/v1/materials/{self.published.pk}/background/",
+            ).status_code,
+            404,
+        )
+
+    @override_settings(ALLOWED_HOSTS=["a.example.com", "b.example.com", "testserver"])
+    def test_material_background_url_follows_the_request_host(self):
+        self.auth()
+        self._save_background(self.published, "grade.jpg", b"jpg-grade")
+        path = f"/api/catalog/v1/materials/{self.published.pk}/background/"
+        first = self.client.get("/api/catalog/v1/materials/", HTTP_HOST="a.example.com")
+        second = self.client.get("/api/catalog/v1/materials/", HTTP_HOST="b.example.com")
+        detail_a = self.client.get(
+            f"/api/catalog/v1/materials/{self.published.pk}/", HTTP_HOST="a.example.com",
+        )
+        detail_b = self.client.get(
+            f"/api/catalog/v1/materials/{self.published.pk}/", HTTP_HOST="b.example.com",
+        )
+        self.assertTrue(first.data["results"][0]["background"].startswith(f"http://a.example.com{path}"))
+        self.assertTrue(second.data["results"][0]["background"].startswith(f"http://b.example.com{path}"))
+        self.assertTrue(detail_a.data["background"].startswith(f"http://a.example.com{path}"))
+        self.assertTrue(detail_b.data["background"].startswith(f"http://b.example.com{path}"))
+
+    def test_material_list_background_is_not_per_row(self):
+        self.auth()
+        for index in range(3):
+            MaterialLibrary.objects.create(
+                grade_name=f"PUB-{index}",
+                manufacturer="华东基地",
+                sap_material_code=f"SAP-PUB-X{index}",
+                category=self.category,
+                is_published=True,
+            )
+        self._save_background(self.published, "grade.JPG", b"jpg-grade")
+        table = Attachment._meta.db_table
+        with CaptureQueriesContext(connection) as ctx:
+            response = self.client.get("/api/catalog/v1/materials/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data["results"]), 4)
+        backgrounds = [row["background"] for row in response.data["results"]]
+        self.assertEqual(sum(url is not None for url in backgrounds), 1)
+        attachment_sqls = [
+            query["sql"] for query in ctx.captured_queries if table in query["sql"]
+        ]
+        self.assertLessEqual(len(attachment_sqls), 2, attachment_sqls)
+
+    def test_material_library_offers_background_category(self):
+        from app_attachment.registry import get_attachment_config_for_model
+
+        config = get_attachment_config_for_model(MaterialLibrary)
+        self.assertIn(("BACKGROUND", "背景图"), config.categories)
+        self.assertIsNone(config.allowed_extensions)
+
+    def test_detail_tds_pdf_is_generated_download(self):
+        self.auth()
+        listing = self.client.get("/api/catalog/v1/materials/")
+        self.assertNotIn("tds_pdf", listing.data["results"][0])
+
+        detail = self.client.get(f"/api/catalog/v1/materials/{self.published.pk}/")
+        url = detail.data["tds_pdf"]
+        self.assertIn(f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/", url)
+        self.assertNotIn("/media/", url)
+        self.assertTrue(url.startswith("http"))
+        self.assertIsInstance(detail.data["file_tds"], str)
+        self.assertEqual(set(detail.data["category"]), {"id", "name", "classification", "description"})
+        self.assertEqual(set(detail.data["grouped_properties"][0]), {"category_name", "items"})
+        self.assertIsNone(detail.data["processing_condition"])
+
+        from unittest.mock import patch
+
+        from app_material.services.tds_pdf import TdsPdfError
+        with patch(
+            "app_material.services.tds_pdf.docx_to_pdf",
+            side_effect=lambda raw: b"%PDF-1.4\n" + raw[:2],
+        ) as convert:
+            pdf = self.client.get(f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/")
+        self.assertEqual(pdf.status_code, 200)
+        self.assertEqual(pdf["Content-Type"], "application/pdf")
+        self.assertEqual(pdf.content, b"%PDF-1.4\nPK")
+        self.assertEqual(convert.call_args.args[0][:2], b"PK")
+        self.assertIn("attachment", pdf["Content-Disposition"].lower())
+        with patch("app_material.services.tds_pdf.docx_to_pdf", side_effect=TdsPdfError("转换失败")):
+            failed = self.client.get(f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/")
+        self.assertEqual(failed.status_code, 503)
+
+        guest = APIClient()
+        self.assertEqual(
+            guest.get(f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/").status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.get(f"/api/catalog/v1/materials/{self.hidden.pk}/tds.pdf/").status_code,
+            404,
+        )
+
+        with patch("app_catalog.api.views.build_tds_pdf", return_value=b"%PDF-1.4 mock") as mocked:
+            single = self.client.get(
+                f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/",
+                {"value_mode": "single"},
+            )
+        self.assertEqual(single.content, b"%PDF-1.4 mock")
+        self.assertEqual(mocked.call_args.args[1], "single")
+
+    @override_settings(ALLOWED_HOSTS=["a.example.com", "b.example.com", "testserver"])
+    def test_tds_pdf_url_follows_the_request_host(self):
+        self.auth()
+        path = f"/api/catalog/v1/materials/{self.published.pk}/tds.pdf/"
+        first = self.client.get(
+            f"/api/catalog/v1/materials/{self.published.pk}/", HTTP_HOST="a.example.com",
+        )
+        second = self.client.get(
+            f"/api/catalog/v1/materials/{self.published.pk}/", HTTP_HOST="b.example.com",
+        )
+        self.assertTrue(first.data["tds_pdf"].startswith(f"http://a.example.com{path}"))
+        self.assertTrue(second.data["tds_pdf"].startswith(f"http://b.example.com{path}"))
 
     def test_retired_handbook_routes_are_gone(self):
         self.assertEqual(self.client.get("/catalog/").status_code, 404)

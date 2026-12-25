@@ -52,9 +52,13 @@ RUN addgroup --system --gid 1001 django && \
 
 # 4. 安装运行时必需的系统库 (比 default-mysql-client 更小)
 # 只需要 libmariadb3 (MySQL 运行时) 和 libxml2
+# libreoffice-writer 只用来把物性表 docx 转成 PDF。
+# 模板用微软雅黑，镜像里用 Noto CJK 代替，字形会略有差别。
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libmariadb3 \
     libxml2 \
+    libreoffice-writer \
+    fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
 # 5. 【核心优化】从 Builder 阶段直接复制整个虚拟环境

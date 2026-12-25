@@ -90,6 +90,8 @@ JSON 里的文档地址和背景图地址都是本 API 的绝对 URL，要用同
 | GET | `/api/catalog/v1/materials/` | 已发布材料列表 |
 | GET | `/api/catalog/v1/materials/{pk}/` | 材料详情 |
 | GET | `/api/catalog/v1/materials/{pk}/download/{file_type}/` | 下载 TDS / MSDS / RoHS |
+| GET | `/api/catalog/v1/materials/{pk}/background/` | 下载材料背景图 |
+| GET | `/api/catalog/v1/materials/{pk}/tds.pdf/` | 下载生成的物性表 PDF |
 | GET | `/api/catalog/v1/background/{kind}/{pk}/` | 下载导航背景图 |
 
 以下路径都相对于 `https://{host}`。
@@ -181,7 +183,7 @@ GET /api/catalog/v1/nav-tree/
 GET /api/catalog/v1/materials/
 ```
 
-已发布材料的摘要，不含物性、加工条件和文档地址。默认按录入时间倒序。
+已发布材料的摘要，不含物性、加工条件和文档地址，但含材料自己的背景图地址。默认按录入时间倒序。
 
 ### 查询参数
 
@@ -224,6 +226,7 @@ GET /api/catalog/v1/materials/?scenarios=12&category=3&characteristics=8
 | `rgb_value` | 字符串 | 是 | RGB 色值，约定为 `#RRGGBB`。没填时为 `""` |
 | `description` | 字符串 | 是 | 特性描述。没填时为 `""` |
 | `published_at` | 字符串 | 是 | 录入时间，不是单独的发布时间 |
+| `background` | 字符串或 null | 是 | 材料背景图的绝对 URL。没有合格图片时为 `null`。详情同样返回这个字段 |
 
 `category`：
 
@@ -281,7 +284,8 @@ GET /api/catalog/v1/materials/?scenarios=12&category=3&characteristics=8
       "pantone_code": "PANTONE 19-4052",
       "rgb_value": "#1A1A1A",
       "description": "已发布",
-      "published_at": "2026-11-10T08:30:00+08:00"
+      "published_at": "2026-11-10T08:30:00+08:00",
+      "background": "https://{host}/api/catalog/v1/materials/101/background/"
     }
   ]
 }
@@ -310,7 +314,7 @@ GET /api/catalog/v1/materials/{pk}/
 |---|---|---|
 | `pk` | 整数 | 列表返回的材料主键 |
 
-响应包含列表中的全部字段，并增加下表。未发布或不存在的 `pk` 返回 404。
+响应包含列表中的全部字段（含 `background`），并增加下表。未发布或不存在的 `pk` 返回 404。嵌套对象的形状与列表相同，不因背景图而改变。
 
 | 字段 | 类型 | 必有 | 含义 |
 |---|---|---|---|
@@ -319,6 +323,7 @@ GET /api/catalog/v1/materials/{pk}/
 | `file_rohs` | 字符串或 null | 是 | RoHS 环保报告的下载地址。没有则为 `null` |
 | `grouped_properties` | 数组 | 是 | 按指标分类分组的物性。没有物性时为 `[]` |
 | `processing_condition` | 对象或 null | 是 | 典型加工条件。没填时为 `null`，不是空对象 |
+| `tds_pdf` | 字符串 | 是 | 按物性数据生成的物性表 PDF 的绝对 URL。已发布材料始终有值。默认按范围填写典型值；地址后加 `?value_mode=single` 则只填默认数值。不是 `file_tds` 指向的上传文件 |
 
 ### 物性 `grouped_properties[]`
 
@@ -379,6 +384,7 @@ GET /api/catalog/v1/materials/{pk}/
 ```json
 {
   "pk": 101,
+  "background": "https://{host}/api/catalog/v1/materials/101/background/",
   "file_tds": "https://{host}/api/catalog/v1/materials/101/download/tds/",
   "file_msds": null,
   "file_rohs": null,
@@ -427,7 +433,8 @@ GET /api/catalog/v1/materials/{pk}/
     "injection_speed_range": "",
     "pre_dry_value": "",
     "pre_dry_range": ""
-  }
+  },
+  "tds_pdf": "https://{host}/api/catalog/v1/materials/101/tds.pdf/"
 }
 ```
 
@@ -463,6 +470,57 @@ GET /api/catalog/v1/materials/{pk}/download/{file_type}/
 |---|---|
 | 401 | 密钥无效 |
 | 404 | `file_type` 不是上述三个值；材料不存在或未发布；该类别没有未删除附件；磁盘上的文件已丢失 |
+
+---
+
+## 下载物性表 PDF
+
+```http
+GET /api/catalog/v1/materials/{pk}/tds.pdf/
+```
+
+把填好的 Word 物性表转换成 PDF 后附件下载（`Content-Disposition` 为 attachment）。版式与后台导出的 Word 相同。请用详情里的 `tds_pdf`。这不是 `file_tds`：`file_tds` 是后台上传的 TDS 文件，没有上传时为 `null`；`tds_pdf` 每次现生成，已发布材料都有。
+
+服务器没有微软雅黑时，中文字形会用替代字体，和在 Windows 上打开的 Word 略有差别。
+
+### 查询参数
+
+| 参数 | 取值 | 说明 |
+|---|---|---|
+| `value_mode` | `single`，或其它（含不传） | `single` 只填默认数值。不传时优先填范围，规则与后台「导出物性表」相同 |
+
+### 错误
+
+| HTTP | 何时 |
+|---|---|
+| 401 | 密钥无效 |
+| 404 | 材料不存在或未发布 |
+| 503 | Word 已生成，但转成 PDF 失败 |
+
+---
+
+## 下载材料背景图
+
+```http
+GET /api/catalog/v1/materials/{pk}/background/
+```
+
+返回图片字节，内联展示（`Content-Disposition` 不是附件）。请用列表或详情里的 `background`，不要自己拼媒体目录地址。允许的格式是 jpg、jpeg、png、webp。
+
+同一材料有多份未删除的 `BACKGROUND` 附件时，选取规则与文档相同：版本号大的优先；版本号相同，取上传时间更新的；仍相同，取主键更大的。挑中的那份如果不是上述图片格式，当作没有背景图：列表和详情里的 `background` 为 `null`，这个地址返回 404。材料未发布时同样 404。
+
+### 路径参数
+
+| 参数 | 类型 | 说明 |
+|---|---|---|
+| `pk` | 整数 | 材料主键 |
+
+### 错误
+
+| HTTP | 何时 |
+|---|---|
+| 401 | 密钥无效 |
+| 404 | 材料不存在或未发布；没有未删除的背景图；挑中的文件不是允许的图片格式；磁盘上的文件已丢失 |
 
 ---
 
@@ -541,6 +599,6 @@ GET /api/catalog/v1/background/{kind}/{pk}/
 
 - 材料创建人，以及任何后台账号信息
 - 是否发布的标记。能查到的都是已发布材料
-- TDS、MSDS、RoHS 以外的附件，例如 UL、REACH、COC、规格书
+- TDS、MSDS、RoHS 和材料背景图以外的附件，例如 UL、REACH、COC、规格书
 - 物性选择项的选项列表
 - `/media/` 媒体目录直链

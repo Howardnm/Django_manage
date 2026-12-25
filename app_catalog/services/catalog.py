@@ -9,6 +9,7 @@ from app_catalog.selectors import (
     NAV_BACKGROUND_MODELS,
     attachment_for,
     build_nav_tree,
+    is_background_image,
     published_materials,
 )
 
@@ -23,6 +24,31 @@ def query_cache_key(query_params):
         for value in sorted(query_params.getlist(key)):
             parts.append(f"{key}={value}")
     return '&'.join(parts)
+
+
+def absolute_material_backgrounds(payload, request):
+    """复制材料对象再拼背景图和物性表 PDF 的绝对地址。不改缓存里的原字典，也不重建嵌套对象。"""
+    if not isinstance(payload, dict):
+        return payload
+    if 'results' in payload:
+        copied = dict(payload)
+        copied['results'] = [
+            _with_absolute_material_background(row, request) for row in payload['results']
+        ]
+        return copied
+    if 'background' in payload:
+        return _with_absolute_material_background(payload, request)
+    return payload
+
+
+def _with_absolute_material_background(row, request):
+    if not isinstance(row, dict):
+        return row
+    copied = dict(row)
+    for key in ('background', 'tds_pdf'):
+        if copied.get(key):
+            copied[key] = request.build_absolute_uri(copied[key])
+    return copied
 
 
 def _with_absolute_backgrounds(tree, request):
@@ -96,5 +122,16 @@ class CatalogReadService:
             raise Http404("背景图不存在")
         config = get_attachment_config_for_model(model)
         if config and not config.allows_filename(attachment.file.name):
+            raise Http404("背景图不存在")
+        return attachment
+
+    @staticmethod
+    def material_background_file(material_id):
+        """已发布材料的背景图。未发布、没图或后缀不合格时 404。"""
+        material = get_object_or_404(published_materials(), pk=material_id)
+        attachment = attachment_for(material, 'BACKGROUND')
+        if attachment is None or not attachment.file:
+            raise Http404("背景图不存在")
+        if not is_background_image(attachment.file.name):
             raise Http404("背景图不存在")
         return attachment

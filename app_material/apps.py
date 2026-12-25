@@ -191,6 +191,7 @@ class AppMaterialConfig(AppConfig):
                 ('COC', 'COC 符合证明'),
                 ('SPEC', '产品规格书'),
                 ('OTHER', '其他文件'),
+                ('BACKGROUND', '背景图'),
             ],
             folder_id_resolver=lambda m: str(m.pk),
         ))
