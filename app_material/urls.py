@@ -5,6 +5,7 @@ from .views.MaterialTds import *
 from .views.MaterialType import *
 from .views.Scenario import *
 from .views.TestConfig import *
+from .views.TestConfigPackage import *
 from .views.Characteristic import *
 from .views.MetricCategory import *
 from common_utils.views import MaterialAutocompleteView
@@ -49,6 +50,12 @@ urlpatterns = [
     path('test-configs/', TestConfigListView.as_view(), name='test_config_list'),
     path('test-configs/add/', TestConfigCreateView.as_view(), name='test_config_add'),
     path('test-configs/<int:pk>/edit/', TestConfigUpdateView.as_view(), name='test_config_edit'),
+
+    # 5.1 测试组合包 (TestConfigPackage)
+    path('test-config-packages/', TestConfigPackageListView.as_view(), name='test_config_package_list'),
+    path('test-config-packages/add/', TestConfigPackageCreateView.as_view(), name='test_config_package_add'),
+    path('test-config-packages/<int:pk>/edit/', TestConfigPackageUpdateView.as_view(), name='test_config_package_edit'),
+    path('test-config-packages/<int:pk>/delete/', TestConfigPackageDeleteView.as_view(), name='test_config_package_delete'),
 
     # 6. 测试分类 (MetricCategory)
     path('metric-categories/', MetricCategoryListView.as_view(), name='metric_category_list'),

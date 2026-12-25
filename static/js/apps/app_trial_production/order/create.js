@@ -80,3 +80,37 @@ document.addEventListener('DOMContentLoaded', function () {
 
     recalcFeeding();
 });
+
+/**
+ * 预选组合包：点击后用该包替换测试需求的勾选，不追加。
+ * 单独监听，避免上面缺少 #bom-data 时提前 return 把这里跳过。
+ */
+document.addEventListener('DOMContentLoaded', function () {
+    var buttons = document.querySelectorAll('.js-test-package');
+    if (!buttons.length) return;
+
+    function markSelected(active) {
+        buttons.forEach(function (btn) {
+            var on = btn === active;
+            btn.classList.toggle('btn-primary', on);
+            btn.classList.toggle('btn-outline-primary', !on);
+        });
+    }
+
+    buttons.forEach(function (btn) {
+        btn.addEventListener('click', function (event) {
+            event.preventDefault();
+            var ids = new Set((btn.getAttribute('data-ids') || '').split(',').filter(Boolean));
+            document.querySelectorAll('input[name="test_items"]').forEach(function (input) {
+                input.checked = ids.has(input.value);
+            });
+            markSelected(btn);
+        });
+    });
+
+    document.querySelectorAll('input[name="test_items"]').forEach(function (input) {
+        input.addEventListener('change', function () {
+            markSelected(null);
+        });
+    });
+});

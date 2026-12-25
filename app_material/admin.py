@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models.material import (MaterialType, ApplicationScenario, MetricCategory, TestConfig,
-                    MaterialDataPoint, MaterialLibrary, MaterialCharacteristic)
+                    TestConfigPackage, MaterialDataPoint, MaterialLibrary, MaterialCharacteristic)
 
 @admin.register(MaterialCharacteristic)
 class MaterialCharacteristicAdmin(admin.ModelAdmin):
@@ -29,6 +29,12 @@ class TestConfigAdmin(admin.ModelAdmin):
     list_filter = ('category', 'data_type')
     search_fields = ('name', 'name_en', 'standard')
     ordering = ('category__order', 'order')
+
+@admin.register(TestConfigPackage)
+class TestConfigPackageAdmin(admin.ModelAdmin):
+    list_display = ('name', 'creator', 'updated_at')
+    search_fields = ('name', 'creator__username')
+    filter_horizontal = ('test_configs',)
 
 class MaterialDataPointInline(admin.TabularInline):
     model = MaterialDataPoint

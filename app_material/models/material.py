@@ -95,6 +95,31 @@ class TestConfig(models.Model):
         verbose_name_plural = verbose_name
         ordering = ['category__order', 'order']
 
+
+# ==========================================
+# 5.1 测试项目预选组合包
+# ==========================================
+class TestConfigPackage(models.Model):
+    """一组可复用的测试项目。全员共享，创建人只作记录。"""
+    name = models.CharField("组合包名称", max_length=100, unique=True)
+    creator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="test_config_packages", verbose_name="创建人")
+    test_configs = models.ManyToManyField(TestConfig, blank=True, related_name="packages", verbose_name="测试项目")
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    def __str__(self):
+        return self.name
+
+    def test_config_ids_csv(self):
+        """已加载的测试项目 id，逗号分隔。调用前 prefetch test_configs。"""
+        return ",".join(str(item.pk) for item in self.test_configs.all())
+
+    class Meta:
+        verbose_name = "测试组合包"
+        verbose_name_plural = verbose_name
+        ordering = ['name']
+
+
 # ==========================================
 # 6. 材料主表 (Material Library)
 # ==========================================

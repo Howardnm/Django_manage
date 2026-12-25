@@ -4,30 +4,7 @@
     </div>
     <div class="card-body py-2">
         {% if grouped_test_items %}
-        <div class="test-masonry">
-            {% for group in grouped_test_items %}
-            <div class="test-masonry-item">
-                <div class="card card-sm">
-                    <div class="card-header bg-muted-lt py-1">
-                        <strong>{{ group.category.name }}</strong>
-                    </div>
-                    <div class="card-body py-2">
-                        {% for item in group.items %}
-                        <label class="form-check mb-1" style="cursor:pointer; font-size:13px;">
-                            <input type="checkbox" name="test_items" value="{{ item.pk }}"
-                                   class="form-check-input" {% if item.pk in existing_test_item_ids %}checked{% endif %}>
-                            <span class="fw-bold">{{ item.name }}</span>
-                            <span class="text-muted small d-block">
-                                {{ item.standard }}{% if item.condition %} / {{ item.condition }}{% endif %}
-                                {% if item.unit %}({{ item.unit }}){% endif %}
-                            </span>
-                        </label>
-                        {% endfor %}
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+        {% include "apps/app_material/test_config/_grouped_checks.html" with selected_ids=existing_test_item_ids checkbox_name="test_items" %}
         {% else %}
         <div class="text-center text-muted py-3">暂无可用测试项目</div>
         {% endif %}

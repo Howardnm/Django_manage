@@ -1,0 +1,14 @@
+.test-masonry {
+    column-count: 3;
+    column-gap: 1rem;
+}
+.test-masonry .test-masonry-item {
+    break-inside: avoid;
+    margin-bottom: 1rem;
+}
+@media (max-width: 992px) {
+    .test-masonry { column-count: 2; }
+}
+@media (max-width: 576px) {
+    .test-masonry { column-count: 1; }
+}

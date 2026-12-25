@@ -1,4 +1,4 @@
 from .material import (
-    MaterialType, ApplicationScenario, MetricCategory, TestConfig,
+    MaterialType, ApplicationScenario, MetricCategory, TestConfig, TestConfigPackage,
     MaterialLibrary, MaterialProcessingCondition, MaterialDataPoint
 )

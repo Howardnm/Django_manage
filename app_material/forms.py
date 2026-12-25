@@ -2,8 +2,8 @@ from django import forms
 from django.forms import inlineformset_factory
 
 from .models.material import (MaterialLibrary, ApplicationScenario, MaterialDataPoint,
-                               TestConfig, MaterialType, MaterialCharacteristic, MaterialProcessingCondition,
-                               MetricCategory)
+                               TestConfig, TestConfigPackage, MaterialType, MaterialCharacteristic,
+                               MaterialProcessingCondition, MetricCategory)
 from common_utils.filters import TablerFormMixin
 from common_utils.forms import RgbColorWidget
 
@@ -235,6 +235,13 @@ class MaterialCharacteristicForm(TablerFormMixin, forms.ModelForm):
         widgets = {
             'description': forms.Textarea(attrs={'rows': 3, 'placeholder': '填写该特征的详细描述...'}),
         }
+
+
+class TestConfigPackageForm(TablerFormMixin, forms.ModelForm):
+    """组合包只编辑名称。测试项目由页面上的勾选提交，视图里写入 M2M。"""
+    class Meta:
+        model = TestConfigPackage
+        fields = ['name']
 
 
 class TestConfigForm(TablerFormMixin, forms.ModelForm):

@@ -2,7 +2,7 @@
 {% load project_extras %}
 
 {% block content %}
-    {% include 'apps/list_modules/header.html' with title="测试标准配置" create_url="test_config_add" %}
+    {% include 'apps/list_modules/header.html' with title="测试标准配置" create_url="test_config_add" header_extra_url="test_config_package_list" header_extra_label="组合包" %}
 
     <div class="card mt-3">
         {% include 'apps/list_modules/tools_search_filter.html' %}

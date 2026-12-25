@@ -64,6 +64,7 @@
         {% include "apps/app_trial_production/order/cards/process_scheme.html" with editable=True %}
         {% include "apps/app_trial_production/order/cards/bom_form.html" %}
         {% include "apps/app_trial_production/order/cards/mold_matrix.html" %}
+        {% include "apps/app_trial_production/order/cards/test_packages.html" %}
         {% include "apps/app_trial_production/order/cards/test_items.html" %}
 
         <div class="d-flex justify-content-end gap-2 mt-3">
@@ -89,7 +90,7 @@
 {% block extra_js %}
 <script src="{% static 'js/common/card_table_scroll.js' %}?v=2"></script>
 <script src="{% static 'js/apps/app_trial_production/common/mold_matrix_formset.js' %}"></script>
-<script src="{% static 'js/apps/app_trial_production/order/create.js' %}"></script>
+<script src="{% static 'js/apps/app_trial_production/order/create.js' %}?v=4"></script>
 <script src="{% static 'js/apps/app_trial_production/order/process_scheme.js' %}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {

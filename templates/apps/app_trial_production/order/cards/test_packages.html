@@ -1,0 +1,19 @@
+{% if test_packages %}
+<div class="card card-sm mb-2">
+    <div class="card-header bg-yellow-lt py-1">
+        <h3 class="card-title text-yellow"><i class="ti ti-stack-2 me-2"></i>测试需求预选组合包</h3>
+    </div>
+    <div class="card-body py-2">
+        <div class="d-flex flex-wrap gap-2">
+            {% for package in test_packages %}
+            <button type="button"
+                    class="btn btn-sm btn-outline-primary js-test-package"
+                    data-ids="{{ package.test_config_ids_csv }}"
+                    title="创建人：{% if package.creator %}{{ package.creator.get_full_name|default:package.creator.username }}{% else %}未记录{% endif %}">
+                {{ package.name }}
+            </button>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}

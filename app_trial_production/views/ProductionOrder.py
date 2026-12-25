@@ -12,7 +12,8 @@ from django.core.exceptions import PermissionDenied
 
 from app_formula.models import LabFormula
 from app_formula.views.LabFormula import formula_process_url
-from app_material.models import TestConfig
+from app_material.models import TestConfigPackage
+from app_material.services.test_configs import group_test_configs
 from app_mold_injection.models import MoldRequirement, MoldRequirementFormulaDetail, MoldType
 from app_project.models import Project
 from app_trial_production.mixins import (
@@ -195,13 +196,12 @@ def _build_bom_data(formulas):
 
 def _build_grouped_test_items():
     """构建测试项目分组数据"""
-    tests = TestConfig.objects.select_related('category').order_by('category__order', 'order')
-    grouped = {}
-    for t in tests:
-        if t.category not in grouped:
-            grouped[t.category] = {'category': t.category, 'items': []}
-        grouped[t.category]['items'].append(t)
-    return list(grouped.values())
+    return group_test_configs()
+
+
+def _test_packages():
+    """工单页预选组合包按钮。prefetch 测试项，避免按钮逐个查 id。"""
+    return TestConfigPackage.objects.select_related('creator').prefetch_related('test_configs').order_by('name')
 
 
 def _save_mold_matrix(order, formset, formula_pks):
@@ -601,6 +601,7 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
 
         # 测试项目分组
         context['grouped_test_items'] = _build_grouped_test_items()
+        context['test_packages'] = _test_packages()
         context['params_form'] = _build_params_form(
             self.request,
             profile=getattr(context.get('form'), 'selected_profile', None),
@@ -791,6 +792,7 @@ class ProductionOrderUpdateView(TrialOrderWriteAccessMixin, UpdateView):
 
         # 测试项目分组
         context['grouped_test_items'] = _build_grouped_test_items()
+        context['test_packages'] = _test_packages()
         context['params_form'] = _build_params_form(
             self.request,
             order=self.object,

@@ -15,12 +15,13 @@ class MaterialAccessMixin(UnifiedAccessMixin):
         '当前不做数据隔离。'
     )
     module_notes = """
-【视图】23 个，跨 7 个子模块（app_material/views/）
+【视图】27 个，跨 8 个子模块（app_material/views/）
   · 成品材料 列表/录入/编辑/详情、导入数据预填与落库、批量发布下架（Material.py）
   · TDS docx 导出（MaterialTds.py）
   · 五类字典各 3 个视图（List/Create/Update）：
     材料分类 MaterialType.py、材料特征 Characteristic.py、应用场景 Scenario.py、
     测试配置 TestConfig.py、测试分类 MetricCategory.py
+  · 测试组合包 列表/新增/编辑/删除（TestConfigPackage.py）
 
 【非视图消费点】
   · 自动补全 3 个 key（apps.py:27/79/142）：material、material_import、material_project

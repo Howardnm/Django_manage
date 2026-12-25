@@ -5,6 +5,12 @@
             <div class="text-muted mt-1">共找到 {{ page_obj.paginator.count }} 条记录</div>
         </div>
         <div class="col-auto ms-auto d-print-none">
+            {% if header_extra_url %}
+            <a href="{% url header_extra_url %}" class="btn btn-outline-secondary me-2">
+                <i class="ti ti-stack-2"></i>
+                {{ header_extra_label|default:"更多" }}
+            </a>
+            {% endif %}
             <a href="{% url create_url|default:'panel_home' %}" class="btn btn-primary">
                 <i class="ti ti-plus"></i>
                 新建
