@@ -56,10 +56,11 @@ class MoldManageAccessMixin(UnifiedAccessMixin):
         '模具无 owner 字段，不做数据隔离，纯模块准入。'
     )
     module_notes = """
-【视图】3 个（app_mold_injection/views/mold.py）
+【视图】7 个（app_mold_injection/views/mold.py、package.py）
   · 模具台账列表（MoldTypeListView）
   · 添加模具（MoldTypeCreateView）
   · 编辑模具（MoldTypeUpdateView）
+  · 注塑组合包 列表/新增/编辑/删除（package.py）
   · ⚠️ 三个视图的 get_queryset 都硬写 self.model.objects.all()，绕过引擎隔离
 
 【非视图消费点】无（不注册自动补全 / 附件）

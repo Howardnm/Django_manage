@@ -6,6 +6,10 @@ from app_mold_injection.views.injection import (
 from app_mold_injection.views.mold import (
     MoldTypeListView, MoldTypeCreateView, MoldTypeUpdateView,
 )
+from app_mold_injection.views.package import (
+    MoldPackageListView, MoldPackageCreateView, MoldPackageUpdateView,
+    MoldPackageDeleteView,
+)
 app_name = 'mold_injection'
 
 urlpatterns = [
@@ -18,5 +22,11 @@ urlpatterns = [
     path('molds/', MoldTypeListView.as_view(), name='mold_list'),
     path('molds/add/', MoldTypeCreateView.as_view(), name='mold_add'),
     path('molds/<int:pk>/edit/', MoldTypeUpdateView.as_view(), name='mold_edit'),
+
+    # 注塑需求预选组合包
+    path('mold-packages/', MoldPackageListView.as_view(), name='mold_package_list'),
+    path('mold-packages/add/', MoldPackageCreateView.as_view(), name='mold_package_add'),
+    path('mold-packages/<int:pk>/edit/', MoldPackageUpdateView.as_view(), name='mold_package_edit'),
+    path('mold-packages/<int:pk>/delete/', MoldPackageDeleteView.as_view(), name='mold_package_delete'),
 
 ]

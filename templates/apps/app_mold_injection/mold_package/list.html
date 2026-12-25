@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}注塑组合包{% endblock %}
+
+{% block content %}
+<div class="page-header d-print-none">
+    <div class="row align-items-center">
+        <div class="col">
+            <div class="page-pretitle">
+                <nav aria-label="breadcrumb">
+                    <ol class="breadcrumb">
+                        <li class="breadcrumb-item"><a href="{% url 'mold_injection:mold_list' %}">模具台账</a></li>
+                        <li class="breadcrumb-item active">注塑组合包</li>
+                    </ol>
+                </nav>
+            </div>
+            <h2 class="page-title">注塑组合包</h2>
+            <div class="text-muted mt-1">共 {{ page_obj.paginator.count }} 条记录</div>
+        </div>
+        <div class="col-auto ms-auto d-print-none">
+            <a href="{% url 'mold_injection:mold_package_add' %}" class="btn btn-primary">
+                <i class="ti ti-plus"></i> 新建
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="card mt-3">
+    <div class="table-responsive">
+        <table class="table card-table table-vcenter text-nowrap datatable">
+            <thead>
+            <tr>
+                <th>组合包名称</th>
+                <th>创建人</th>
+                <th>模具数</th>
+                <th>更新时间</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for package in packages %}
+                <tr>
+                    <td class="fw-bold">{{ package.name }}</td>
+                    <td>
+                        {% if package.creator %}
+                            {{ package.creator.get_full_name|default:package.creator.username }}
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ package.item_count }}</td>
+                    <td class="text-muted">{{ package.updated_at|date:"Y-m-d H:i" }}</td>
+                    <td>
+                        <a href="{% url 'mold_injection:mold_package_edit' package.pk %}" class="btn btn-sm btn-outline-primary">编辑</a>
+                        <button type="button" class="btn btn-sm btn-outline-danger"
+                                onclick="if (confirm('确定删除组合包「{{ package.name|escapejs }}」？')) { document.getElementById('delete-package-{{ package.pk }}').submit(); }">删除</button>
+                        <form id="delete-package-{{ package.pk }}" action="{% url 'mold_injection:mold_package_delete' package.pk %}" method="post" class="d-none">
+                            {% csrf_token %}
+                        </form>
+                    </td>
+                </tr>
+            {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center py-4 text-muted">暂无组合包</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<br>
+{% include 'apps/list_modules/paginator.html' with page_obj=page_obj %}
+{% endblock %}

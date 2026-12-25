@@ -14,7 +14,9 @@ from app_formula.models import LabFormula
 from app_formula.views.LabFormula import formula_process_url
 from app_material.models import TestConfigPackage
 from app_material.services.test_configs import group_test_configs
-from app_mold_injection.models import MoldRequirement, MoldRequirementFormulaDetail, MoldType
+from app_mold_injection.models import (
+    MoldRequirement, MoldRequirementFormulaDetail, MoldRequirementPackage, MoldType,
+)
 from app_project.models import Project
 from app_trial_production.mixins import (
     TrialProductionAccessMixin, TrialOrderViewAccessMixin,
@@ -202,6 +204,21 @@ def _build_grouped_test_items():
 def _test_packages():
     """工单页预选组合包按钮。prefetch 测试项，避免按钮逐个查 id。"""
     return TestConfigPackage.objects.select_related('creator').prefetch_related('test_configs').order_by('name')
+
+
+def _mold_packages():
+    """工单页注塑组合包。数据按包 id 给出模具和数量，供按钮填表。"""
+    packages = list(
+        MoldRequirementPackage.objects.select_related('creator').prefetch_related('items').order_by('name')
+    )
+    data = {
+        str(package.pk): [
+            {'mold_id': item.mold_id, 'quantity': item.quantity}
+            for item in package.items.all()
+        ]
+        for package in packages
+    }
+    return packages, data
 
 
 def _save_mold_matrix(order, formset, formula_pks):
@@ -602,6 +619,7 @@ class ProductionOrderCreateView(TrialOrderWriteAccessMixin, CreateView):
         # 测试项目分组
         context['grouped_test_items'] = _build_grouped_test_items()
         context['test_packages'] = _test_packages()
+        context['mold_packages'], context['mold_package_data'] = _mold_packages()
         context['params_form'] = _build_params_form(
             self.request,
             profile=getattr(context.get('form'), 'selected_profile', None),
@@ -793,6 +811,7 @@ class ProductionOrderUpdateView(TrialOrderWriteAccessMixin, UpdateView):
         # 测试项目分组
         context['grouped_test_items'] = _build_grouped_test_items()
         context['test_packages'] = _test_packages()
+        context['mold_packages'], context['mold_package_data'] = _mold_packages()
         context['params_form'] = _build_params_form(
             self.request,
             order=self.object,

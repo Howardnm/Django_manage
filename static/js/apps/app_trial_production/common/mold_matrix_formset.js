@@ -94,8 +94,7 @@ function initFormsetMode(totalForms) {
         }
     });
 
-    // 新增行按钮
-    addBtn.addEventListener('click', function () {
+    function appendMoldRow() {
         var idx = parseInt(totalForms.value);
         // __prefix__ (lowercase) = Django empty_form 渲染的占位符
         // __PREFIX__ (uppercase) = 模板中裸 <input> name 的占位符
@@ -104,20 +103,24 @@ function initFormsetMode(totalForms) {
             .replace(/__PREFIX__/g, idx);
         tbody.insertAdjacentHTML('beforeend', newRowHTML);
         totalForms.value = idx + 1;
+        var newRow = tbody.querySelector('.mold-row[data-row-index="' + idx + '"]');
 
         // 初始化新增行的 TomSelect
-        if (window.TomSelect && typeof initLocalTomSelectAll === 'function') {
-            var newRow = tbody.querySelector('.mold-row[data-row-index="' + idx + '"]');
-            if (newRow) {
-                setTimeout(function () {
-                    initLocalTomSelectAll(newRow);
-                    if (window.bindFormulaTableDropdowns) {
-                        bindFormulaTableDropdowns(newRow);
-                    }
-                }, 50);
-            }
+        if (newRow && window.TomSelect && typeof initLocalTomSelectAll === 'function') {
+            setTimeout(function () {
+                initLocalTomSelectAll(newRow);
+                if (window.bindFormulaTableDropdowns) {
+                    bindFormulaTableDropdowns(newRow);
+                }
+            }, 50);
         }
-    });
+        return newRow;
+    }
+
+    // 新增行按钮
+    addBtn.addEventListener('click', appendMoldRow);
+
+    bindMoldPackages(tbody, appendMoldRow);
 
     // 删除行（事件委托）
     tbody.addEventListener('click', function (e) {
@@ -137,6 +140,97 @@ function initFormsetMode(totalForms) {
         var checkbox = row.querySelector('input[type=checkbox][name$="-DELETE"]');
         if (checkbox) checkbox.checked = true;
         row.style.display = 'none';
+    });
+}
+
+/* ============ 预选组合包（工单页；没有按钮的页面什么都不做） ============ */
+
+function bindMoldPackages(tbody, appendMoldRow) {
+    var buttons = document.querySelectorAll('.js-mold-package');
+    var dataEl = document.getElementById('mold-package-data');
+    if (!buttons.length || !dataEl) return;
+    var packages = JSON.parse(dataEl.textContent);
+
+    function rowMoldId(row) {
+        var select = row.querySelector('.mold-select');
+        if (!select) return '';
+        return select.tomselect ? String(select.tomselect.getValue()) : String(select.value);
+    }
+
+    function rowDeleted(row) {
+        var checkbox = row.querySelector('input[type=checkbox][name$="-DELETE"]');
+        return checkbox && checkbox.checked;
+    }
+
+    function writeQuantity(row, quantity) {
+        row.querySelectorAll('.qty-input').forEach(function (input) {
+            input.value = quantity;
+        });
+        var fill = row.querySelector('.row-qty-fill');
+        if (fill) fill.value = quantity;
+    }
+
+    function setMold(row, moldId, quantity) {
+        var select = row.querySelector('.mold-select');
+        if (!select) return;
+        var apply = function () {
+            if (select.tomselect) {
+                select.tomselect.setValue(String(moldId));
+            } else {
+                select.value = String(moldId);
+                select.dispatchEvent(new Event('change', {bubbles: true}));
+            }
+            writeQuantity(row, quantity);
+        };
+        // 新增行的 TomSelect 在 50ms 后才建好，等它建好再写值
+        if (window.TomSelect && !select.tomselect) {
+            setTimeout(apply, 80);
+        } else {
+            apply();
+        }
+    }
+
+    function markSelected(active) {
+        buttons.forEach(function (btn) {
+            var on = btn === active;
+            btn.classList.toggle('btn-primary', on);
+            btn.classList.toggle('btn-outline-primary', !on);
+        });
+    }
+
+    buttons.forEach(function (btn) {
+        btn.addEventListener('click', function (event) {
+            event.preventDefault();
+            var items = packages[btn.getAttribute('data-package-id')] || [];
+            var wanted = {};
+            items.forEach(function (item) {
+                wanted[String(item.mold_id)] = item.quantity;
+            });
+            var used = {};
+            tbody.querySelectorAll('.mold-row').forEach(function (row) {
+                if (rowDeleted(row)) return;
+                var moldId = rowMoldId(row);
+                if (Object.prototype.hasOwnProperty.call(wanted, moldId)) {
+                    writeQuantity(row, wanted[moldId]);
+                    used[moldId] = true;
+                } else {
+                    writeQuantity(row, 0);
+                }
+            });
+            items.forEach(function (item) {
+                var moldId = String(item.mold_id);
+                if (used[moldId]) return;
+                var row = appendMoldRow();
+                if (row) setMold(row, moldId, item.quantity);
+            });
+            markSelected(btn);
+        });
+    });
+
+    tbody.addEventListener('input', function (event) {
+        if (event.target.classList.contains('qty-input') || event.target.classList.contains('row-qty-fill')) {
+            markSelected(null);
+        }
     });
 }
 

@@ -145,3 +145,36 @@ class MoldRequirementFormulaDetail(models.Model):
         if self.formula_id:
             return f"{self.mold_requirement.mold.name} × v{self.formula.version} — {self.specimen_quantity} 次"
         return f"{self.mold_requirement.mold.name} — {self.specimen_quantity} 次（通用）"
+
+
+class MoldRequirementPackage(models.Model):
+    """注塑需求预选组合包。全员共享，创建人只作记录。"""
+    name = models.CharField("组合包名称", max_length=100, unique=True)
+    creator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="mold_requirement_packages", verbose_name="创建人")
+    created_at = models.DateTimeField("创建时间", auto_now_add=True)
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    class Meta:
+        verbose_name = "注塑组合包"
+        verbose_name_plural = verbose_name
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class MoldRequirementPackageItem(models.Model):
+    """组合包里的一个模具和它的注塑数量。一个包内模具不重复。"""
+    package = models.ForeignKey(MoldRequirementPackage, on_delete=models.CASCADE, related_name="items", verbose_name="所属组合包")
+    mold = models.ForeignKey(MoldType, on_delete=models.PROTECT, related_name="package_items", verbose_name="模具")
+    quantity = models.PositiveIntegerField("注塑数量")
+
+    class Meta:
+        verbose_name = "注塑组合包明细"
+        verbose_name_plural = verbose_name
+        constraints = [
+            models.UniqueConstraint(fields=['package', 'mold'], name='uq_mold_package_item'),
+        ]
+
+    def __str__(self):
+        return f"{self.package.name} — {self.mold.mold_code} × {self.quantity}"
