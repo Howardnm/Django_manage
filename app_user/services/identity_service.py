@@ -262,6 +262,7 @@ class IdentityService:
 
         三个角色组字段用同一个 _active_groups() 构造 Prefetch：
         role_groups（准入）/ edit_role_groups（编辑豁免）/ bypass_role_groups（隔离豁免）。
+        allowed_users 只取主键，供 L1 用户级准入判断。
         """
         def _load():
             from app_user.models import ModuleAccessConfig, RoleGroup, UserRole
@@ -277,6 +278,7 @@ class IdentityService:
                 Prefetch('role_groups', queryset=_active_groups()),
                 Prefetch('edit_role_groups', queryset=_active_groups()),
                 Prefetch('bypass_role_groups', queryset=_active_groups()),
+                'allowed_users',
             )
             for cfg in configs:
                 role_codes = set()
@@ -290,6 +292,7 @@ class IdentityService:
                     bypass_role_codes.update(r.code for r in rg.roles.all())
                 modules[cfg.module_code] = {
                     'role_codes': list(role_codes),
+                    'allowed_user_ids': [u.pk for u in cfg.allowed_users.all()],
                     'min_level': cfg.min_level,
                     'enforce_dept_isolation': cfg.enforce_dept_isolation,
                     'enforce_group_isolation': cfg.enforce_group_isolation,
@@ -311,7 +314,7 @@ class IdentityService:
         """返回指定模块的完整权限配置 dict。
 
         Returns:
-            {'role_codes': [...], 'min_level': int,
+            {'role_codes': [...], 'allowed_user_ids': [...], 'min_level': int,
              'enforce_dept_isolation': bool, 'enforce_group_isolation': bool,
              'l4_bypass_min_level': int|None, 'l5_bypass_min_level': int|None,
              'enforce_owner_isolation': bool,
@@ -323,6 +326,7 @@ class IdentityService:
         configs = IdentityService.get_all_module_configs()
         return configs.get(module_code, {
             'role_codes': [],
+            'allowed_user_ids': [],
             'min_level': 1,
             'enforce_dept_isolation': True,
             'enforce_group_isolation': False,

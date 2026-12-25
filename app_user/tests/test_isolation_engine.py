@@ -219,6 +219,91 @@ class EditRoleTests(EngineTestBase):
         _bind(_View, self.owner).check_edit_permission(project)
 
 
+class _PermView(UnifiedAccessMixin):
+    """最小视图桩：带 L3 权限码，验证额外准入不绕过权限码。"""
+    module_code = 'engine_test'
+    permission_required = 'app_project.view_project'
+
+
+def _grant(user, codename, app_label, model):
+    """给用户加一条模型权限码。"""
+    from django.contrib.auth.models import Permission
+    from django.contrib.contenttypes.models import ContentType
+    ct = ContentType.objects.get(app_label=app_label, model=model)
+    user.user_permissions.add(Permission.objects.get(content_type=ct, codename=codename))
+
+
+class AllowedUserTests(EngineTestBase):
+    """allowed_users：点名用户越过 L1 角色组，L2/L3 照常。"""
+
+    def test_named_user_passes_l1(self):
+        """角色不在组内、人在名单：准入通过。"""
+        cfg = self._cfg()
+        cfg.role_groups.set([self.group])
+        cfg.allowed_users.add(self.other)
+        IdentityService.invalidate_cache()
+        self.assertTrue(_bind(_View, self.other).has_permission())
+
+    def test_unnamed_user_still_denied(self):
+        """同一角色不在组内、也不在名单：拒绝。"""
+        cfg = self._cfg()
+        cfg.role_groups.set([self.group])
+        IdentityService.invalidate_cache()
+        self.assertFalse(_bind(_View, self.other).has_permission())
+
+    def test_named_user_still_blocked_by_level(self):
+        """在名单但等级不够：L2 不放行。"""
+        cfg = self._cfg(min_level=5)
+        cfg.role_groups.set([self.group])
+        cfg.allowed_users.add(self.other)
+        IdentityService.invalidate_cache()
+        self.other.user_level = 1
+        self.other.save()
+        self.assertFalse(_bind(_View, self.other).has_permission())
+
+    def test_named_user_still_blocked_by_perm(self):
+        """在名单但没有权限码：L3 不放行。"""
+        cfg = self._cfg()
+        cfg.role_groups.set([self.group])
+        cfg.allowed_users.add(self.other)
+        IdentityService.invalidate_cache()
+        self.assertFalse(_bind(_PermView, self.other).has_permission())
+        _grant(self.other, 'view_project', 'app_project', 'project')
+        # user_permissions 缓存在实例上，加完必须重新取
+        fresh = User.objects.get(pk=self.other.pk)
+        self.assertTrue(_bind(_PermView, fresh).has_permission())
+
+    def test_user_has_access_includes_named_user(self):
+        """详情页按钮走的类方法同样认名单。"""
+        cfg = self._cfg()
+        cfg.role_groups.set([self.group])
+        self.assertFalse(_View.user_has_access(self.other))
+        cfg.allowed_users.add(self.other)
+        IdentityService.invalidate_cache()
+        self.assertTrue(_View.user_has_access(self.other))
+
+    def test_empty_list_keeps_role_group_behavior(self):
+        """名单为空：组内角色照常准入，组外照常拒绝。"""
+        cfg = self._cfg()
+        cfg.role_groups.set([self.group])
+        IdentityService.invalidate_cache()
+        self.assertTrue(_bind(_View, self.owner).has_permission())
+        self.assertFalse(_bind(_View, self.other).has_permission())
+        self.assertEqual(
+            IdentityService.get_module_config('engine_test')['allowed_user_ids'], [])
+
+    def test_named_user_does_not_bypass_isolation(self):
+        """额外准入只过 L1，不豁免部门隔离。"""
+        cfg = self._cfg(enforce_dept_isolation=True)
+        cfg.role_groups.set([self.group])
+        cfg.allowed_users.add(self.other)
+        IdentityService.invalidate_cache()
+        Project.objects.create(code='P1', name='甲', manager=self.owner)
+        view = _bind(_View, self.other)
+        self.assertEqual(view._isolation_mode(), _View.ISOLATION_LAYERED)
+        self.assertEqual(view.apply_isolation(Project.objects.all()).count(), 0)
+
+
 class ClassMethodTests(EngineTestBase):
     """user_has_bypass / user_has_edit_role 身份标识。"""
 
@@ -271,7 +356,7 @@ class ConfigShapeTests(EngineTestBase):
     }
     NEW_KEYS = {
         'enforce_owner_isolation', 'edit_role_codes', 'bypass_role_codes',
-        'edit_mode', 'share_read', 'share_edit',
+        'edit_mode', 'share_read', 'share_edit', 'allowed_user_ids',
     }
 
     def test_cached_config_has_all_keys(self):

@@ -432,7 +432,15 @@ class ModuleAccessConfig(models.Model):
     role_groups = models.ManyToManyField(RoleGroup, verbose_name="允许访问的角色组",
                                          blank=True,
                                          help_text="用户所属角色在任一勾选组中即可访问本模块。"
-                                                   "留空 = 拒绝所有非超管用户访问（fail-closed）。")
+                                                   "留空 = 拒绝所有非超管用户访问（fail-closed）。"
+                                                   "「额外准入用户」命中时同样放行，两者是或关系。")
+    allowed_users = models.ManyToManyField(
+        'User', verbose_name="额外准入用户", blank=True,
+        related_name='extra_module_access',
+        help_text="点名的用户即使角色不在上方角色组里，也视同通过 L1 角色白名单。"
+                  "不跳过 L2 等级和 L3 权限码，也不豁免数据隔离与编辑权。"
+                  "留空 = 只按角色组准入。",
+    )
     min_level = models.PositiveIntegerField("最低等级", default=1,
                                             help_text="L2 用户等级门槛。")
     enforce_dept_isolation = models.BooleanField("部门隔离 (L4)", default=True)

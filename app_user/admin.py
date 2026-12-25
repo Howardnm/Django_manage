@@ -471,7 +471,7 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
     #   角色组级（L1 准入 → 豁免）→ 部门级（L4）→ 工作组级（L5）→ 个人级（所有者）
     #   → 写操作豁免（独立维度，单独收尾）
     list_display = ('module_code', 'module_name', 'module_description', 'is_active',
-                    'role_group_codes', 'min_level',
+                    'role_group_codes', 'allowed_user_count', 'min_level',
                     'bypass_group_codes',
                     'enforce_dept_isolation', 'l4_bypass_min_level',
                     'enforce_group_isolation', 'l5_bypass_min_level',
@@ -485,7 +485,8 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
                    'enforce_owner_isolation', 'edit_mode')
     # module_notes 加进 search_fields 便于按视图名搜模块；不进 list_display（列表页保持不变）
     search_fields = ('module_code', 'module_name', 'module_notes')
-    filter_horizontal = ('role_groups', 'edit_role_groups', 'bypass_role_groups')
+    filter_horizontal = ('role_groups', 'edit_role_groups', 'bypass_role_groups',
+                         'allowed_users')
 
     # module_notes 只读：内容是 sync_rbac_modules 从 mixin 覆盖同步的（代码是唯一真相），
     # Admin 里改了下次 sync 会被覆盖。readonly_fields 会走 linebreaksbr() 渲染，
@@ -511,6 +512,13 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
             'fields': ('role_groups',),
             'description': '命中任一勾选组的角色即可访问本模块。'
                            '留空 = 拒绝所有非超管用户（fail-closed）。',
+        }),
+        ('L1 准入 · 额外用户（点名放行，不改角色组）', {
+            'fields': ('allowed_users',),
+            'description': '点名的用户即使角色不在上方角色组里，也视同通过 L1。'
+                           '与角色组是或关系，留空不影响现有角色组准入。'
+                           '不跳过 L2 等级和 L3 权限码：被点名的人权限组里仍要有本模块的权限码，'
+                           '否则菜单不出现、写操作 403。也不豁免数据隔离与编辑权。',
         }),
         ('L2 准入 · 用户等级', {
             'fields': ('min_level',),
@@ -573,6 +581,12 @@ class ModuleAccessConfigAdmin(admin.ModelAdmin):
         code（RND_Center_Engineer_Team）只在配权限码时用。
         """
         return '、'.join(obj.role_groups.values_list('name', flat=True)) or '—'
+
+    @admin.display(description='额外准入')
+    def allowed_user_count(self, obj):
+        """名单人数。具体是谁在详情页看，列表只给规模。"""
+        count = obj.allowed_users.count()
+        return f'{count} 人' if count else '—'
 
     @admin.display(description='豁免隔离组')
     def bypass_group_codes(self, obj):

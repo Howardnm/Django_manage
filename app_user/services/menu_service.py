@@ -66,14 +66,17 @@ class MenuService:
 
         filtered_menu = []
         for mod in raw_modules:
-            # 解析 L1 角色白名单 — 通过 module_access → ModuleAccessConfig → role_groups
+            # L1：角色组，或模块上点名的额外准入用户。无关联配置 → 仅超管可见
             if mod.module_access:
-                role_codes = IdentityService.get_module_role_codes(mod.module_access.module_code)
+                cfg = IdentityService.get_module_config(mod.module_access.module_code)
+                role_codes = cfg['role_codes']
+                in_l1 = user.user_type_id in role_codes or user.pk in (
+                    cfg.get('allowed_user_ids') or [])
             else:
-                role_codes = []  # 无关联权限配置 → 仅超管可见
+                role_codes = []
+                in_l1 = False
 
-            # 超级用户绕过，否则 user_type_id 必须在 role_codes 中
-            if user.is_superuser or user.user_type_id in role_codes:
+            if user.is_superuser or in_l1:
                 processed_mod = cls._process_module(mod, role_codes, current_url_name, user)
                 if processed_mod:
                     filtered_menu.append(processed_mod)

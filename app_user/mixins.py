@@ -100,11 +100,9 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
             return True
         if not cls.module_code:
             return True
-        role_codes = IdentityService.get_module_role_codes(cls.module_code)
-        # 空 role_codes = 未配置 → 拒绝访问（与 has_permission() 保持一致）
-        if not role_codes:
-            return False
-        return user.user_type_id in role_codes
+        cfg = IdentityService.get_module_config(cls.module_code)
+        # 角色组与额外准入用户都空 = 未配置 → 拒绝（与 has_permission() 一致）
+        return cls._user_in_l1(user, cfg)
 
     @classmethod
     def user_can(cls, user, perm=None) -> bool:
@@ -119,9 +117,8 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
             return True
         if cls.module_code:
             cfg = IdentityService.get_module_config(cls.module_code)
-            role_codes = cfg['role_codes']
-            # L1: 角色白名单（空 = 未配置 → 拒绝，与 has_permission() 一致）
-            if not role_codes or user.user_type_id not in role_codes:
+            # L1: 角色白名单或额外准入用户（都空 = 未配置 → 拒绝）
+            if not cls._user_in_l1(user, cfg):
                 return False
             # L2: 用户等级
             if user.user_level < cfg['min_level']:
@@ -170,7 +167,7 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
         """返回模块权限配置 dict，首次调用后缓存在实例上。
 
         Returns:
-            {'role_codes': [...], 'min_level': int,
+            {'role_codes': [...], 'allowed_user_ids': [...], 'min_level': int,
              'enforce_dept_isolation': bool, 'enforce_group_isolation': bool,
              'l4_bypass_min_level': int|None, 'l5_bypass_min_level': int|None,
              'enforce_owner_isolation': bool,
@@ -185,6 +182,7 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
             else:
                 self._cached_config = {
                     'role_codes': self.identity_required,
+                    'allowed_user_ids': [],
                     'min_level': self.min_level_required,
                     'enforce_dept_isolation': self.enforce_dept_isolation,
                     'enforce_group_isolation': self.enforce_group_isolation,
@@ -229,17 +227,15 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
             return False
 
         cfg = self._resolve_config()
-        role_codes = cfg['role_codes']
 
-        # L1: 角色白名单
+        # L1: 角色白名单，或额外准入用户（只越过角色，L2/L3 照常）
         if self.module_code:
-            # 动态模块（DB 驱动）：role_codes 为空 = 未配置任何角色 → 拒绝所有非超管用户（修复 #3）
-            if not role_codes:
-                return False
-            if user.user_type_id not in role_codes:
+            # 动态模块（DB 驱动）：角色组与额外用户都空 → 拒绝所有非超管用户
+            if not self._user_in_l1(user, cfg):
                 return False
         else:
             # 静态模块（类属性回退）：role_codes 为空 = 无限制（兼容旧行为）
+            role_codes = cfg['role_codes']
             if role_codes and user.user_type_id not in role_codes:
                 return False
 
@@ -287,6 +283,20 @@ class UnifiedAccessMixin(PermissionRequiredMixin):
     #  隔离模式判定（唯一入口 —— 子类覆写 apply_isolation /
     #  check_object_permission 时必须先调它，不要各写一遍）
     # ══════════════════════════════════════════════════════════
+
+    @staticmethod
+    def _user_in_l1(user, cfg) -> bool:
+        """L1：角色在白名单，或用户在额外准入名单。两者都空 = 未配置，拒绝。
+
+        只回答「是不是这个模块的准入用户」，不看等级和权限码。
+        """
+        role_codes = cfg.get('role_codes') or []
+        allowed_ids = cfg.get('allowed_user_ids') or []
+        if user.user_type_id in role_codes:
+            return True
+        if user.pk in allowed_ids:
+            return True
+        return False
 
     def _has_bypass_role(self, cfg, user) -> bool:
         """user 是否命中 bypass_role_groups（跳过全部数据隔离）。"""

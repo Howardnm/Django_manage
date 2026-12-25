@@ -34,9 +34,10 @@ def invalidate_rbac_cache(sender, instance, **kwargs):
 @receiver(m2m_changed, sender=ModuleAccessConfig.role_groups.through)
 @receiver(m2m_changed, sender=ModuleAccessConfig.edit_role_groups.through)
 @receiver(m2m_changed, sender=ModuleAccessConfig.bypass_role_groups.through)
+@receiver(m2m_changed, sender=ModuleAccessConfig.allowed_users.through)
 @receiver(m2m_changed, sender=SidebarSubItem.role_groups.through)
 def invalidate_rbac_cache_m2m(sender, instance, action, **kwargs):
-    """RoleGroup.roles / ModuleAccessConfig 的三个角色组 / SidebarSubItem.role_groups 的 M2M 变更时清除缓存。
+    """RoleGroup.roles / ModuleAccessConfig 的角色组与额外准入用户 / SidebarSubItem.role_groups 的 M2M 变更时清除缓存。
 
     m2m_changed 对每次操作触发 pre/post 两轮，仅处理 post_* 实际生效的动作。
 
