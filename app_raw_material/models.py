@@ -310,6 +310,13 @@ class Plant(models.Model):
                             help_text="SAP 评估范围代码，如 3011")
     name = models.CharField("工厂名称", max_length=100, blank=True,
                             help_text="如：上海工厂、昆山工厂")
+    subsidiary = models.ForeignKey(
+        'app_user.Subsidiary', on_delete=models.SET_NULL,
+        null=True, blank=True, related_name='plants',
+        verbose_name="所属基地",
+        help_text="原材料搜索选择器按用户所属基地过滤时用。一个基地可挂多个工厂。"
+                  "留空则该工厂不参与过滤；基地下没有启用工厂时，该基地的人仍看全库。",
+    )
     is_active = models.BooleanField("启用", default=True)
     created_at = models.DateTimeField("录入时间", auto_now_add=True)
 

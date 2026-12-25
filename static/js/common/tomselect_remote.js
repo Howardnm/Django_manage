@@ -10,7 +10,11 @@
  *           data-api-url="/trial-production/api/search/"
  *           data-value-field="id"
  *           data-response-key="results"
+ *           data-plant-scope="subsidiary"
  *           placeholder="检索项目名称"></select>
+ *
+ * data-plant-scope="subsidiary" 时，下拉顶部可在「本基地 / 全部工厂」之间切换。
+ * 请求分别带 plant_scope=subsidiary 或 plant_scope=all。没有该属性的选择器不带这个参数。
  *
  * @param {Element} el      - 带 .remote-search 类的 <select> 元素
  * @param {Object}  [opts]  - 可选覆盖项：
@@ -41,6 +45,9 @@ function initRemoteTomSelect(el, opts) {
     var rankedSuggestions = opts.rankedSuggestions || null;
     var showMatchScore = !!opts.showMatchScore;
     var requestId = 0;
+    // 仅原材料下拉：默认只查用户所属基地的工厂，可切到全部。其他 data-model 不带这个属性。
+    var plantScope = el.getAttribute('data-plant-scope') === 'subsidiary';
+    var scopeMode = 'subsidiary';
 
     function foldText(value) {
         return String(value || '').replace(/[！-～]/g, function (ch) {
@@ -90,6 +97,62 @@ function initRemoteTomSelect(el, opts) {
         return query.indexOf('*') !== -1 || query.indexOf('?') !== -1;
     }
 
+    function paintPlantScopeBar(dropdown) {
+        if (!dropdown) return;
+        dropdown.querySelectorAll('.plant-scope-bar button').forEach(function (button) {
+            var active = button.getAttribute('data-scope') === scopeMode;
+            button.classList.toggle('btn-primary', active);
+            button.classList.toggle('btn-outline-secondary', !active);
+        });
+    }
+
+    function mountPlantScopeBar(self) {
+        var dropdown = self.dropdown;
+        if (!dropdown) return;
+        if (dropdown.querySelector('.plant-scope-bar')) {
+            paintPlantScopeBar(dropdown);
+            return;
+        }
+        var bar = document.createElement('div');
+        bar.className = 'plant-scope-bar d-flex gap-1 px-2 py-1 border-bottom';
+        bar.appendChild(scopeButton('本基地', 'subsidiary'));
+        bar.appendChild(scopeButton('全部工厂', 'all'));
+        dropdown.insertBefore(bar, self.dropdown_content);
+        paintPlantScopeBar(dropdown);
+
+        function scopeButton(label, mode) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn btn-sm';
+            button.textContent = label;
+            button.setAttribute('data-scope', mode);
+            // mousedown 先拦住，避免点按钮时 TomSelect 把下拉关掉。
+            button.addEventListener('mousedown', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+            });
+            button.addEventListener('click', function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (scopeMode === mode) return;
+                scopeMode = mode;
+                paintPlantScopeBar(dropdown);
+                // clearOptions 会把 lastQuery 清成 null。若之后用 lastQuery 去 load，
+                // 实际请求的是空关键词，只带回前 35 条，再被输入框里的字筛掉，下拉就空了。
+                var query = self.inputValue() || '';
+                self.clearOptions();
+                delete self.loadedSearches[query];
+                self.load(query);
+                // load 只把 loading 加一，转圈要等 refreshOptions 才会画进下拉。
+                // 不在这里刷一次的话，请求回来之前面板里还是上一批物料。
+                if (self.loading) {
+                    self.refreshOptions(true);
+                }
+            });
+            return button;
+        }
+    }
+
     // ── 构造 TomSelect 配置 ──
     var config = {
         valueField: valueField,
@@ -110,6 +173,7 @@ function initRemoteTomSelect(el, opts) {
             if (this.dropdown_content) {
                 this.dropdown_content.style.maxHeight = '22rem';
             }
+            if (plantScope) mountPlantScopeBar(this);
         },
         load: function (query, callback) {
             var self = this;
@@ -122,12 +186,18 @@ function initRemoteTomSelect(el, opts) {
                 return;
             }
             var current = ++requestId;
-            var url = apiUrl + '?model=' + modelType + '&q=' + encodeURIComponent(query);
+            var scopeQuery = '';
+            if (plantScope) {
+                scopeQuery = scopeMode === 'all' ? '&plant_scope=all' : '&plant_scope=subsidiary';
+            }
+            var url = apiUrl + '?model=' + modelType + '&q=' + encodeURIComponent(query) + scopeQuery;
             fetch(url)
                 .then(function (r) { return r.json(); })
                 .then(function (json) {
                     if (current !== requestId) {
-                        callback();
+                        // 仍要回调，否则 TomSelect 的 loading 计数不减、转圈不消失。
+                        // 传空数组，避免把上一批结果冲掉。
+                        callback([]);
                         return;
                     }
                     var rows = responseKey ? json[responseKey] : json;

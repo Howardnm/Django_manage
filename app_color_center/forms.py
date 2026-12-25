@@ -38,6 +38,7 @@ class ColorPowderBOMEntryForm(TablerFormMixin, forms.ModelForm):
             'raw_material': forms.Select(attrs={
                 'class': 'form-select remote-search',
                 'data-model': 'raw_material',
+                'data-plant-scope': 'subsidiary',
             }),
             'percentage': forms.NumberInput(attrs={
                 'class': 'form-control', 'step': 'any',

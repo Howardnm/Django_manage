@@ -265,6 +265,7 @@ document.addEventListener('DOMContentLoaded', function () {
             var select = document.createElement('select');
             select.className = 'form-select remote-search';
             select.setAttribute('data-model', 'raw_material');
+            select.setAttribute('data-plant-scope', 'subsidiary');
             materialCell.appendChild(select);
             row.appendChild(materialCell);
 

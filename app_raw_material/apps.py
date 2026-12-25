@@ -106,12 +106,38 @@ class AppRawMaterialConfig(AppConfig):
                 })
             return results
 
+        def _scope_raw_materials(user, qs, params):
+            """按用户所属基地收窄原材料下拉。不是权限闸门。
+
+            只在 plant_scope=subsidiary 时生效。缺省和 plant_scope=all 保持全库，
+            下拉里的「全部工厂」以及不传该参数的旧调用方都不受影响。
+            超管、没有基地、或该基地下没有启用工厂时也不收窄，避免映射没配完下拉变空。
+            没挂工厂的手工料始终保留。
+            """
+            if not user or user.is_superuser:
+                return qs
+            if params.get('plant_scope') != 'subsidiary':
+                return qs
+            subsidiary_id = getattr(user, 'subsidiary_id', None)
+            if not subsidiary_id:
+                return qs
+            from app_raw_material.models import Plant
+            plant_ids = list(Plant.objects.filter(
+                subsidiary_id=subsidiary_id, is_active=True,
+            ).values_list('pk', flat=True))
+            if not plant_ids:
+                return qs
+            return qs.filter(
+                Q(plants__in=plant_ids) | Q(plants__isnull=True)
+            ).distinct()
+
         register_autocomplete('raw_material',
             _build_raw_material_qs,
             lambda r: _format_raw_materials([r])[0],
             'raw_material_detail',
             access_filter=make_autocomplete_access_filter(RawMaterialPickerAccessMixin),
             bulk_formatter_fn=_format_raw_materials,
+            scope_fn=_scope_raw_materials,
         )
 
         # 注册附件配置

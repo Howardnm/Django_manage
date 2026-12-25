@@ -216,7 +216,11 @@ class FormulaBOMForm(_IsInvalidMixin, TablerFormMixin, forms.ModelForm):
         widgets = {
             'feeding_port': forms.Select(attrs={'class': 'form-select'}),
             'weighing_scale': forms.Select(attrs={'class': 'form-select'}),
-            'raw_material': forms.Select(attrs={'class': 'form-select remote-search', 'data-model': 'raw_material'}),
+            'raw_material': forms.Select(attrs={
+                'class': 'form-select remote-search',
+                'data-model': 'raw_material',
+                'data-plant-scope': 'subsidiary',
+            }),
             'percentage': forms.NumberInput(attrs={'step': '0.01'}),
             'alt_group': forms.TextInput(attrs={'maxlength': '2', 'class': 'form-control', 'placeholder': 'A'}),
             'alt_strategy': forms.Select(attrs={'class': 'form-select'}),

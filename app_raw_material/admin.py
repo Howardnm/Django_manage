@@ -63,9 +63,10 @@ class PriceAvgConfigAdmin(admin.ModelAdmin):
 
 @admin.register(Plant)
 class PlantAdmin(admin.ModelAdmin):
-    list_display = ('code', 'name', 'is_active', 'created_at')
+    list_display = ('code', 'name', 'subsidiary', 'is_active', 'created_at')
     search_fields = ('code', 'name')
-    list_filter = ('is_active',)
+    list_filter = ('is_active', 'subsidiary')
+    autocomplete_fields = ('subsidiary',)
 
 
 @admin.register(RawMaterialPriceRecord)

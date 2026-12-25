@@ -21,6 +21,8 @@ from django.utils import timezone
 
 from app_raw_material.models import (
     Plant, RawMaterial, RawMaterialPriceRecord, RawMaterialStockSnapshot, RawMaterialType)
+from app_user.models import ModuleAccessConfig, RoleGroup, Subsidiary, UserRole
+from app_user.services.identity_service import IdentityService
 
 User = get_user_model()
 
@@ -212,3 +214,96 @@ class RawMaterialAutocompleteTests(TestCase):
         self.assertEqual(
             len(many_candidates), len(one_candidate),
             '5 条候选比 1 条候选多打了查询 —— 价格没有批量装载')
+
+
+class RawMaterialPlantScopeTests(TestCase):
+    """原材料下拉按用户所属基地收窄。不是权限闸门：不传 plant_scope 仍是全库。"""
+
+    def setUp(self):
+        self.category = RawMaterialType.objects.create(name='树脂')
+        self.base = Subsidiary.objects.create(name='上海基地', code='SH')
+        self.other_base = Subsidiary.objects.create(name='昆山基地', code='KS')
+        self.plant = Plant.objects.create(code='3011', name='上海工厂', subsidiary=self.base)
+        self.other_plant = Plant.objects.create(code='3020', name='昆山工厂', subsidiary=self.other_base)
+
+        self.own = self._material('本基地', 'RM-OWN', self.plant)
+        self.other = self._material('其他基地', 'RM-OTHER', self.other_plant)
+        self.both = self._material('两地都有', 'RM-BOTH', self.plant, self.other_plant)
+        self.unassigned = self._material('未挂工厂', 'RM-NONE')
+
+        role = UserRole.objects.create(code='ENGINEER', name='研发工程师')
+        group = RoleGroup.objects.create(code='picker_team', name='选择器')
+        group.roles.add(role)
+        cfg = ModuleAccessConfig.objects.create(
+            module_code='raw_material_picker', module_name='原材料搜索选择器',
+            enforce_dept_isolation=False, enforce_group_isolation=False,
+        )
+        cfg.role_groups.add(group)
+        IdentityService.invalidate_cache()
+
+        self.user = User.objects.create_user(
+            username='scoped', email='scoped@test.local', password='x')
+        self.user.user_type = role
+        self.user.subsidiary = self.base
+        self.user.save()
+
+        self.no_base = User.objects.create_user(
+            username='nobase', email='nobase@test.local', password='x')
+        self.no_base.user_type = role
+        self.no_base.save()
+
+        self.admin = User.objects.create_superuser(
+            username='scope_admin', email='scope-admin@test.local', password='x')
+        self.admin.subsidiary = self.base
+        self.admin.save()
+
+    def _material(self, name, code, *plants):
+        material = RawMaterial.objects.create(
+            name=name, warehouse_code=code, category=self.category)
+        if plants:
+            material.plants.add(*plants)
+        return material
+
+    def _ids(self, user, **params):
+        self.client.force_login(user)
+        params.setdefault('model', 'raw_material')
+        params.setdefault('q', 'RM-')
+        resp = self.client.get(reverse('material_api_search'), params)
+        self.assertEqual(resp.status_code, 200)
+        return sorted(row['value'] for row in resp.json())
+
+    def _all(self):
+        return sorted([self.own.pk, self.other.pk, self.both.pk, self.unassigned.pk])
+
+    def _own_side(self):
+        return sorted([self.own.pk, self.both.pk, self.unassigned.pk])
+
+    def test_subsidiary_scope_hides_other_base(self):
+        self.assertEqual(
+            self._ids(self.user, plant_scope='subsidiary'), self._own_side())
+
+    def test_all_and_missing_param_keep_the_full_list(self):
+        self.assertEqual(self._ids(self.user, plant_scope='all'), self._all())
+        self.assertEqual(self._ids(self.user), self._all())
+
+    def test_user_without_subsidiary_sees_everything(self):
+        self.assertEqual(
+            self._ids(self.no_base, plant_scope='subsidiary'), self._all())
+
+    def test_unmapped_subsidiary_sees_everything(self):
+        """基地下还没有启用工厂时不收窄，避免映射没配完下拉变空。"""
+        bare = Subsidiary.objects.create(name='未映射基地', code='NONE')
+        self.user.subsidiary = bare
+        self.user.save()
+        self.assertEqual(
+            self._ids(self.user, plant_scope='subsidiary'), self._all())
+
+    def test_inactive_plant_does_not_count_as_mapped(self):
+        self.plant.is_active = False
+        self.plant.save()
+        self.assertEqual(
+            self._ids(self.user, plant_scope='subsidiary'), self._all())
+
+    def test_superuser_is_not_scoped(self):
+        self.assertEqual(
+            self._ids(self.admin, plant_scope='subsidiary'), self._all())

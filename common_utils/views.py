@@ -81,6 +81,12 @@ class MaterialAutocompleteView(LoginRequiredMixin, View):
         if filter_fn:
             qs = filter_fn(qs, request.GET)
 
+        # 请求级收窄（如原材料按用户基地）。在权限过滤之前，且不进 access_filter，
+        # 以免配方粘贴等复用 access_filter 的路径被一起收窄。
+        scope_fn = entry.get('scope_fn')
+        if scope_fn:
+            qs = scope_fn(request.user, qs, request.GET)
+
         # 应用权限过滤（L1 角色检查 / L4 部门隔离 / L5 工作组隔离）
         access_filter = entry.get('access_filter')
         if access_filter:

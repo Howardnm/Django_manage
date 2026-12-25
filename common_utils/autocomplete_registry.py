@@ -22,7 +22,8 @@ _registry = {}
 
 
 def register_autocomplete(model_key, builder_fn, formatter_fn, detail_url_name=None,
-                          access_filter=None, filter_fn=None, bulk_formatter_fn=None):
+                          access_filter=None, filter_fn=None, bulk_formatter_fn=None,
+                          scope_fn=None):
     """
     注册一个模型类型的自动补全处理器。
 
@@ -46,6 +47,10 @@ def register_autocomplete(model_key, builder_fn, formatter_fn, detail_url_name=N
                            自动补全每敲一次键都会打接口，逐条格式化会变成 N+1。
                            提供后两种响应模式都走它；formatter_fn 仍是必填项，
                            可写成 `lambda x: bulk_fn([x])[0]` 保持两者一致。
+        scope_fn: 可选的请求级收窄 (user, queryset, params) -> queryset。
+                  只由 MaterialAutocompleteView 调用，不进 access_filter，
+                  因此复用 access_filter 的调用方（如配方粘贴按编码匹配）不受影响。
+                  这不是权限闸门：调用方不传对应参数时必须保持原 queryset。
 
     用法（多字段筛选）:
         def _filter_my_model(qs, params):
@@ -62,6 +67,7 @@ def register_autocomplete(model_key, builder_fn, formatter_fn, detail_url_name=N
         'detail_url': detail_url_name,
         'access_filter': access_filter,
         'filter_fn': filter_fn,
+        'scope_fn': scope_fn,
     }
 
 
