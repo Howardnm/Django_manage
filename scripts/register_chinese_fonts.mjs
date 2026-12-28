@@ -22,6 +22,13 @@ const EXTRACT_PY = String.raw`
 import json, os, re, sys, traceback
 from fontTools.ttLib import TTCollection, TTFont
 
+DROP_TABLES = ["hdmx", "LTSH", "VDMX", "kern", "MERG", "meta", "GDEF", "GPOS"]
+
+def strip_tables(font):
+    for tag in DROP_TABLES:
+        if tag in font:
+            del font[tag]
+
 LANGS = {1033, 2052, 1028}
 CN = re.compile(
     r"[\u4e00-\u9fff]|simsun|nsimsun|yahei|jhenghei|fangsong|kaiti|simhei|dengxian|mingliu|pmingliu|"
@@ -183,6 +190,7 @@ def main():
             next_id += 1
             out = os.path.join(out_dir, file_id + ".ttf")
             font = TTFont(face["path"], recalcBBoxes=False, recalcTimestamp=False)
+            strip_tables(font)
             font.save(out)
             font.close()
             faces_out.append({"id": file_id, "path": out, "key": key})
