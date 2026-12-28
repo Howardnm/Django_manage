@@ -47,7 +47,7 @@
                 {% for standard in standards %}
                 <tr>
                     <td><a href="{% url 'quality_standard_detail' standard.material_id standard.pk %}" class="fw-bold text-primary">{{ standard.get_standard_type_display }}</a></td>
-                    <td class="fw-bold">{{ standard.customer|default:"—" }}</td>
+                    <td class="fw-bold">{% if standard.customer %}{{ standard.customer.company_name }}{% else %}—{% endif %}</td>
                     <td class="fw-bold">{{ standard.k3_display }}</td>
                     <td class="fw-bold">{{ standard.category_display }}</td>
                     <td class="fw-bold">{{ standard.technical_code_display }}</td>
