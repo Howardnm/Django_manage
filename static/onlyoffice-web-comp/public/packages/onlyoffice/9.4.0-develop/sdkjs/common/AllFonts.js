@@ -1232,10 +1232,15 @@ window["__custom_font_registry__"] = {
         fileIndexes[fileId] = index;
       }
     }
-    for (var id in registry) {
-      if (!Object.prototype.hasOwnProperty.call(registry, id) || fileIndexes[id] === undefined) {
-        return false;
+    function regularFileId(name) {
+      var infos = window.__fonts_infos || [];
+      var files = window.__fonts_files || [];
+      for (var infoIndex = 0; infoIndex < infos.length; infoIndex++) {
+        if (infos[infoIndex][0] === name && infos[infoIndex][1] >= 0) {
+          return files[infos[infoIndex][1]];
+        }
       }
+      return "";
     }
 
     var aliasesToId = {};
@@ -1243,7 +1248,11 @@ window["__custom_font_registry__"] = {
       if (!Object.prototype.hasOwnProperty.call(registry, customId)) continue;
       var aliases = onlyOfficeRegistryNames(registry[customId]);
       for (var aliasIndex = 0; aliasIndex < aliases.length; aliasIndex++) {
-        aliasesToId[aliases[aliasIndex]] = customId;
+        var alias = aliases[aliasIndex];
+        var regularId = regularFileId(alias);
+        if (regularId && fileIndexes[regularId] !== undefined) {
+          aliasesToId[alias] = regularId;
+        }
       }
     }
 
@@ -1284,6 +1293,8 @@ window["__custom_font_registry__"] = {
       resolved.tua = fileIndex;
       resolved.WE = fileIndex;
       resolved.sua = fileIndex;
+      resolved.aP = name;
+      resolved.Rma = name;
       return resolved;
     };
     resolver.__CUSTOM_FONT_REGISTRY_RESOLVER_PATCHED__ = true;
