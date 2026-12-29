@@ -180,8 +180,8 @@ class ProductionOrder(models.Model):
     # ---- Status check properties ----
     @property
     def can_start_workflow(self):
-        """DRAFT 状态才可发起审批"""
-        return self.status == self.Status.DRAFT
+        """草稿，或取消流程留下的已取消工单，才可发起审批"""
+        return self.status in (self.Status.DRAFT, self.Status.CANCELED)
 
     @property
     def can_accept(self):

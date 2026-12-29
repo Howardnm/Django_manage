@@ -49,16 +49,19 @@
                     <i class="ti ti-printer me-1"></i>打印工单
                 </a>
 
+                {% if order.status == 'DRAFT' or order.status == 'CANCELED' %}
                 {% if order.status == 'DRAFT' %}
                 <a href="{% url 'trial_order_edit' order.pk %}" class="btn btn-outline-primary">
                     <i class="ti ti-edit me-1"></i>编辑草稿
                 </a>
+                {% endif %}
                 <form method="post" action="{% url 'trial_order_start_workflow' order.pk %}" class="d-inline">
                     {% csrf_token %}
                     <button type="submit" class="btn btn-primary">
                         <i class="ti ti-send me-1"></i>提交审批
                     </button>
                 </form>
+                {% if order.status == 'DRAFT' %}
                 <form method="post" action="{% url 'trial_order_delete' order.pk %}" class="d-inline"
                       onsubmit="return confirm('确定要删除草稿工单 {{ order.code }} 吗？此操作不可撤销。')">
                     {% csrf_token %}
@@ -66,6 +69,7 @@
                         <i class="ti ti-trash me-1"></i>删除草稿
                     </button>
                 </form>
+                {% endif %}
                 {% endif %}
 
                 {% if order.workflow_instance %}

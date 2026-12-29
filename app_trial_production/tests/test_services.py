@@ -1,5 +1,6 @@
 """ProductionOrderService tests."""
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import TestCase
 from django.contrib.auth import get_user_model
@@ -8,6 +9,8 @@ from app_formula.models import LabFormula
 from app_material.models import MaterialType, MetricCategory, TestConfig
 from app_trial_production.models import ExtrusionTask, ProductionOrder, ProductionOrderFormulaDetail
 from app_trial_production.services import ExtrusionTaskService, ProductionOrderService
+from app_trial_production.workflow_handlers import handle_production_order_callback
+from app_workflow.models import WorkflowDefinition, WorkflowInstance
 
 User = get_user_model()
 
@@ -52,6 +55,108 @@ class StateMachineTransitionTests(TestCase):
         StateMachine.transition(order, ProductionOrder.Status.COMPLETED)
         order.refresh_from_db()
         self.assertIsNotNone(order.completed_at)
+
+
+class StartWorkflowResubmitTests(TestCase):
+    """驳回或取消后再次提交，沿用原流程实例。"""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='resubmit_user', email='resubmit@trial.dev', password='test')
+        self.definition = WorkflowDefinition.objects.create(
+            name='试产审批', bpmn_xml='<xml/>', created_by=self.user)
+        self.order = ProductionOrder.objects.create(
+            code='TP-RESUBMIT', creator=self.user)
+
+    def _attach_instance(self, status):
+        instance = WorkflowInstance.objects.create(
+            definition=self.definition,
+            status=status,
+            started_by=self.user,
+            callback_config={
+                'handler': 'app_trial_production.workflow_handlers.handle_production_order_callback',
+                'args': {'order_pk': self.order.pk},
+            },
+        )
+        self.order.workflow_instance = instance
+        self.order.save(update_fields=['workflow_instance'])
+        return instance
+
+    @patch('app_workflow.services.WorkflowService.restart')
+    @patch('app_workflow.services.WorkflowService.start')
+    def test_rejected_draft_restarts_same_instance(self, start, restart):
+        """驳回后的草稿再次提交，重启原实例，不新建。"""
+        instance = self._attach_instance('REJECTED')
+
+        result = ProductionOrderService.start_workflow(
+            self.order, self.definition, self.user)
+
+        start.assert_not_called()
+        restart.assert_called_once()
+        self.assertIs(restart.call_args.kwargs['instance'], instance)
+        self.assertEqual(result.pk, instance.pk)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, ProductionOrder.Status.WORKFLOW_RUNNING)
+        self.assertEqual(self.order.workflow_instance_id, instance.pk)
+
+    @patch('app_workflow.services.WorkflowService.restart')
+    @patch('app_workflow.services.WorkflowService.start')
+    def test_canceled_instance_restarts_same_instance(self, start, restart):
+        """取消后的实例再次提交，同样重启原实例。"""
+        instance = self._attach_instance('CANCELED')
+
+        ProductionOrderService.start_workflow(self.order, self.definition, self.user)
+
+        start.assert_not_called()
+        restart.assert_called_once()
+        self.assertIs(restart.call_args.kwargs['instance'], instance)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, ProductionOrder.Status.WORKFLOW_RUNNING)
+
+    @patch('app_workflow.services.WorkflowService.start')
+    def test_first_submit_starts_new_instance(self, start):
+        """首次提交没有实例，走新建。"""
+        created = WorkflowInstance.objects.create(
+            definition=self.definition, status='RUNNING', started_by=self.user)
+        start.return_value = created
+
+        result = ProductionOrderService.start_workflow(
+            self.order, self.definition, self.user)
+
+        start.assert_called_once()
+        self.assertEqual(result.pk, created.pk)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.workflow_instance_id, created.pk)
+        self.assertEqual(self.order.status, ProductionOrder.Status.WORKFLOW_RUNNING)
+
+    @patch('app_workflow.services.WorkflowService.restart')
+    def test_running_instance_cannot_be_submitted_again(self, restart):
+        """流程仍在进行时再次提交，抛异常，工单状态不变。"""
+        self._attach_instance('RUNNING')
+
+        with self.assertRaises(InvalidStateTransition):
+            ProductionOrderService.start_workflow(
+                self.order, self.definition, self.user)
+
+        restart.assert_not_called()
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, ProductionOrder.Status.DRAFT)
+
+    def test_cancel_callback_returns_order_to_draft(self):
+        """取消回调把流程中的工单改回草稿，不写成已取消。"""
+        StateMachine.transition(self.order, ProductionOrder.Status.WORKFLOW_RUNNING)
+
+        handle_production_order_callback(
+            instance=None, target_status='CANCELED', order_pk=self.order.pk)
+
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, ProductionOrder.Status.DRAFT)
+
+    def test_canceled_order_can_start_workflow(self):
+        """历史已取消工单仍可重新提交。"""
+        self.order.status = ProductionOrder.Status.CANCELED
+        self.order.save(update_fields=['status'])
+        self.assertTrue(self.order.can_start_workflow)
 
 
 class RecordActualQuantityTests(TestCase):

@@ -4,7 +4,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum
 
-from common_utils.state_machine import StateMachine
+from common_utils.state_machine import InvalidStateTransition, StateMachine
 from app_trial_production.models import ProductionOrder
 
 logger = logging.getLogger(__name__)
@@ -115,37 +115,49 @@ class ProductionOrderService:
         return order
 
     @staticmethod
-    @transaction.atomic
-    def start_workflow(order, definition, user):
-        """为工单启动 BPMN 审批流程"""
-        from app_workflow.services import WorkflowService
-
-        if order.workflow_instance:
-            logger.warning(f"Order {order.code} already has a workflow instance")
-            return None
-
+    def _workflow_context(order):
         has_color_matching = order.formula_details.filter(
             needs_color_matching=True).exists()
-        context_data = {
+        return {
             'needs_color_matching': has_color_matching,
             'order_code': order.code,
         }
 
-        callback_config = {
-            'handler': 'app_trial_production.workflow_handlers.handle_production_order_callback',
-            'args': {'order_pk': order.pk},
-        }
+    @staticmethod
+    @transaction.atomic
+    def start_workflow(order, definition, user):
+        """为工单启动 BPMN 审批流程。
 
-        instance = WorkflowService.start(
-            definition=definition,
-            started_by=user,
-            related_object=order,
-            context_data=context_data,
-            callback_config=callback_config,
-        )
+        驳回或取消后工单仍挂着原流程实例。再次提交时重启该实例，
+        保留历史审批记录，而不是新建一条。
+        """
+        from app_workflow.services import WorkflowService
 
-        order.workflow_instance = instance
-        order.save(update_fields=['workflow_instance'])
+        context_data = ProductionOrderService._workflow_context(order)
+        instance = order.workflow_instance
+
+        if instance is None:
+            instance = WorkflowService.start(
+                definition=definition,
+                started_by=user,
+                related_object=order,
+                context_data=context_data,
+                callback_config={
+                    'handler': 'app_trial_production.workflow_handlers.handle_production_order_callback',
+                    'args': {'order_pk': order.pk},
+                },
+            )
+            order.workflow_instance = instance
+            order.save(update_fields=['workflow_instance'])
+        elif instance.status in ('REJECTED', 'CANCELED'):
+            WorkflowService.restart(
+                instance=instance,
+                started_by=user,
+                context_data=context_data,
+            )
+        else:
+            raise InvalidStateTransition(order, order.status, 'WORKFLOW_RUNNING')
+
         StateMachine.transition(order, 'WORKFLOW_RUNNING', user)
         return instance
 

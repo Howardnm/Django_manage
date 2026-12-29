@@ -48,6 +48,8 @@ class AppTrialProductionConfig(AppConfig):
         StateMachine.register(ProductionOrder, {
             'DRAFT': ['WORKFLOW_RUNNING', 'CANCELED'],
             'WORKFLOW_RUNNING': ['ACCEPTED', 'DRAFT', 'CANCELED'],
+            # 旧数据：取消流程曾把工单写成 CANCELED。允许直接重新提交。
+            'CANCELED': ['WORKFLOW_RUNNING'],
             'ACCEPTED': ['EXTRUDING', 'INJECTION_MOLDING', 'TESTING', 'COMPLETED'],
             'EXTRUDING': ['INJECTION_MOLDING', 'TESTING', 'COMPLETED'],
             'INJECTION_MOLDING': ['TESTING', 'COMPLETED'],
