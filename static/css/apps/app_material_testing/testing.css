@@ -39,7 +39,9 @@
     min-width: 16rem;
 }
 .matrix-table .version-col {
-    min-width: 160px;
+    width: 140px;
+    min-width: 140px;
+    max-width: 140px;
 }
 .matrix-table .matrix-op {
     width: 3rem;
