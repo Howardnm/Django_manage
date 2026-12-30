@@ -184,8 +184,115 @@ class TestingTaskStatusMachineTests(TestCase):
         self.assertEqual(self.task.status, TestingTask.Status.IN_PROGRESS)
         # 已有结果被写入配方库
         self.assertEqual(
-            FormulaTestResult.objects.get(formula=self.f1, test_config=self.tc1).value,
+            FormulaTestResult.objects.get(
+                formula=self.f1, test_config=self.tc1, production_order=self.order,
+            ).value,
             Decimal('10.500'))
+
+    def test_writeback_includes_test_item_added_after_task_created(self):
+        """任务上后加的测试项，有值时同样写入配方结果。"""
+        extra = TestConfig.objects.create(
+            category=self.cat, name='弯曲模量', standard='ISO 178',
+            data_type='NUMBER', unit='MPa', order=3)
+        self.task.test_items.add(extra)
+        TestingTaskService.fill_results(self.task, [
+            self._mat(extra, self.f1, '1.25'),
+        ], self.user)
+        written = TestingTaskService.write_back_results(self.task)
+        self.assertEqual(written, 1)
+        self.assertEqual(
+            FormulaTestResult.objects.get(
+                formula=self.f1, test_config=extra, production_order=self.order,
+            ).value,
+            Decimal('1.250'))
+
+    def test_writeback_fills_manual_mean_when_formula_has_none(self):
+        """没有手动测试结果时，回写同时写入各工单结果的均值，且之后不再刷新。"""
+        other = ProductionOrder.objects.create(
+            creator=self.user, code='PO-TEST-001B', trial_code='TRIAL-001',
+            status=ProductionOrder.Status.EXTRUDING, project=self.project)
+        FormulaTestResult.objects.create(
+            formula=self.f1, test_config=self.tc1, production_order=other,
+            value=Decimal('20.500'))
+        TestingTaskService.fill_results(self.task, [
+            self._mat(self.tc1, self.f1, '10.5'),
+            self._mat(self.tc1, self.f2, '10.5'),
+        ], self.user)
+        TestingTaskService.write_back_results(self.task)
+
+        single = FormulaTestResult.objects.get(
+            formula=self.f2, test_config=self.tc1, production_order__isnull=True)
+        self.assertEqual(single.value, Decimal('10.500'))
+        self.assertEqual(single.remark, '')
+        self.assertIsNone(single.test_date)
+
+        averaged = FormulaTestResult.objects.get(
+            formula=self.f1, test_config=self.tc1, production_order__isnull=True)
+        self.assertEqual(averaged.value, Decimal('15.500'))
+
+        TestingTaskService.fill_results(self.task, [
+            self._mat(self.tc1, self.f1, '30.0'),
+        ], self.user)
+        TestingTaskService.write_back_results(self.task)
+        averaged.refresh_from_db()
+        self.assertEqual(averaged.value, Decimal('15.500'))
+        self.assertEqual(
+            FormulaTestResult.objects.get(
+                formula=self.f1, test_config=self.tc1, production_order=self.order,
+            ).value,
+            Decimal('30.000'))
+
+    def test_writeback_skips_mean_when_manual_exists(self):
+        FormulaTestResult.objects.create(
+            formula=self.f1, test_config=self.tc2, production_order=None,
+            value=Decimal('1.000'), value_text='keep')
+        TestingTaskService.fill_results(self.task, [
+            self._mat(self.tc1, self.f1, '10.5'),
+        ], self.user)
+        TestingTaskService.write_back_results(self.task)
+        self.assertFalse(FormulaTestResult.objects.filter(
+            formula=self.f1, test_config=self.tc1, production_order__isnull=True,
+        ).exists())
+        kept = FormulaTestResult.objects.get(
+            formula=self.f1, test_config=self.tc2, production_order__isnull=True)
+        self.assertEqual(kept.value, Decimal('1.000'))
+        self.assertEqual(kept.value_text, 'keep')
+
+    def test_writeback_manual_mean_uses_text_mode(self):
+        text = TestConfig.objects.create(
+            category=self.cat, name='阻燃', standard='UL94',
+            data_type='TEXT', order=4)
+        self.task.test_items.add(text)
+        for code, label in (('PO-MODE-A', 'V-0'), ('PO-MODE-B', 'V-0')):
+            order = ProductionOrder.objects.create(
+                creator=self.user, code=code, trial_code='TRIAL-001',
+                status=ProductionOrder.Status.EXTRUDING, project=self.project)
+            FormulaTestResult.objects.create(
+                formula=self.f1, test_config=text, production_order=order,
+                value_text=label)
+        TestingTaskService.fill_results(self.task, [{
+            'test_config_id': text.pk,
+            'formula_id': self.f1.pk,
+            'value': None,
+            'value_text': 'V-1',
+            'test_date': None,
+            'remark': '',
+        }], self.user)
+        TestingTaskService.write_back_results(self.task)
+        manual = FormulaTestResult.objects.get(
+            formula=self.f1, test_config=text, production_order__isnull=True)
+        self.assertEqual(manual.value_text, 'V-0')
+        self.assertIsNone(manual.value)
+
+    def test_manual_mean_skips_order_results_without_a_value(self):
+        FormulaTestResult.objects.create(
+            formula=self.f1, test_config=self.tc1, production_order=self.order,
+            value=None, value_text='')
+        from app_formula.services.test_result_service import write_manual_means_if_empty
+        self.assertEqual(write_manual_means_if_empty([self.f1.pk]), 0)
+        self.assertFalse(FormulaTestResult.objects.filter(
+            formula=self.f1, test_config=self.tc1, production_order__isnull=True,
+        ).exists())
 
     def test_writeback_incomplete_can_repeat_and_overwrite(self):
         TestingTaskService.fill_results(self.task, [
@@ -200,7 +307,9 @@ class TestingTaskStatusMachineTests(TestCase):
         TestingTaskService.write_back_results(self.task)
 
         self.assertEqual(
-            FormulaTestResult.objects.get(formula=self.f1, test_config=self.tc1).value,
+            FormulaTestResult.objects.get(
+                formula=self.f1, test_config=self.tc1, production_order=self.order,
+            ).value,
             Decimal('20.000'))
         self.task.refresh_from_db()
         self.assertEqual(self.task.status, TestingTask.Status.IN_PROGRESS)
@@ -241,7 +350,9 @@ class TestingTaskStatusMachineTests(TestCase):
         self.assertEqual(self.task.status, TestingTask.Status.RESULTS_WRITTEN_BACK)
         # 已填结果被覆盖回写
         self.assertEqual(
-            FormulaTestResult.objects.get(formula=self.f1, test_config=self.tc1).value,
+            FormulaTestResult.objects.get(
+                formula=self.f1, test_config=self.tc1, production_order=self.order,
+            ).value,
             Decimal('10.500'))
 
     def test_force_complete_from_pending(self):
@@ -393,3 +504,73 @@ class ForceCompleteViewTests(TestCase):
             reverse('material_testing:force_complete', args=[1]),
             '/material-testing/1/force-complete/',
         )
+
+
+class FillResultsAddItemTests(TestCase):
+    """录入页新增测试项：写入任务和工单，失败时行还在。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username='fill-admin', email='fill-admin@test.local', password='x')
+        creator = _make_user('fill-creator')
+        self.mt = MaterialType.objects.create(name='PA66-fill')
+        self.cat = MetricCategory.objects.create(name='力学-fill', order=1)
+        self.tc = TestConfig.objects.create(
+            category=self.cat, name='拉伸强度', standard='ISO 527',
+            data_type='NUMBER', unit='MPa', order=1)
+        self.extra = TestConfig.objects.create(
+            category=self.cat, name='弯曲强度', standard='ISO 178',
+            data_type='NUMBER', unit='MPa', order=2)
+        mgr = _make_user('fill-mgr')
+        self.project = Project.objects.create(name='项目Fill', manager=mgr)
+        self.node = ProjectNode.objects.create(
+            project=self.project, stage='RND', round=1, order=0, status='DOING')
+        self.formula = LabFormula.objects.create(
+            code='TRIAL-FILL', name='配方', material_type=self.mt,
+            project=self.project, project_node=self.node, creator=creator, version=1)
+        self.order = ProductionOrder.objects.create(
+            creator=creator, code='PO-FILL', trial_code='TRIAL-FILL',
+            status=ProductionOrder.Status.EXTRUDING, project=self.project)
+        self.order.test_items.add(self.tc)
+        self.task = TestingTask.objects.create(
+            production_order=self.order, status=TestingTask.Status.PENDING)
+        self.task.test_items.set([self.tc])
+        self.client.force_login(self.admin)
+        self.url = reverse('material_testing:fill', args=[self.task.pk])
+
+    def test_save_adds_item_to_task_and_order(self):
+        resp = self.client.post(self.url, {
+            'added_test_config': str(self.extra.pk),
+            f'value_{self.extra.pk}_{self.formula.pk}': '8.5',
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(self.extra, self.task.test_items.all())
+        self.assertIn(self.tc, self.task.test_items.all())
+        self.assertIn(self.extra, self.order.test_items.all())
+        self.assertIn(self.tc, self.order.test_items.all())
+        saved = TrialTestResult.objects.get(
+            testing_task=self.task, test_config=self.extra, formula=self.formula)
+        self.assertEqual(saved.value, Decimal('8.500'))
+
+    def test_duplicate_item_stays_on_page(self):
+        resp = self.client.post(self.url, {'added_test_config': str(self.tc.pk)})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, '已在当前任务中')
+        self.assertContains(resp, f'name="added_test_config" value="{self.tc.pk}"')
+        self.assertEqual(self.task.test_items.count(), 1)
+
+    def test_unknown_id_keeps_row_and_does_not_save(self):
+        resp = self.client.post(self.url, {'added_test_config': '999999'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'name="added_test_config" value="999999"')
+        self.assertEqual(list(self.task.test_items.all()), [self.tc])
+        self.assertEqual(list(self.order.test_items.all()), [self.tc])
+
+    def test_written_back_hides_add_button_and_rejects_post(self):
+        self.task.status = TestingTask.Status.RESULTS_WRITTEN_BACK
+        self.task.save(update_fields=['status'])
+        page = self.client.get(self.url)
+        self.assertNotContains(page, 'id="add-test-item"')
+        resp = self.client.post(self.url, {'added_test_config': str(self.extra.pk)})
+        self.assertEqual(resp.status_code, 302)
+        self.assertNotIn(self.extra, self.task.test_items.all())

@@ -100,6 +100,7 @@ class TestingTaskService:
         from app_formula.models import FormulaTestResult
 
         written = 0
+        written_formula_ids = set()
         for trial_result in task.test_results.all():
             if (trial_result.value is not None or trial_result.value_text) and trial_result.formula:
                 existing = FormulaTestResult.objects.filter(
@@ -132,6 +133,12 @@ class TestingTaskService:
                 trial_result.is_written_back = True
                 trial_result.save(update_fields=['is_written_back'])
                 written += 1
+                written_formula_ids.add(trial_result.formula_id)
+        if written_formula_ids:
+            # 配方还没有手动测试结果时，顺手把工单结果的均值写入配方。
+            # 已有手动记录的配方在服务里整份跳过。
+            from app_formula.services.test_result_service import write_manual_means_if_empty
+            write_manual_means_if_empty(written_formula_ids)
         return written
 
     @staticmethod

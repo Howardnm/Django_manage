@@ -33,6 +33,64 @@ class TestResultMatrixForm(TablerFormMixin, forms.Form):
             ).values_list('pk', flat=True)
         )
 
+    def _posted_list(self, key):
+        """兼容 QueryDict 与测试里传入的普通 dict。"""
+        if hasattr(self.data, 'getlist'):
+            return self.data.getlist(key)
+        raw = self.data.get(key)
+        if raw in (None, ''):
+            return []
+        if isinstance(raw, (list, tuple)):
+            return list(raw)
+        return [raw]
+
+    def _collect_added(self, errors):
+        """本次新加的测试项。合法的并入可填范围，非法的记入 errors。
+
+        返回可以挂到任务上的 id，顺序与提交一致。格子全空也要返回，
+        这样只选了项目、还没填值时，保存后下一页仍能看到这一行。
+        """
+        from app_material.models import TestConfig
+
+        added = []
+        seen = set()
+        raw_ids = []
+        self._rejected_added_ids = set()
+        for raw in self._posted_list('added_test_config'):
+            if raw in (None, ''):
+                continue
+            try:
+                tc_id = int(raw)
+            except (TypeError, ValueError):
+                errors.append(ValidationError(f'测试项目 ID={raw} 无效'))
+                continue
+            if tc_id in seen:
+                self._rejected_added_ids.add(tc_id)
+                errors.append(ValidationError(f'测试项目 ID={tc_id} 重复添加'))
+                continue
+            seen.add(tc_id)
+            raw_ids.append(tc_id)
+
+        found = {
+            tc.pk: tc
+            for tc in TestConfig.objects.filter(pk__in=raw_ids)
+        }
+        for tc_id in raw_ids:
+            tc = found.get(tc_id)
+            if tc is None:
+                self._rejected_added_ids.add(tc_id)
+                errors.append(ValidationError(f'测试项目 ID={tc_id} 不存在'))
+                continue
+            if tc_id in self._valid_test_item_ids:
+                self._rejected_added_ids.add(tc_id)
+                errors.append(ValidationError(
+                    f'测试项目「{tc.name}」已在当前测试任务中'))
+                continue
+            self._test_configs[tc_id] = tc
+            self._valid_test_item_ids.add(tc_id)
+            added.append(tc_id)
+        return added
+
     def _parse_cell_key(self, key):
         """解析 POST 字段名，提取 (tc_id, f_id, field_type)。
 
@@ -68,9 +126,12 @@ class TestResultMatrixForm(TablerFormMixin, forms.Form):
         if not self.testing_task:
             raise ValidationError('缺少关联测试任务')
 
+        # 先收下新测试项，后面的单元格才认这些 id
+        errors = []
+        added_ids = self._collect_added(errors)
+
         # 按 (tc_id, f_id) 聚合单元格数据
         cells = {}
-        errors = []
 
         for key in self.data:
             tc_id, f_id, field_type = self._parse_cell_key(key)
@@ -78,8 +139,10 @@ class TestResultMatrixForm(TablerFormMixin, forms.Form):
                 continue
 
             if tc_id not in self._valid_test_item_ids:
-                errors.append(ValidationError(
-                    f'测试项目 ID={tc_id} 不属于当前测试任务'))
+                # 新加列表里已经报过的 id，不再重复说「不属于」
+                if tc_id not in getattr(self, '_rejected_added_ids', ()):
+                    errors.append(ValidationError(
+                        f'测试项目 ID={tc_id} 不属于当前测试任务'))
                 continue
             if f_id not in self._valid_formula_ids:
                 errors.append(ValidationError(
@@ -135,4 +198,5 @@ class TestResultMatrixForm(TablerFormMixin, forms.Form):
             raise ValidationError(errors)
 
         cleaned['results_matrix'] = results
+        cleaned['added_test_config_ids'] = added_ids
         return cleaned

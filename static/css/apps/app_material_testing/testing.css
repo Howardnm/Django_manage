@@ -13,7 +13,20 @@
 /* ── testing/fill_results.html ── */
 .result-input {
     width: 100%;
-    min-width: 80px;
+    min-width: 0;
+}
+/* 表格宽于卡片时在卡片内横滚。类名与配方编辑页相同，card_table_scroll.js 按它定位下拉。 */
+.fill-results-card-col,
+.fill-results-card-col > .card {
+    min-width: 0;
+    max-width: 100%;
+}
+.formula-table-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+}
+.formula-table-scroll .ts-control > input {
+    min-width: 0;
 }
 .matrix-table th, .matrix-table td {
     padding: 6px 8px;
@@ -23,18 +36,51 @@
 }
 .matrix-table .test-info {
     text-align: left;
+    min-width: 16rem;
 }
-.formula-col {
-    width: 120px;
+.matrix-table .version-col {
+    min-width: 160px;
 }
-/* TomSelect 在表格内的紧凑样式 */
-.matrix-table .ts-wrapper .ts-control {
-    padding: 2px 6px;
-    font-size: 12px;
+.matrix-table .matrix-op {
+    width: 3rem;
+    min-width: 3rem;
+    text-align: center;
+}
+/* 数值、文本、选择框同一高度，并撑满单元格。全局 TomSelect 内边距更大，这里压回去。
+   宽度只加在单元格的直接子元素上，避免把单位后缀也拉成 100%。 */
+.matrix-table .version-col > .form-control,
+.matrix-table .version-col > .form-select,
+.matrix-table .version-col > .input-group,
+.matrix-table .version-col > .ts-wrapper,
+.matrix-table .test-info > .form-select,
+.matrix-table .test-info > .ts-wrapper {
+    width: 100%;
+}
+.matrix-table .form-control,
+.matrix-table .input-group-text,
+.matrix-table .ts-wrapper.form-select {
+    height: 28px;
     min-height: 28px;
-    height: auto;
+    padding: 2px 6px;
+    font-size: 0.75rem;
 }
 .matrix-table .ts-wrapper.form-select {
+    padding: 0;
+    vertical-align: middle;
+}
+/* 库默认把 .ts-control 和里面的 input 写成 13px，比 form-control-sm 的 0.75rem 大一号 */
+.matrix-table .ts-wrapper .ts-control,
+.matrix-table .ts-wrapper .ts-control input,
+.matrix-table .ts-wrapper .ts-control .item {
+    height: 100%;
+    min-height: 0;
+    padding: 0 1.6rem 0 6px;
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+}
+.matrix-table .ts-wrapper .ts-control input,
+.matrix-table .ts-wrapper .ts-control .item {
+    height: auto;
     padding: 0;
 }
 .matrix-table .ts-wrapper {

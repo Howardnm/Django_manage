@@ -1,5 +1,4 @@
-from collections import Counter, OrderedDict, defaultdict
-from statistics import mean
+from collections import OrderedDict, defaultdict
 from itertools import groupby
 import logging
 from django.views.generic import DetailView, View
@@ -602,15 +601,8 @@ class FormulaMeanWritebackView(ProjectAccessMixin, View):
     @staticmethod
     def _aggregate_items(test_config, items):
         """工单结果 → (数值均值, 文本众数)。没有可聚合的值时两者都空。"""
-        if test_config.data_type == 'NUMBER':
-            vals = [r.value for r in items if r.value is not None]
-            if not vals:
-                return None, ''
-            return round(mean(vals), 3), ''
-        texts = [r.value_text for r in items if r.value_text]
-        if not texts:
-            return None, ''
-        return None, Counter(texts).most_common(1)[0][0]
+        from app_formula.services.test_result_service import aggregate_order_results
+        return aggregate_order_results(test_config, items)
 
     @staticmethod
     def _input_number(value):

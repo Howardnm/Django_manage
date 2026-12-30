@@ -28,45 +28,60 @@
 <form method="post">
     {% csrf_token %}
     <div class="row row-cards mt-3">
-        <div class="col-12">
+        <div class="col-12 fill-results-card-col">
             <div class="card">
                 <div class="card-header">
                     <h3 class="card-title">测试结果录入</h3>
                 </div>
-                <div>
+                <div class="formula-table-scroll">
                     <table class="table table-vcenter table-bordered card-table matrix-table">
                         <thead>
                             <tr>
                                 <th rowspan="2" class="test-info">测试项目</th>
                                 {% for f in formulas %}
-                                <th class="formula-col"><span class="badge bg-azure-lt">v{{ f.version }}</span></th>
+                                <th class="version-col"><span class="badge bg-azure-lt">v{{ f.version }}</span></th>
                                 {% endfor %}
                                 <th rowspan="2">测试日期</th>
                                 <th rowspan="2">备注</th>
+                                {% if can_add_test_item %}
+                                <th rowspan="2" class="matrix-op">操作</th>
+                                {% endif %}
                             </tr>
                             <tr>
                                 {% for f in formulas %}
-                                <th class="text-muted small">{{ f.name|truncatechars:12 }}</th>
+                                <th class="version-col text-muted small">{{ f.name|truncatechars:12 }}</th>
                                 {% endfor %}
                             </tr>
                         </thead>
-                        <tbody>
+                        <tbody id="results-matrix">
                             {% for row in results_matrix %}
-                            <tr>
+                            <tr class="{% if row.pending %}added-test-row{% endif %}"
+                                data-test-config="{% if row.test_config %}{{ row.test_config.pk }}{% elif row.raw_id %}{{ row.raw_id }}{% endif %}">
                                 <td class="test-info">
+                                    {% if row.pending and not row.test_config %}
+                                    <span class="text-danger">无效的测试项目 #{{ row.raw_id }}</span>
+                                    {% elif row.already_on_task %}
+                                    <span class="fw-bold">{{ row.test_config.name }}</span>
+                                    <span class="text-danger small d-block">已在当前任务中</span>
+                                    {% else %}
                                     <span class="fw-bold">{{ row.test_config.name }}</span>
                                     <span class="text-muted small d-block">
                                         {{ row.test_config.standard }}
                                         {% if row.test_config.condition %} / {{ row.test_config.condition }}{% endif %}
                                     </span>
+                                    {% endif %}
+                                    {% if row.pending %}
+                                    <input type="hidden" name="added_test_config" value="{{ row.raw_id }}">
+                                    {% endif %}
                                 </td>
                                 {% for fr in row.formula_results %}
-                                <td>
+                                <td class="version-col">
+                                    {% if not fr.locked %}
                                     {% if row.test_config.data_type == 'NUMBER' %}
                                     <div class="input-group input-group-sm">
                                         <input type="number" name="value_{{ row.test_config.pk }}_{{ fr.formula.pk }}"
                                                value="{{ fr.result.value|default:'' }}"
-                                               class="form-control result-input"
+                                               class="form-control form-control-sm result-input"
                                                step="0.001" placeholder="-">
                                         {% if row.test_config.unit %}
                                         <span class="input-group-text">{{ row.test_config.unit }}</span>
@@ -74,7 +89,7 @@
                                     </div>
                                     {% elif row.test_config.data_type == 'SELECT' %}
                                     <select name="value_text_{{ row.test_config.pk }}_{{ fr.formula.pk }}"
-                                            class="form-select form-select-search">
+                                            class="form-select form-select-sm form-select-search">
                                         <option value="">--</option>
                                         {% for opt in row.test_config.get_options_list %}
                                         <option value="{{ opt }}" {% if fr.result.value_text == opt %}selected{% endif %}>{{ opt }}</option>
@@ -86,25 +101,46 @@
                                            class="form-control form-control-sm result-input"
                                            placeholder="-">
                                     {% endif %}
+                                    {% endif %}
                                 </td>
                                 {% endfor %}
                                 <td>
+                                    {% if not row.pending or row.test_config and not row.already_on_task %}
                                     <input type="date" name="test_date_{{ row.test_config.pk }}"
-                                           value="{{ row.test_date|date:'Y-m-d'|default:'' }}"
+                                           value="{% if row.pending %}{{ row.test_date_input }}{% else %}{{ row.test_date|date:'Y-m-d'|default:'' }}{% endif %}"
                                            class="form-control form-control-sm" style="width:130px;">
+                                    {% endif %}
                                 </td>
                                 <td>
+                                    {% if not row.pending or row.test_config and not row.already_on_task %}
                                     <input type="text" name="remark_{{ row.test_config.pk }}"
-                                           value="{{ row.remark|default:'' }}"
+                                           value="{% if row.pending %}{{ row.remark }}{% else %}{{ row.remark|default:'' }}{% endif %}"
                                            class="form-control form-control-sm" style="width:100px;">
+                                    {% endif %}
                                 </td>
+                                {% if can_add_test_item %}
+                                <td class="matrix-op">
+                                    {% if row.pending %}
+                                    <button type="button" class="btn btn-sm btn-ghost-danger btn-icon remove-added-test" title="移除">
+                                        <i class="ti ti-trash"></i>
+                                    </button>
+                                    {% endif %}
+                                </td>
+                                {% endif %}
                             </tr>
                             {% empty %}
-                            <tr><td colspan="{{ formulas|length|add:3 }}" class="text-center py-3 text-muted">无测试项目</td></tr>
+                            <tr class="matrix-empty"><td colspan="{% if can_add_test_item %}{{ formulas|length|add:4 }}{% else %}{{ formulas|length|add:3 }}{% endif %}" class="text-center py-3 text-muted">无测试项目</td></tr>
                             {% endfor %}
                         </tbody>
                     </table>
                 </div>
+                {% if can_add_test_item %}
+                <div class="card-footer">
+                    <button type="button" class="btn btn-ghost-purple" id="add-test-item">
+                        <i class="ti ti-plus me-1"></i>添加测试项
+                    </button>
+                </div>
+                {% endif %}
             </div>
         </div>
 
@@ -118,4 +154,32 @@
         </div>
     </div>
 </form>
+
+{% if can_add_test_item %}
+<template id="added-test-row">
+    <tr class="added-test-row" data-test-config="">
+        <td class="test-info">
+            <select name="added_test_config" class="form-select form-select-sm remote-search"
+                    data-model="test_config"
+                    data-api-url="{% url 'material_api_search' %}"
+                    placeholder="搜索测试项目"></select>
+        </td>
+        {% for f in formulas %}
+        <td class="version-col added-value" data-formula="{{ f.pk }}"></td>
+        {% endfor %}
+        <td class="added-date"></td>
+        <td class="added-remark"></td>
+        <td class="matrix-op">
+            <button type="button" class="btn btn-sm btn-ghost-danger btn-icon remove-added-test" title="移除">
+                <i class="ti ti-trash"></i>
+            </button>
+        </td>
+    </tr>
+</template>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/common/card_table_scroll.js' %}"></script>
+<script src="{% static 'js/apps/app_material_testing/fill_results.js' %}"></script>
 {% endblock %}

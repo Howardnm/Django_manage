@@ -1,4 +1,6 @@
 import logging
+from datetime import datetime
+from types import SimpleNamespace
 
 from django.views.generic import ListView, DetailView, View
 from django.shortcuts import redirect, render, get_object_or_404
@@ -167,6 +169,17 @@ class TestingTaskDetailView(TestingAccessMixin, DetailView):
         return context
 
 
+def _posted_date(raw):
+    """只接受 YYYY-MM-DD，非法日期不回填进 date 输入框。"""
+    if not raw:
+        return ''
+    try:
+        datetime.strptime(str(raw), '%Y-%m-%d')
+    except ValueError:
+        return ''
+    return str(raw)
+
+
 class FillResultsView(TestingAccessMixin, View):
     """填写测试结果矩阵"""
     permission_required = 'app_material_testing.change_testingtask'
@@ -208,14 +221,78 @@ class FillResultsView(TestingAccessMixin, View):
             matrix.append(row)
         return matrix, formulas
 
-    def get(self, request, pk):
-        task = self._get_task()
+    def _pending_rows(self, task, data, formulas):
+        """校验失败时，把本次新加、尚未入库的行留在页面上。
+
+        已在任务里的 id 和查不到的 id 也留一行（可删），但不再画输入框，
+        避免和原行的 value_{tc}_{formula} 重名，把已填值盖掉。
+        """
+        if not hasattr(data, 'getlist'):
+            return []
+        raw_ids = []
+        seen = set()
+        for raw in data.getlist('added_test_config'):
+            if raw in (None, ''):
+                continue
+            try:
+                tc_id = int(raw)
+            except (TypeError, ValueError):
+                continue
+            if tc_id in seen:
+                continue
+            seen.add(tc_id)
+            raw_ids.append(tc_id)
+        if not raw_ids:
+            return []
+
+        from app_material.models import TestConfig
+        configs = {tc.pk: tc for tc in TestConfig.objects.filter(pk__in=raw_ids)}
+        on_task = set(task.test_items.values_list('pk', flat=True))
+        rows = []
+        for tc_id in raw_ids:
+            tc = configs.get(tc_id)
+            already = tc_id in on_task
+            editable = tc is not None and not already
+            formula_results = []
+            for formula in formulas:
+                if editable:
+                    result = SimpleNamespace(
+                        value=data.get(f'value_{tc_id}_{formula.pk}') or '',
+                        value_text=data.get(f'value_text_{tc_id}_{formula.pk}') or '',
+                    )
+                else:
+                    result = SimpleNamespace(value='', value_text='')
+                formula_results.append({
+                    'formula': formula,
+                    'result': result,
+                    'locked': not editable,
+                })
+            rows.append({
+                'test_config': tc,
+                'raw_id': tc_id,
+                'pending': True,
+                'already_on_task': already,
+                'formula_results': formula_results,
+                'test_date': None,
+                'test_date_input': _posted_date(data.get(f'test_date_{tc_id}')) if editable else '',
+                'remark': (data.get(f'remark_{tc_id}') or '') if editable else '',
+            })
+        return rows
+
+    def _page_context(self, task, data=None):
         matrix, formulas = self._build_matrix(task)
-        return render(request, self.template_name, {
+        if data is not None:
+            matrix.extend(self._pending_rows(task, data, formulas))
+        return {
             'testing_task': task,
             'results_matrix': matrix,
             'formulas': formulas,
-        })
+            'can_add_test_item': task.status != TestingTask.Status.RESULTS_WRITTEN_BACK,
+        }
+
+    def get(self, request, pk):
+        task = self._get_task()
+        return render(request, self.template_name, self._page_context(task))
 
     def post(self, request, pk):
         task = self._get_task()               # 内部已做可见性检查（GET 也要用）
@@ -229,20 +306,24 @@ class FillResultsView(TestingAccessMixin, View):
         if not form.is_valid():
             for error in form.errors.get('__all__', []):
                 messages.error(request, str(error))
-            # Rebuild GET-like context on validation failure
-            matrix, formulas = self._build_matrix(task)
-            return render(request, self.template_name, {
-                'testing_task': task,
-                'results_matrix': matrix,
-                'formulas': formulas,
-            })
+            return render(
+                request, self.template_name,
+                self._page_context(task, request.POST),
+            )
 
         # NOTE: test_date 和 remark 按测试项行（per test_config）解析，同一测试项的
         # 所有配方版本共享相同的测试日期和备注。TrialTestResult 模型中这些字段是 per-cell，
         # 但实际使用场景中同一测试项的日期/备注通常相同，此设计为有意的 UI 简化。
         results_matrix = form.cleaned_data['results_matrix']
-        from app_material_testing.services import TestingTaskService
-        TestingTaskService.fill_results(task, results_matrix, request.user)
+        added_ids = form.cleaned_data.get('added_test_config_ids') or []
+        from django.db import transaction
+        with transaction.atomic():
+            # 新项同时记到任务和工单。工单上的清单是以后创建测试任务的来源，
+            # 只加在任务上的话，工单详情里的待测项目会对不上。add 不覆盖原有项。
+            if added_ids:
+                task.test_items.add(*added_ids)
+                task.production_order.test_items.add(*added_ids)
+            TestingTaskService.fill_results(task, results_matrix, request.user)
         messages.success(request, '测试结果已保存')
         return redirect('material_testing:detail', pk=pk)
 
