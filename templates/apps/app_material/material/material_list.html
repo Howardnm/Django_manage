@@ -99,7 +99,7 @@
                                 </div>
                             {% else %}-{% endif %}
                         </td>
-                        <td>{% if mat.val_density %}<div class="fw-bold">{{ mat.val_density|floatformat:3 }}</div>{% else %}-{% endif %}</td>
+                        <td>{% if mat.val_density %}<div class="fw-bold">{{ mat.val_density|floatformat:4 }}</div>{% else %}-{% endif %}</td>
                         <td>{% if mat.val_ash %}<div class="fw-bold">{{ mat.val_ash|floatformat:1 }}</div>{% else %}-{% endif %}</td>
                         <td>{% if mat.val_melt %}<div class="fw-bold">{{ mat.val_melt|floatformat:1 }}</div>{% else %}-{% endif %}</td>
                         <td>{% if mat.val_tensile %}<div class="fw-bold">{{ mat.val_tensile|floatformat:0 }}</div>{% else %}-{% endif %}</td>

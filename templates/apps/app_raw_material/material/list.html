@@ -104,7 +104,7 @@
 
                         <!-- === 动态数据列 (val_xxx) === -->
                         <!-- 密度 -->
-                        <td>{% if material.val_density %}<div class="fw-bold">{{ material.val_density|floatformat:3 }}</div>{% else %}-{% endif %}</td>
+                        <td>{% if material.val_density %}<div class="fw-bold">{{ material.val_density|floatformat:4 }}</div>{% else %}-{% endif %}</td>
                         
                         <!-- 灰分 -->
                         <td>{% if material.val_ash %}<div class="fw-bold">{{ material.val_ash|floatformat:1 }}</div>{% else %}-{% endif %}</td>

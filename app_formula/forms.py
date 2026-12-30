@@ -279,7 +279,7 @@ class FormulaTestResultForm(_IsInvalidMixin, TablerFormMixin, forms.ModelForm):
                 'class': 'form-select remote-search', 'data-model': 'test_config',
                 'onchange': 'toggleValueInput(this)',
             }),
-            'value': forms.NumberInput(attrs={'step': '0.001', 'class': 'form-control value-number'}),
+            'value': forms.NumberInput(attrs={'step': '0.0001', 'class': 'form-control value-number'}),
             'value_text': forms.TextInput(attrs={'class': 'form-control value-text', 'style': 'display:none;'}),
             'test_date': forms.DateInput(format='%Y-%m-%d', attrs={'type': 'date'}),
             'remark': forms.TextInput(attrs={'placeholder': '备注'}),

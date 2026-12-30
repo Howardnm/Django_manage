@@ -105,7 +105,7 @@
                                         <div class="fw-bolder fs-4 text-{{ theme_color }}">
                                             {% if item.data_type == 'NUMBER' %}
                                                 {% if "密度" in item.name or "比重" in item.name %}
-                                                    {{ item.value|floatformat:3 }}
+                                                    {{ item.value|floatformat:4 }}
                                                 {% else %}
                                                     {{ item.value|floatformat:2 }}
                                                 {% endif %}

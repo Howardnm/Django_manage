@@ -31,8 +31,8 @@ def run(ctx: FakeContext) -> None:
                     'value': value,
                     'value_text': pick_one(["合格", "优", "-"]) if not is_number else "",
                     # 数值类型给一个围绕实测值的允许范围，供详情页范围渲染
-                    'min_value': round(value * Decimal('0.9'), 3) if is_number else None,
-                    'max_value': round(value * Decimal('1.1'), 3) if is_number else None,
+                    'min_value': round(value * Decimal('0.9'), 4) if is_number else None,
+                    'max_value': round(value * Decimal('1.1'), 4) if is_number else None,
                 },
             )
             if created:

@@ -225,11 +225,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function makeValueHTML(prefix, colIdx) {
         if (colIdx === 0) {
-            return '<input type="number" name="test-' + prefix + '-value" step="0.001" class="form-control value-number" id="id_test-' + prefix + '-value">' +
+            return '<input type="number" name="test-' + prefix + '-value" step="0.0001" class="form-control value-number" id="id_test-' + prefix + '-value">' +
                 '<input type="text" name="test-' + prefix + '-value_text" class="form-control value-text" style="display:none;" id="id_test-' + prefix + '-value_text">' +
                 '<select name="test-' + prefix + '-value_select" class="form-select value-select" style="display:none;" id="id_test-' + prefix + '-value_select"><option value="">---------</option></select>';
         }
-        return '<input type="number" name="test-' + prefix + '-value_col' + colIdx + '" step="0.001" class="form-control value-number">' +
+        return '<input type="number" name="test-' + prefix + '-value_col' + colIdx + '" step="0.0001" class="form-control value-number">' +
             '<input type="text" name="test-' + prefix + '-value_text_col' + colIdx + '" class="form-control value-text" style="display:none;">' +
             '<select name="test-' + prefix + '-value_select_col' + colIdx + '" class="form-select value-select" style="display:none;"><option value="">---------</option></select>';
     }

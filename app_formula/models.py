@@ -293,8 +293,8 @@ class FormulaTestResult(models.Model):
         help_text="从哪个生产工单回写的结果，删除工单时一并删除；为空表示手动录入",
     )
 
-    # 【修改】改为 DecimalField，保留3位小数
-    value = models.DecimalField("测试数值", max_digits=10, decimal_places=3, null=True, blank=True)
+    # 【修改】改为 DecimalField，保留4位小数
+    value = models.DecimalField("测试数值", max_digits=11, decimal_places=4, null=True, blank=True)
 
     # 【新增】文本型数据 (用于存储非数字结果，如阻燃等级 V-0)
     value_text = models.CharField("文本结果", max_length=50, blank=True)

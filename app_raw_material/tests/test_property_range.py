@@ -315,9 +315,9 @@ class PageRenderTests(PropertyRangeTestBase):
         resp = self.client.get(reverse('raw_material_duplicate', kwargs={'pk': self.material.pk}))
         self.assertEqual(resp.status_code, 200)
         html = resp.content.decode()
-        # DecimalField(decimal_places=3) 渲染为 5.000 / 15.000
-        self.assertRegex(html, r'name="properties-0-min_value" value="5\.000"')
-        self.assertRegex(html, r'name="properties-0-max_value" value="15\.000"')
+        # DecimalField(decimal_places=4) 渲染为 5.0000 / 15.0000
+        self.assertRegex(html, r'name="properties-0-min_value" value="5\.0000"')
+        self.assertRegex(html, r'name="properties-0-max_value" value="15\.0000"')
 
     def test_create_records_current_user(self):
         resp = self.client.post(reverse('raw_material_add'),

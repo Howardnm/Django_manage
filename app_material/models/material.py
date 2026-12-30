@@ -242,11 +242,11 @@ class MaterialProcessingCondition(models.Model):
 class MaterialDataPoint(models.Model):
     material = models.ForeignKey(MaterialLibrary, on_delete=models.CASCADE, related_name='properties')
     test_config = models.ForeignKey(TestConfig, on_delete=models.PROTECT, verbose_name="测试项目")
-    value = models.DecimalField("测试数值", max_digits=10, decimal_places=3, null=True, blank=True)
+    value = models.DecimalField("测试数值", max_digits=11, decimal_places=4, null=True, blank=True)
     value_text = models.CharField("文本结果", max_length=50, blank=True)
-    min_value = models.DecimalField("最小值", max_digits=10, decimal_places=3, null=True, blank=True,
+    min_value = models.DecimalField("最小值", max_digits=11, decimal_places=4, null=True, blank=True,
                                     help_text="允许范围下限（含），数值类型使用")
-    max_value = models.DecimalField("最大值", max_digits=10, decimal_places=3, null=True, blank=True,
+    max_value = models.DecimalField("最大值", max_digits=11, decimal_places=4, null=True, blank=True,
                                     help_text="允许范围上限（含），数值类型使用")
     min_value_text = models.CharField("最小值(文本)", max_length=50, blank=True,
                                       help_text="文本/选择类型的最小值")

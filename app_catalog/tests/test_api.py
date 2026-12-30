@@ -126,8 +126,8 @@ class CatalogApiTests(TestCase):
         self.assertNotIn("file_ul", response.data)
         self.assertIsNone(response.data["processing_condition"])
         item = response.data["grouped_properties"][0]["items"][0]
-        self.assertEqual(item["min_value"], "70.000")
-        self.assertEqual(item["max_value"], "90.000")
+        self.assertEqual(item["min_value"], "70.0000")
+        self.assertEqual(item["max_value"], "90.0000")
         self.assertEqual(item["min_value_text"], "")
         self.assertEqual(item["max_value_text"], "")
 

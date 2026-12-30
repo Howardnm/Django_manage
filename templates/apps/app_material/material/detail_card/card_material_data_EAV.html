@@ -54,7 +54,7 @@
                                         {% if prop.test_config.data_type == 'NUMBER' %}
                                             <div class="fw-bolder fs-4 text-{{ theme_color }}">
                                                 {% if "密度" in prop.test_config.name or "比重" in prop.test_config.name %}
-                                                    {{ prop.value|floatformat:3 }}
+                                                    {{ prop.value|floatformat:4 }}
                                                 {% else %}
                                                     {{ prop.value|floatformat:2 }}
                                                 {% endif %}

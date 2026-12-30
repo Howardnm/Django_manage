@@ -247,10 +247,10 @@ class QualityStandardItem(models.Model):
 
     version = models.ForeignKey(QualityStandardVersion, on_delete=models.CASCADE, related_name='items', verbose_name="版本")
     test_config = models.ForeignKey('app_material.TestConfig', on_delete=models.PROTECT, related_name='quality_standard_items', verbose_name="测试项目")
-    value = models.DecimalField("数值", max_digits=10, decimal_places=3, null=True, blank=True)
+    value = models.DecimalField("数值", max_digits=11, decimal_places=4, null=True, blank=True)
     value_text = models.CharField("文本结果", max_length=50, blank=True)
-    min_value = models.DecimalField("最小值", max_digits=10, decimal_places=3, null=True, blank=True)
-    max_value = models.DecimalField("最大值", max_digits=10, decimal_places=3, null=True, blank=True)
+    min_value = models.DecimalField("最小值", max_digits=11, decimal_places=4, null=True, blank=True)
+    max_value = models.DecimalField("最大值", max_digits=11, decimal_places=4, null=True, blank=True)
     min_value_text = models.CharField("最小值(文本)", max_length=50, blank=True)
     max_value_text = models.CharField("最大值(文本)", max_length=50, blank=True)
     condition = models.CharField("测试条件/要求", max_length=100, blank=True, default='')

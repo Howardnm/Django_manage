@@ -128,7 +128,7 @@
                                 <td class="fs-3 fw-bold text-dark">
                                     {% if res.test_config.data_type == 'NUMBER' %}
                                         {% if "密度" in res.test_config.name %}
-                                            {{ res.value|floatformat:3 }}
+                                            {{ res.value|floatformat:4 }}
                                         {% else %}
                                             {{ res.value|floatformat:2 }}
                                         {% endif %}

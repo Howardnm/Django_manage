@@ -596,7 +596,7 @@ class FormulaMeanWritebackView(ProjectAccessMixin, View):
     def _format_number(value):
         if value is None:
             return '—'
-        return f'{value:.3f}'
+        return f'{value:.4f}'
 
     @staticmethod
     def _aggregate_items(test_config, items):
@@ -608,7 +608,7 @@ class FormulaMeanWritebackView(ProjectAccessMixin, View):
     def _input_number(value):
         if value is None:
             return ''
-        return f'{value:.3f}'
+        return f'{value:.4f}'
 
     def _build_matrices(self, formulas):
         """只读工单矩阵 + 可编辑手动矩阵。行是各版本工单结果与手动录入的并集。"""

@@ -136,7 +136,7 @@
                         {% for editor in row.editors %}
                         <td class="writeback-value-cell version-start" data-formula="{{ editor.formula_id }}">
                             {% if row.data_type == 'NUMBER' %}
-                            <input type="number" step="0.001" class="form-control value-number"
+                            <input type="number" step="0.0001" class="form-control value-number"
                                    name="num_{{ editor.formula_id }}_{{ row.test_config.pk }}"
                                    value="{{ editor.input_value }}">
                             {% elif row.data_type == 'SELECT' %}

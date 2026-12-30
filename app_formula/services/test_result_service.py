@@ -10,7 +10,7 @@ def aggregate_order_results(test_config, items):
         vals = [item.value for item in items if item.value is not None]
         if not vals:
             return None, ''
-        return round(mean(vals), 3), ''
+        return round(mean(vals), 4), ''
     texts = [item.value_text for item in items if item.value_text]
     if not texts:
         return None, ''
@@ -60,7 +60,7 @@ def write_manual_means_if_empty(formula_ids):
             formula_id=formula_id,
             test_config=test_config,
             production_order=None,
-            value=Decimal(f'{value:.3f}') if value is not None else None,
+            value=Decimal(f'{value:.4f}') if value is not None else None,
             value_text=value_text or '',
         )
         created += 1

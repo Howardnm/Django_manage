@@ -81,7 +81,7 @@ class TrialTestResult(models.Model):
         verbose_name="对应配方版本",
         help_text="多配方排产时，每个配方版本独立填写测试结果",
     )
-    value = models.DecimalField("测试数值", max_digits=10, decimal_places=3, null=True, blank=True)
+    value = models.DecimalField("测试数值", max_digits=11, decimal_places=4, null=True, blank=True)
     value_text = models.CharField("文本结果", max_length=50, blank=True)
     test_date = models.DateField("测试日期", null=True, blank=True)
     remark = models.CharField("备注", max_length=50, blank=True)

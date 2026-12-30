@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function buildValueWidget(formulaPk, testPk, info) {
         var name = escapeHtml(String(formulaPk) + '_' + String(testPk));
         if (info.type === 'NUMBER') {
-            return '<input type="number" step="0.001" class="form-control value-number" name="num_' +
+            return '<input type="number" step="0.0001" class="form-control value-number" name="num_' +
                 name + '">';
         }
         if (info.type === 'SELECT') {

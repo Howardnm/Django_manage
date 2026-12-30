@@ -68,7 +68,7 @@
                 input.type = 'number';
                 input.name = 'value_' + tcId + '_' + formulaId;
                 input.className = 'form-control form-control-sm result-input';
-                input.step = '0.001';
+                input.step = '0.0001';
                 input.placeholder = '-';
                 group.appendChild(input);
                 if (unit) {
