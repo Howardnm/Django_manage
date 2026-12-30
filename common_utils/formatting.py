@@ -41,6 +41,25 @@ def smart_decimal(value):
     return '{:.2f}'.format(d)
 
 
+def test_result_decimal(value):
+    """至少 2 位小数；第 3、4 位非 0 时显示到该位，最多 4 位。
+
+    1.2300 → 1.23，1.2340 → 1.234，1.2304 → 1.2304，12 → 12.00。
+    空值返回空串，由调用方决定是否换成 '-'。无法解析时原样返回。
+    """
+    if value is None or value == '':
+        return ''
+    try:
+        quantized = Decimal(str(value)).quantize(Decimal('0.0001'))
+    except Exception:
+        return str(value)
+    whole, frac = f'{quantized:.4f}'.split('.')
+    frac = frac.rstrip('0')
+    if len(frac) < 2:
+        frac = frac.ljust(2, '0')
+    return f'{whole}.{frac}'
+
+
 def exact_decimal(value):
     """按最多 6 位小数原样展示，去掉尾零。
 

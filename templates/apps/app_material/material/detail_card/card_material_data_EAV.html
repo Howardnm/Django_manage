@@ -53,11 +53,7 @@
                                     <div class="text-end lh-1 ms-1" style="min-width: 30%;">
                                         {% if prop.test_config.data_type == 'NUMBER' %}
                                             <div class="fw-bolder fs-4 text-{{ theme_color }}">
-                                                {% if "密度" in prop.test_config.name or "比重" in prop.test_config.name %}
-                                                    {{ prop.value|floatformat:4 }}
-                                                {% else %}
-                                                    {{ prop.value|floatformat:2 }}
-                                                {% endif %}
+                                                {{ prop.value|test_result_decimal }}
                                             </div>
                                         {% else %}
                                             <div class="fw-bolder fs-4 text-{{ theme_color }}">
@@ -68,11 +64,11 @@
                                             {% if prop.min_value is not None or prop.max_value is not None or prop.test_config.unit %}
                                                 <div class="text-muted small" style="font-size: 9px;">
                                                     {% if prop.min_value is not None and prop.max_value is not None %}
-                                                        [{{ prop.min_value|floatformat:2 }} ~ {{ prop.max_value|floatformat:2 }}]
+                                                        [{{ prop.min_value|test_result_decimal }} ~ {{ prop.max_value|test_result_decimal }}]
                                                     {% elif prop.min_value is not None %}
-                                                        [≥ {{ prop.min_value|floatformat:2 }}]
+                                                        [≥ {{ prop.min_value|test_result_decimal }}]
                                                     {% elif prop.max_value is not None %}
-                                                        [≤ {{ prop.max_value|floatformat:2 }}]
+                                                        [≤ {{ prop.max_value|test_result_decimal }}]
                                                     {% endif %}
                                                     {% if prop.test_config.unit %}{{ prop.test_config.unit }}{% endif %}
                                                 </div>

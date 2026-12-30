@@ -1,4 +1,5 @@
 {# 测试结果（含手动录入 + 各工单回写） — 用于 _test_result_tabs.html include #}
+{% load project_extras %}
 {% if has_test_results or show_mean_writeback %}
 <div class="card card-sm mb-2" id="test-result-card">
     <div class="card-header bg-purple-lt py-1 d-flex justify-content-between align-items-center">
@@ -67,11 +68,7 @@
                             </td>
                             <td class="fw-bold text-dark">
                                 {% if res.test_config.data_type == 'NUMBER' %}
-                                    {% if '密度' in res.test_config.name %}
-                                        {{ res.value|floatformat:4 }}
-                                    {% else %}
-                                        {{ res.value|floatformat:2 }}
-                                    {% endif %}
+                                    {{ res.value|test_result_decimal }}
                                 {% else %}
                                     {{ res.value_text }}
                                 {% endif %}

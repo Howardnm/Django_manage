@@ -7,6 +7,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.db import transaction
 from django.urls import reverse
+from common_utils.formatting import test_result_decimal
 from common_utils.state_machine import InvalidStateTransition
 from app_project.mixins import ProjectAccessMixin
 from app_project.models import Project, ProjectStage, ProjectNode
@@ -596,7 +597,7 @@ class FormulaMeanWritebackView(ProjectAccessMixin, View):
     def _format_number(value):
         if value is None:
             return '—'
-        return f'{value:.4f}'
+        return test_result_decimal(value)
 
     @staticmethod
     def _aggregate_items(test_config, items):

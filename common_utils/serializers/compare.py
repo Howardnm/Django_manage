@@ -7,7 +7,7 @@
 后续配色中心）。value 对象预留 meta 字段（feeding_port/is_pre_mix 等），
 供配色中心扩展。
 
-样式约定：数值统一 smart_decimal() 格式化为字符串（与模板 filter 同一实现）。
+样式约定：BOM、成本、价格用 smart_decimal()。性能指标用 test_result_decimal()，至少 2 位、最多 4 位。
 色粉 BOM 行用 exact_decimal()，避免 6 位小数的份数被收成 3 位。
 空值 empty=True，由前端渲染淡色 '-'。
 
@@ -22,7 +22,7 @@ from django.urls import reverse
 from rest_framework import serializers
 from rest_framework.utils.serializer_helpers import ReturnDict, ReturnList
 
-from common_utils.formatting import exact_decimal, smart_decimal as _fmt
+from common_utils.formatting import exact_decimal, smart_decimal as _fmt, test_result_decimal
 
 
 # ==========================================
@@ -347,7 +347,7 @@ def serialize_compare(columns, matrices, avg_months, project=None, cost_calc=Non
     perf_rows = []
     for row in test_matrix:
         tc = row['item']
-        values = [_val(_fmt(cell['val']), empty=(cell['val'] == '-'),
+        values = [_val(test_result_decimal(cell['val']), empty=(cell['val'] == '-'),
                        cls=cell.get('compare_class', ''), base=cell.get('is_base', False))
                   for cell in row['values']]
         label2 = tc.standard + (f" ({tc.condition})" if tc.condition else '')

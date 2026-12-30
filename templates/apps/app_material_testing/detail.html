@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static project_extras %}
 
 {% block title %}测试工单 #{{ testing_task.pk }}{% endblock %}
 
@@ -203,7 +203,7 @@
                             <td class="text-center">
                                 {% if result %}
                                     {% if result.test_config.data_type == 'NUMBER' %}
-                                    <span class="fw-bold">{{ result.value|default:"-" }}</span>
+                                    <span class="fw-bold">{{ result.value|test_result_decimal|default:"-" }}</span>
                                     {% if result.test_config.unit %}<span class="text-muted small">{{ result.test_config.unit }}</span>{% endif %}
                                     {% else %}
                                     {{ result.value_text|default:"-" }}

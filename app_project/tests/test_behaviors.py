@@ -595,7 +595,7 @@ class MeanWritebackTests(TestCase):
             f'name="num_{self.formula.pk}_{self.tc_order.pk}"', html)
         self.assertIn('value="40.0000"', html)
         self.assertNotIn('value="50.0000"', html)
-        self.assertIn('>50.0000<', html)
+        self.assertIn('>50.00<', html)
 
     def test_empty_manual_prefills_that_versions_mean(self):
         """该版本没有手动值时，用这一版自己的工单均值预填，不影响已有值的版本。"""

@@ -1,3 +1,4 @@
+{% load project_extras %}
 <!-- 性能指标表格 -->
 <div class="card mb-3">
     <div class="card-header bg-purple-lt">
@@ -27,7 +28,7 @@
                     </td>
                     <td class="fs-3 fw-bold text-dark">
                         {% if prop.test_config.data_type == 'NUMBER' %}
-                            {{ prop.value }}
+                            {{ prop.value|test_result_decimal }}
                         {% else %}
                             {{ prop.value_text }}
                         {% endif %}
@@ -36,11 +37,11 @@
                     <td class="text-muted small">
                         {% if prop.test_config.data_type == 'NUMBER' %}
                             {% if prop.min_value is not None and prop.max_value is not None %}
-                                [{{ prop.min_value|floatformat:2 }} ~ {{ prop.max_value|floatformat:2 }}]
+                                [{{ prop.min_value|test_result_decimal }} ~ {{ prop.max_value|test_result_decimal }}]
                             {% elif prop.min_value is not None %}
-                                [≥ {{ prop.min_value|floatformat:2 }}]
+                                [≥ {{ prop.min_value|test_result_decimal }}]
                             {% elif prop.max_value is not None %}
-                                [≤ {{ prop.max_value|floatformat:2 }}]
+                                [≤ {{ prop.max_value|test_result_decimal }}]
                             {% endif %}
                         {% else %}
                             {% if prop.min_value_text and prop.max_value_text %}

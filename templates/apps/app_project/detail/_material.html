@@ -104,11 +104,7 @@
                                     <div class="text-end lh-1 ms-1" style="min-width: 30%;">
                                         <div class="fw-bolder fs-4 text-{{ theme_color }}">
                                             {% if item.data_type == 'NUMBER' %}
-                                                {% if "密度" in item.name or "比重" in item.name %}
-                                                    {{ item.value|floatformat:4 }}
-                                                {% else %}
-                                                    {{ item.value|floatformat:2 }}
-                                                {% endif %}
+                                                {{ item.value|test_result_decimal }}
                                             {% else %}
                                                 {{ item.value }}
                                             {% endif %}
@@ -117,11 +113,11 @@
                                             {% if item.min_value is not None or item.max_value is not None or item.unit %}
                                                 <div class="text-muted small" style="font-size: 9px;">
                                                     {% if item.min_value is not None and item.max_value is not None %}
-                                                        [{{ item.min_value|floatformat:2 }} ~ {{ item.max_value|floatformat:2 }}]
+                                                        [{{ item.min_value|test_result_decimal }} ~ {{ item.max_value|test_result_decimal }}]
                                                     {% elif item.min_value is not None %}
-                                                        [≥ {{ item.min_value|floatformat:2 }}]
+                                                        [≥ {{ item.min_value|test_result_decimal }}]
                                                     {% elif item.max_value is not None %}
-                                                        [≤ {{ item.max_value|floatformat:2 }}]
+                                                        [≤ {{ item.max_value|test_result_decimal }}]
                                                     {% endif %}
                                                     {% if item.unit %}{{ item.unit }}{% endif %}
                                                 </div>

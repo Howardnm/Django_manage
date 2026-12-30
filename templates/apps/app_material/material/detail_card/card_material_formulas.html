@@ -69,7 +69,7 @@
                             {% endif %}
                         </td>
 
-                        <td>{% if f.display_props.density %}<span class="fw-bold">{{ f.display_props.density|floatformat:4 }}</span>{% else %}-{% endif %}</td>
+                        <td>{% if f.display_props.density %}<span class="fw-bold">{{ f.display_props.density|test_result_decimal }}</span>{% else %}-{% endif %}</td>
                         <td>{% if f.display_props.melt %}<span class="fw-bold">{{ f.display_props.melt|floatformat:2 }}</span>{% else %}-{% endif %}</td>
                         <td>{% if f.display_props.tensile %}<span class="fw-bold">{{ f.display_props.tensile|floatformat:2 }}</span>{% else %}-{% endif %}</td>
                         <td>{% if f.display_props.flex_strength %}<span class="fw-bold">{{ f.display_props.flex_strength|floatformat:2 }}</span>{% else %}-{% endif %}</td>

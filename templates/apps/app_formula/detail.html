@@ -127,11 +127,7 @@
                                 </td>
                                 <td class="fs-3 fw-bold text-dark">
                                     {% if res.test_config.data_type == 'NUMBER' %}
-                                        {% if "密度" in res.test_config.name %}
-                                            {{ res.value|floatformat:4 }}
-                                        {% else %}
-                                            {{ res.value|floatformat:2 }}
-                                        {% endif %}
+                                        {{ res.value|test_result_decimal }}
                                     {% else %}
                                         <!-- 文本或选择类型，显示 value_text -->
                                         {{ res.value_text }}
