@@ -12,10 +12,12 @@
                     {% if selected_formula.is_mature %}
                         <span class="badge bg-green-lt ms-1">成熟配方</span>
                     {% endif %}
-                    {% if selected_formula.project_id != project.pk %}
-                        <span class="badge bg-yellow-lt ms-1">
+                    {% if selected_formula.project_id and selected_formula.project_id != project.pk %}
+                        <a href="{% url 'project_detail' selected_formula.project.pk %}"
+                           class="badge bg-yellow-lt ms-1 text-decoration-none"
+                           title="查看项目详情">
                             <i class="ti ti-building me-1"></i>来源: {{ selected_formula.project.name }}
-                        </span>
+                        </a>
                     {% endif %}
                     {# 合计成本 = 主BOM预测成本 + 色粉预测成本；任一部分缺价则不显示 #}
                     {% if selected_formula.total_cost is not None %}
