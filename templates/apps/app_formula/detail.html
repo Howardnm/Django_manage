@@ -105,7 +105,7 @@
                     <h3 class="card-title text-purple"><i class="ti ti-flask me-2"></i>测试结果</h3>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-vcenter card-table">
+                    <table class="table table-vcenter card-table table-sm small">
                         <thead>
                         <tr>
                             <th>分类</th>
@@ -125,20 +125,19 @@
                                     {{ res.test_config.standard }}
                                     {% if res.test_config.condition %}<br>({{ res.test_config.condition }}){% endif %}
                                 </td>
-                                <td class="fs-3 fw-bold text-dark">
+                                <td class="fw-bold text-dark">
                                     {% if res.test_config.data_type == 'NUMBER' %}
                                         {{ res.value|test_result_decimal }}
                                     {% else %}
-                                        <!-- 文本或选择类型，显示 value_text -->
                                         {{ res.value_text }}
                                     {% endif %}
-                                    <span class="text-muted fs-5 fw-normal">{{ res.test_config.unit }}</span>
+                                    <span class="text-muted fw-normal small">{{ res.test_config.unit }}</span>
                                 </td>
-                                <td>{{ res.test_date|date:"Y-m-d"|default:"-" }}</td>
-                                <td class="text-muted">{{ res.remark }}</td>
+                                <td class="text-muted small">{{ res.test_date|date:"Y-m-d"|default:"-" }}</td>
+                                <td class="text-muted small">{{ res.remark }}</td>
                             </tr>
                         {% empty %}
-                            <tr><td colspan="6" class="text-center text-muted">暂无测试数据</td></tr>
+                            <tr><td colspan="6" class="text-center text-muted py-3">暂无测试数据</td></tr>
                         {% endfor %}
                         </tbody>
                     </table>
