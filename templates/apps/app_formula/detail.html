@@ -125,7 +125,7 @@
                                     {{ res.test_config.standard }}
                                     {% if res.test_config.condition %}<br>({{ res.test_config.condition }}){% endif %}
                                 </td>
-                                <td class="fs-3 text-dark">
+                                <td class="fs-4 fw-bold text-dark">
                                     {% if res.test_config.data_type == 'NUMBER' %}
                                         {{ res.value|test_result_decimal }}
                                     {% else %}
