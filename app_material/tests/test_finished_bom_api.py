@@ -277,6 +277,12 @@ class FinishedBomApiTests(TestCase):
         self.assertEqual(body["results"][0]["model_name"], "25kg")
         self.assertEqual(body["results"][0]["plants"], ["3011", "3099"])
 
+        by_model = self.client.get(reverse("finished-bom-packaging"), {"q": "25kg"})
+        self.assertEqual(
+            [row["warehouse_code"] for row in by_model.json()["results"]],
+            ["K090150001"],
+        )
+
         by_plant = self.client.get(reverse("finished-bom-packaging"), {"werks": "3011"})
         self.assertEqual(
             [row["warehouse_code"] for row in by_plant.json()["results"]],

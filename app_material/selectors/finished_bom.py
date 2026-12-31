@@ -26,7 +26,9 @@ def search_packaging_materials(*, q: str, werks: str) -> list[dict]:
     text = (q or "").strip()
     if text:
         materials = materials.filter(
-            Q(warehouse_code__icontains=text) | Q(name__icontains=text),
+            Q(warehouse_code__icontains=text)
+            | Q(name__icontains=text)
+            | Q(model_name__icontains=text),
         )
     plant = (werks or "").strip()
     if plant:
