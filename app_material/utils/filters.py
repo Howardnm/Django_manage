@@ -11,7 +11,7 @@ class MaterialFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Fil
     q = django_filters.CharFilter(
         method='filter_search',
         label='搜索',
-        widget=forms.TextInput(attrs={'placeholder': '牌号 / 色号 / SAP'}),
+        widget=forms.TextInput(attrs={'placeholder': '牌号 / 色号 / 颜色名称 / SAP'}),
     )
 
     scenarios = django_filters.ModelMultipleChoiceFilter(
@@ -83,7 +83,10 @@ class MaterialFilter(TablerFilterMixin, DateRangeFilterMixin, django_filters.Fil
 
     def filter_search(self, queryset, name, value):
         return queryset.filter(
-            Q(grade_name__icontains=value) | Q(material_color_code__icontains=value) | Q(sap_material_code__icontains=value)
+            Q(grade_name__icontains=value)
+            | Q(material_color_code__icontains=value)
+            | Q(material_color_name__icontains=value)
+            | Q(sap_material_code__icontains=value)
         )
 
     def filter_metric(self, queryset, name, value):

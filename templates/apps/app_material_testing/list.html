@@ -48,10 +48,14 @@
                         <td>
                             <span class="badge {{ obj.status_css_class }}">{{ obj.get_status_display }}</span>
                         </td>
-                        <td class="fw-bold">{{ obj.production_order.code }}</td>
+                        <td>
+                            <a href="{% url 'material_testing:detail' obj.pk %}" class="fw-bold text-blue">
+                                {{ obj.production_order.code }}
+                            </a>
+                        </td>
                         <td>
                             {% if obj.production_order.linked_project_name %}
-                            <span class="text-truncate d-block" style="max-width: 400px;" title="{{ obj.production_order.linked_project_name }}">
+                            <span class="text-truncate d-block fw-bold" style="max-width: 400px;" title="{{ obj.production_order.linked_project_name }}">
                                 {{ obj.production_order.linked_project_name }}
                             </span>
                             {% else %}<span class="text-muted">-</span>{% endif %}
