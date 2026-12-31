@@ -51,7 +51,7 @@
                 <tr>
                     <th class="w-1"><input class="form-check-input m-0 align-middle form-check-input-warning" type="checkbox" onclick="toggleAll(this)"></th>
                     <th><a href="?{% url_replace sort='grade_name'|sort_toggle:current_sort %}" class="table-sort-header text-reset">牌号</a></th>
-                    <th>类型</th>
+                    <th class="text-center">类型</th>
                     <th>场景</th>
                     <th style="width: 60px;"><a href="?{% url_replace sort='density'|sort_toggle:current_sort %}" class="table-sort-header text-reset">密度</a></th>
                     <th style="width: 60px;"><a href="?{% url_replace sort='ash'|sort_toggle:current_sort %}" class="table-sort-header text-reset">灰分</a></th>
@@ -82,12 +82,17 @@
                                 </div>
                             {% endif %}
                         </td>
-                        <td>
-                            {% if mat.rgb_value %}
-                                <span class="badge" style="background-color: {{ mat.rgb_value }}; color: {{ mat.rgb_value|contrast_color }};">{{ mat.category.name }}</span>
-                            {% else %}
-                                <span class="badge bg-green-lt">{{ mat.category.name }}</span>
-                            {% endif %}
+                        <td class="text-center">
+                            <div class="d-inline-flex flex-column align-items-center" style="gap: 2px;">
+                                {% if mat.rgb_value %}
+                                    <span class="badge" style="background-color: {{ mat.rgb_value }}; color: {{ mat.rgb_value|contrast_color }};">{{ mat.category.name }}</span>
+                                {% else %}
+                                    <span class="badge bg-green-lt">{{ mat.category.name }}</span>
+                                {% endif %}
+                                {% if mat.material_color_name %}
+                                    <span class="text-secondary" style="font-size: 11px; line-height: 1.15;">{{ mat.material_color_name }}</span>
+                                {% endif %}
+                            </div>
                         </td>
                         <td>
                             {% if mat.scenarios.exists %}
