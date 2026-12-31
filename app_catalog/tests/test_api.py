@@ -43,6 +43,7 @@ class CatalogApiTests(TestCase):
             is_published=True,
             description="已发布",
             flammability="V-0",
+            material_color_code="BK001",
             material_color_name="哑光黑",
             pantone_code="PANTONE 19-4052",
             rgb_value="#1A1A1A",
@@ -105,6 +106,17 @@ class CatalogApiTests(TestCase):
         row = response.data["results"][0]
         self.assertEqual(row["sap_material_code"], "SAP-PUB-1")
         self.assertEqual(row["flammability"], "V-0")
+        self.assertEqual(row["material_color_code"], "BK001")
+        by_color = self.client.get("/api/catalog/v1/materials/", {"search": "bk001"})
+        self.assertEqual(
+            [item["grade_name"] for item in by_color.data["results"]],
+            ["PUB-1"],
+        )
+        exact = self.client.get("/api/catalog/v1/materials/", {"material_color_code": "BK001"})
+        self.assertEqual(
+            [item["pk"] for item in exact.data["results"]],
+            [self.published.pk],
+        )
         self.assertEqual(row["material_color_name"], "哑光黑")
         self.assertEqual(row["pantone_code"], "PANTONE 19-4052")
         self.assertEqual(row["rgb_value"], "#1A1A1A")
@@ -115,6 +127,7 @@ class CatalogApiTests(TestCase):
         self.auth()
         response = self.client.get(f"/api/catalog/v1/materials/{self.published.pk}/")
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["material_color_code"], "BK001")
         self.assertEqual(
             response.data["grouped_properties"][0]["category_name"], "机械",
         )

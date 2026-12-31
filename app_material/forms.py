@@ -31,6 +31,7 @@ class MaterialForm(TablerFormMixin, forms.ModelForm):
             # 对外发布开关 (使用 Tabler 的 switch 样式，通过 CSS 控制)
             'is_published': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             # 颜色字段
+            'material_color_code': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '例如：BK001'}),
             'material_color_name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '例如：哑光黑、亮白'}),
             'pantone_code': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '例如：PANTONE 19-4052'}),
             'rgb_value': RgbColorWidget(attrs={'class': 'form-control', 'placeholder': '#FF5733'}),
@@ -40,6 +41,14 @@ class MaterialForm(TablerFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['scenarios'].queryset = ApplicationScenario.objects.all()
         self.fields['characteristics'].queryset = MaterialCharacteristic.objects.all()
+
+    def clean(self):
+        cleaned = super().clean()
+        for name in ('grade_name', 'material_color_code'):
+            value = cleaned.get(name)
+            if isinstance(value, str):
+                cleaned[name] = value.strip()
+        return cleaned
 
     def clean_sap_material_code(self):
         """规范化并预检重复：MySQL 默认排序规则大小写不敏感，Python 侧唯一校验区分大小写。"""

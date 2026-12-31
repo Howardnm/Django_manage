@@ -12,4 +12,4 @@ class MaterialLibraryFilter(filters.FilterSet):
 
     class Meta:
         model = MaterialLibrary
-        fields = ['scenarios', 'category', 'characteristics', 'grade_name', 'manufacturer']
+        fields = ['scenarios', 'category', 'characteristics', 'grade_name', 'material_color_code', 'manufacturer']

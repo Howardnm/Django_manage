@@ -30,7 +30,7 @@ SESSION_IMPORT_KEY = 'material_import'
 # 也不含 scenarios / characteristics / 加工条件，见计划文档的决策表。
 IMPORT_SCALAR_FIELDS = [
     'category', 'flammability',
-    'material_color_name', 'pantone_code', 'rgb_value',
+    'material_color_code', 'material_color_name', 'pantone_code', 'rgb_value',
     'description',
 ]
 

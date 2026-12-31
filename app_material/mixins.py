@@ -123,7 +123,11 @@ class MaterialFormErrorMixin:
         lines = ['保存失败，请修正以下问题：']
 
         for field_name, errs in form.errors.items():
-            label = form[field_name].label if field_name != '__all__' and field_name in form.fields else field_name
+            if field_name == '__all__':
+                for e in errs:
+                    lines.append(f'• {e}')
+                continue
+            label = form[field_name].label if field_name in form.fields else field_name
             for e in errs:
                 lines.append(f'• {label}: {e}')
 

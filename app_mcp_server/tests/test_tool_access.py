@@ -385,7 +385,7 @@ class McpToolAccessTests(McpToolFixtureMixin, TestCase):
 
     def test_material_ambiguous_grade_requires_sap_code(self):
         other = MaterialLibrary.objects.create(
-            grade_name="PA66-A", sap_material_code="SAP-A3",
+            grade_name="PA66-A", material_color_code="BK001", sap_material_code="SAP-A3",
             category=self.mt, creator=self.alice,
         )
         result = get_material_and_formulas(

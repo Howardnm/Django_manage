@@ -81,7 +81,7 @@ class PublishedMaterialViewSet(viewsets.ReadOnlyModelViewSet):
     pagination_class = CatalogPagination
     filter_backends = [DjangoFilterBackend, filters.SearchFilter]
     filterset_class = MaterialLibraryFilter
-    search_fields = ['grade_name', 'manufacturer']
+    search_fields = ['grade_name', 'material_color_code', 'manufacturer']
 
     def get_queryset(self):
         if getattr(self, 'action', None) == 'retrieve':

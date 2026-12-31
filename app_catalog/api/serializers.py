@@ -65,7 +65,7 @@ class MaterialLightSerializer(serializers.ModelSerializer):
     class Meta:
         model = MaterialLibrary
         fields = (
-            'pk', 'display_name', 'grade_name', 'manufacturer', 'sap_material_code',
+            'pk', 'display_name', 'grade_name', 'material_color_code', 'manufacturer', 'sap_material_code',
             'category', 'scenarios', 'characteristics',
             'flammability', 'material_color_name', 'pantone_code', 'rgb_value',
             'description', 'published_at', 'background',

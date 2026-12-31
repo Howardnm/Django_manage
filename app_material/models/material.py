@@ -124,8 +124,10 @@ class TestConfigPackage(models.Model):
 # 6. 材料主表 (Material Library)
 # ==========================================
 class MaterialLibrary(models.Model):
-    # 牌号不唯一：同一牌号可在不同生产基地对应不同 SAP 码；SAP 码仍全局唯一。
+    # 牌号 + 色号联合唯一（色号为空也算一种组合）。同一牌号的不同色号可以并存。
+    # SAP 码仍全局唯一。
     grade_name = models.CharField("材料牌号", max_length=100, db_index=True)
+    material_color_code = models.CharField("材料色号", max_length=50, blank=True, help_text="厂内色号，例如：BK001")
     manufacturer = models.CharField("生产基地", max_length=100, blank=True)
     sap_material_code = models.CharField("SAP物料号", max_length=50, unique=True,help_text="对应SAP系统的物料编码，用于排产样品分拨时自动预填")
     category = models.ForeignKey(MaterialType, on_delete=models.PROTECT, verbose_name="所属类型")
@@ -189,6 +191,13 @@ class MaterialLibrary(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=['-created_at']), models.Index(fields=['category'])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=['grade_name', 'material_color_code'],
+                name='uniq_material_grade_color',
+                violation_error_message='该材料牌号与色号的组合已存在。',
+            ),
+        ]
         ordering = ['-created_at']
         verbose_name = "材料库"
         verbose_name_plural = verbose_name

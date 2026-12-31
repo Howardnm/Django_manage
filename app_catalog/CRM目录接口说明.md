@@ -193,8 +193,9 @@ GET /api/catalog/v1/materials/
 | `scenarios` | 整数 | 一个应用场景 `id`，与导航树场景节点对应 |
 | `category` | 整数 | 一个材料类型 `id`，与导航树类型节点对应 |
 | `characteristics` | 整数，可逗号分隔 | 特征 `id`。多个时命中其中任一即可，例如 `8,9` |
-| `search` | 字符串 | 牌号或生产基地的模糊搜索，忽略大小写。多个词用空格分开，需同时匹配 |
+| `search` | 字符串 | 牌号、色号或生产基地的模糊搜索，忽略大小写。多个词用空格分开，需同时匹配 |
 | `grade_name` | 字符串 | 牌号精确匹配。模糊搜索请用 `search` |
+| `material_color_code` | 字符串 | 色号精确匹配。模糊搜索请用 `search` |
 | `manufacturer` | 字符串 | 生产基地精确匹配。模糊搜索请用 `search` |
 | `page` | 整数 | 页码 |
 | `page_size` | 整数 | 每页条数，最大 100 |
@@ -213,7 +214,8 @@ GET /api/catalog/v1/materials/?scenarios=12&category=3&characteristics=8
 |---|---|---|---|
 | `pk` | 整数 | 是 | 材料主键。详情和下载都用它 |
 | `display_name` | 字符串 | 是 | 与 `grade_name` 相同，方便直接展示 |
-| `grade_name` | 字符串 | 是 | 材料牌号（不唯一，同一牌号可在不同生产基地对应不同 SAP 码；请用 `sap_material_code` 或 `pk` 作稳定标识） |
+| `grade_name` | 字符串 | 是 | 材料牌号。牌号 + 色号联合唯一，同一牌号的不同色号可以并存；请用 `sap_material_code` 或 `pk` 作稳定标识 |
+| `material_color_code` | 字符串 | 是 | 厂内色号，例如 `BK001`。没填时为 `""`。与 `grade_name` 联合唯一 |
 | `manufacturer` | 字符串 | 是 | 生产基地。没填时为 `""` |
 | `sap_material_code` | 字符串 | 是 | SAP 物料号，全局唯一 |
 | `category` | 对象 | 是 | 所属材料类型，见下表 |
@@ -264,6 +266,7 @@ GET /api/catalog/v1/materials/?scenarios=12&category=3&characteristics=8
       "pk": 101,
       "display_name": "PUB-1",
       "grade_name": "PUB-1",
+      "material_color_code": "BK001",
       "manufacturer": "华东基地",
       "sap_material_code": "SAP-PUB-1",
       "category": {

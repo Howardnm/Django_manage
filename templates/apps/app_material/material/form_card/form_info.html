@@ -37,7 +37,17 @@
                 {% endif %}
             </div>
 
-            <!-- 第二行：阻燃等级 + 颜色名称 + 潘通 + RGB -->
+            <!-- 第二行：色号 + 阻燃等级 + 颜色名称 + 潘通 -->
+            <div class="col-md-3 mb-3">
+                <label class="form-label">材料色号</label>
+                {{ form.material_color_code }}
+                {% if form.material_color_code.errors %}
+                    <div class="invalid-feedback d-block">{{ form.material_color_code.errors.0 }}</div>
+                {% elif form.non_field_errors %}
+                    <div class="invalid-feedback d-block">{{ form.non_field_errors.0 }}</div>
+                {% endif %}
+                <small class="form-hint">厂内色号，例如：BK001</small>
+            </div>
             <div class="col-md-3 mb-3">
                 <label class="form-label">阻燃等级</label>
                 {{ form.flammability }}

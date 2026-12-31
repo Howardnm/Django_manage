@@ -519,6 +519,17 @@ def _material_issues(project, row, context):
             issues.append(f'成品 {sap} 未关联')
         return issues
 
+    supplied_grade = (row['材料牌号'] or '').strip()
+    if (
+        supplied_grade
+        and material.grade_name != supplied_grade
+        and material.grade_name.startswith(GRADE_PREFIX)
+        and material.sap_material_code == sap
+    ):
+        issues.append(
+            f'材料牌号「{supplied_grade}」与空色号的组合已存在，已改用「{material.grade_name}」'
+        )
+
     if not type_name:
         issues.append(f'材料类型为空，已挂接成品「{material.grade_name}」')
     elif material.category_id and material.category.name != type_name:
@@ -891,10 +902,13 @@ class Command(BaseCommand):
         if material_type is None:
             return None
 
-        supplied = row['材料牌号']
+        supplied = (row['材料牌号'] or '').strip()
         generated = False
-        if supplied:
-            # 牌号允许跨基地/SAP 重复；按 SAP 码未命中即为新 SAP，可沿用 Excel 牌号。
+        # 导入不填色号。牌号 + 空色号已存在时不能再占同一个组合，改用占位牌号。
+        grade_taken = bool(supplied) and MaterialLibrary.objects.filter(
+            grade_name=supplied, material_color_code='',
+        ).exists()
+        if supplied and not grade_taken:
             grade_name = supplied
         else:
             grade_name = _new_grade_name()

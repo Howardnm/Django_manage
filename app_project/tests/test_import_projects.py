@@ -545,12 +545,19 @@ class ImportProjectsTests(TestCase):
             '已同步-材料类型「PP」无法关联：成品现有类型为「ABS」，已挂接但不修改',
         )
 
-        # 牌号不唯一：同牌号 + 新 SAP 码应新建材料并挂接
+        # 牌号 + 空色号已占用：新 SAP 仍建材料，牌号改为占位并写回说明
         occupied = Project.objects.get(code='OCCUPIED01')
         self.assertIsNotNone(occupied.material_id)
-        self.assertEqual(occupied.material.grade_name, '占用牌号')
+        self.assertRegex(occupied.material.grade_name, rf'^{re.escape(GRADE_PREFIX)}[A-Za-z0-9]{{6}}$')
         self.assertEqual(occupied.material.sap_material_code, 'A02009999998')
-        self.assertEqual(_cell(self.path, 3, 1), '已同步')
+        self.assertEqual(
+            _cell(self.path, 3, HEADERS.index('材料牌号') + 1),
+            occupied.material.grade_name,
+        )
+        self.assertEqual(
+            _cell(self.path, 3, 1),
+            f'已同步-材料牌号「占用牌号」与空色号的组合已存在，已改用「{occupied.material.grade_name}」',
+        )
 
     def test_blank_code_is_generated_and_written_back(self):
         _write(self.path, [
