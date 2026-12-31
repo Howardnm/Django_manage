@@ -54,12 +54,13 @@ class ColorTaskListOrderTests(TestCase):
         self._order('DONE', ColorMatchingTask.Status.COMPLETED, datetime(2026, 1, 2, 8))
         self._order('SKIP', ColorMatchingTask.Status.NOT_REQUIRED, datetime(2026, 1, 1, 8))
 
-    def _order(self, code, status, created, production_base=None):
+    def _order(self, code, status, created, production_base=None,
+               order_status=ProductionOrder.Status.EXTRUDING):
         order = ProductionOrder.objects.create(
             creator=self.user,
             code=f'CC-O-{code}',
             trial_code=self.formula.code,
-            status=ProductionOrder.Status.EXTRUDING,
+            status=order_status,
             project=self.project,
             production_base=production_base,
         )
@@ -83,6 +84,32 @@ class ColorTaskListOrderTests(TestCase):
         )
         self.assertContains(response, '生产基地')
         self.assertContains(response, '配色基地甲')
+
+    def test_completed_order_stays_visible(self):
+        self._order(
+            'CLOSED', ColorMatchingTask.Status.COMPLETED, datetime(2026, 1, 7, 8),
+            order_status=ProductionOrder.Status.COMPLETED,
+        )
+        response = self.client.get(reverse('color_center:list'))
+        self.assertIn('CC-O-CLOSED', self._codes(response))
+
+        response = self.client.get(reverse('color_center:list'), {'status': 'COMPLETED'})
+        self.assertIn('CC-O-CLOSED', self._codes(response))
+
+    def test_draft_workflow_and_canceled_orders_are_hidden(self):
+        for code, order_status in (
+            ('DRAFT', ProductionOrder.Status.DRAFT),
+            ('FLOW', ProductionOrder.Status.WORKFLOW_RUNNING),
+            ('CANCEL', ProductionOrder.Status.CANCELED),
+        ):
+            self._order(
+                code, ColorMatchingTask.Status.PENDING, datetime(2026, 1, 8, 8),
+                order_status=order_status,
+            )
+        codes = self._codes(self.client.get(reverse('color_center:list')))
+        self.assertNotIn('CC-O-DRAFT', codes)
+        self.assertNotIn('CC-O-FLOW', codes)
+        self.assertNotIn('CC-O-CANCEL', codes)
 
     def test_column_sort_overrides_default_order(self):
         response = self.client.get(reverse('color_center:list'), {'sort': 'created_at'})

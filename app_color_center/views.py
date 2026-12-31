@@ -335,9 +335,10 @@ class TaskListView(ColorCenterAccessMixin, ListView):
             qs = self.model.objects.all()
         qs = qs.filter(
             formula_details__needs_color_matching=True,
-            status__in=[ProductionOrder.Status.EXTRUDING,
-                        ProductionOrder.Status.INJECTION_MOLDING,
-                        ProductionOrder.Status.TESTING],
+        ).exclude(
+            status__in=[ProductionOrder.Status.DRAFT,
+                        ProductionOrder.Status.WORKFLOW_RUNNING,
+                        ProductionOrder.Status.CANCELED],
         ).select_related(
             'project', 'research_project', 'creator', 'production_base', 'color_task',
         ).distinct()
