@@ -315,6 +315,7 @@ createApp({
             mergeColor: false,
             packagingCode: "",
             packagingName: "",
+            packagingModel: "",
             packagingQty: null,
         })
         const packagingOpen = ref(false)
@@ -361,7 +362,7 @@ createApp({
                 posnr: String((rows.length + 1) * 10).padStart(4, "0"),
                 idnrk: code,
                 name: form.packagingName || "",
-                model_name: "",
+                model_name: form.packagingModel || "",
                 menge: format3(Number(qty)),
                 meins: "PC",
                 alt_group: "",
@@ -730,6 +731,7 @@ createApp({
             form.mergeColor = false
             form.packagingCode = ""
             form.packagingName = ""
+            form.packagingModel = ""
             form.packagingQty = null
             checkResult.value = null
             localOpen.value = true
@@ -746,6 +748,7 @@ createApp({
         function clearPackaging() {
             form.packagingCode = ""
             form.packagingName = ""
+            form.packagingModel = ""
         }
 
         async function searchPackaging() {
@@ -767,6 +770,7 @@ createApp({
         function pickPackaging(row) {
             form.packagingCode = row.warehouse_code
             form.packagingName = row.name || ""
+            form.packagingModel = row.model_name || ""
             packagingOpen.value = false
         }
 
