@@ -100,6 +100,7 @@ class ColorTaskListOrderTests(TestCase):
         for code, order_status in (
             ('DRAFT', ProductionOrder.Status.DRAFT),
             ('FLOW', ProductionOrder.Status.WORKFLOW_RUNNING),
+            ('ISSUED', ProductionOrder.Status.ACCEPTED),
             ('CANCEL', ProductionOrder.Status.CANCELED),
         ):
             self._order(
@@ -109,6 +110,7 @@ class ColorTaskListOrderTests(TestCase):
         codes = self._codes(self.client.get(reverse('color_center:list')))
         self.assertNotIn('CC-O-DRAFT', codes)
         self.assertNotIn('CC-O-FLOW', codes)
+        self.assertNotIn('CC-O-ISSUED', codes)
         self.assertNotIn('CC-O-CANCEL', codes)
 
     def test_column_sort_overrides_default_order(self):

@@ -338,6 +338,7 @@ class TaskListView(ColorCenterAccessMixin, ListView):
         ).exclude(
             status__in=[ProductionOrder.Status.DRAFT,
                         ProductionOrder.Status.WORKFLOW_RUNNING,
+                        ProductionOrder.Status.ACCEPTED,
                         ProductionOrder.Status.CANCELED],
         ).select_related(
             'project', 'research_project', 'creator', 'production_base', 'color_task',
