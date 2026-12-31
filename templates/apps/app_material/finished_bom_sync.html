@@ -274,7 +274,7 @@
         </div>
     </el-dialog>
 
-    <el-dialog v-model="packagingOpen" title="选择包装袋" width="720px" append-to-body>
+    <el-dialog v-model="packagingOpen" title="选择包装袋" width="860px" append-to-body>
         <el-form inline @submit.prevent="searchPackaging">
             <el-form-item label="关键词">
                 <el-input v-model="packagingQuery.q" placeholder="编码或名称" clearable style="width: 200px"></el-input>
@@ -291,6 +291,7 @@
         <el-table :data="packagingRows" size="small" border v-loading="packagingLoading" @row-click="pickPackaging">
             <el-table-column prop="warehouse_code" label="编码" width="160"></el-table-column>
             <el-table-column prop="name" label="名称"></el-table-column>
+            <el-table-column prop="model_name" label="物料型号" width="160"></el-table-column>
             <el-table-column label="工厂">
                 <template #default="{ row }">{{ (row.plants || []).join("、") }}</template>
             </el-table-column>

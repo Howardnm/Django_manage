@@ -40,6 +40,7 @@ def search_packaging_materials(*, q: str, werks: str) -> list[dict]:
         {
             "warehouse_code": raw.warehouse_code,
             "name": raw.name,
+            "model_name": raw.model_name,
             "plants": sorted(item.code for item in raw.plants.all()),
         }
         for raw in materials

@@ -257,7 +257,7 @@ class FinishedBomApiTests(TestCase):
         shanghai = Plant.objects.get(code="3011")
         stopped = Plant.objects.get(code="3099")
         bag = RawMaterial.objects.create(
-            name="PE袋", warehouse_code="K090150001", category=self.raw_type,
+            name="PE袋", model_name="25kg", warehouse_code="K090150001", category=self.raw_type,
         )
         bag.plants.add(shanghai, stopped)
         other = RawMaterial.objects.create(
@@ -274,6 +274,7 @@ class FinishedBomApiTests(TestCase):
         self.assertEqual(body["count"], 1)
         self.assertEqual(body["results"][0]["warehouse_code"], "K090150001")
         self.assertEqual(body["results"][0]["name"], "PE袋")
+        self.assertEqual(body["results"][0]["model_name"], "25kg")
         self.assertEqual(body["results"][0]["plants"], ["3011", "3099"])
 
         by_plant = self.client.get(reverse("finished-bom-packaging"), {"werks": "3011"})
