@@ -1,85 +1,148 @@
 <!-- ============================================================ -->
-<!-- 板块 1：核心身份信息 (Card) -->
+<!-- 基础档案：紧凑表格，无 card-body，贴合卡片边缘 -->
 <!-- ============================================================ -->
 <div class="card mb-3">
     <div class="card-header bg-info-lt d-flex justify-content-between align-items-center">
-        <h3 class="card-title">1. 基础档案</h3>
-        <!-- 对外发布开关 (放置在头部右侧，更加醒目) -->
+        <h3 class="card-title"><i class="ti ti-id me-2"></i>基础档案</h3>
         <label class="form-check form-switch m-0">
             {{ form.is_published }}
             <span class="form-check-label fw-bold text-primary">对外发布</span>
         </label>
     </div>
-    <div class="card-body">
-        <div class="row">
-            <!-- 第一行：牌号 + 厂家 + 分类 + SAP -->
-            <div class="col-md-3 mb-3">
-                <label class="form-label required">材料牌号</label>
-                {{ form.grade_name }}
-                {% if form.grade_name.errors %}
-                    <div class="invalid-feedback d-block">{{ form.grade_name.errors.0 }}</div>
-                {% endif %}
-            </div>
-            <div class="col-md-3 mb-3">
-                <label class="form-label">生产基地</label>
-                {{ form.manufacturer }}
-                <small class="form-hint">例如：广东基地、武汉基地、昆山基地</small>
-            </div>
-            <div class="col-md-3 mb-3">
-                <label class="form-label required">所属类型</label>
-                {{ form.category }}
-            </div>
-            <div class="col-md-3 mb-3">
-                <label class="form-label required">SAP物料号</label>
-                {{ form.sap_material_code }}
-                {% if form.sap_material_code.errors %}
-                    <div class="invalid-feedback d-block">{{ form.sap_material_code.errors.0 }}</div>
-                {% endif %}
-            </div>
-
-            <!-- 第二行：色号 + 阻燃等级 + 颜色名称 + 潘通 -->
-            <div class="col-md-3 mb-3">
-                <label class="form-label">材料色号</label>
-                {{ form.material_color_code }}
-                {% if form.material_color_code.errors %}
-                    <div class="invalid-feedback d-block">{{ form.material_color_code.errors.0 }}</div>
-                {% elif form.non_field_errors %}
-                    <div class="invalid-feedback d-block">{{ form.non_field_errors.0 }}</div>
-                {% endif %}
-                <small class="form-hint">厂内色号，例如：BK001</small>
-            </div>
-            <div class="col-md-3 mb-3">
-                <label class="form-label">阻燃等级</label>
-                {{ form.flammability }}
-            </div>
-            <div class="col-md-3 mb-3">
-                <label class="form-label">材料颜色名称</label>
-                {{ form.material_color_name }}
-                <small class="form-hint">例如：哑光黑、亮白</small>
-            </div>
-            <div class="col-md-3 mb-3">
-                <label class="form-label">潘通色彩编号</label>
-                {{ form.pantone_code }}
-                <small class="form-hint">例如：PANTONE 19-4052</small>
-            </div>
-            <div class="col-md-3 mb-3">
-                <label class="form-label">RGB色值</label>
-                {{ form.rgb_value }}
-                <small class="form-hint">十六进制颜色值，例如 #FF5733</small>
-            </div>
-
-            <!-- 第三行：特征属性 -->
-            <div class="col-md-12 mb-3">
-                <label class="form-label">材料特征属性</label>
-                {{ form.characteristics }}
-                <small class="form-hint">选择该材料的核心卖点或特性，如：高流动、耐水解、玻纤增强等。</small>
-            </div>
-
-            <!-- 第四行：应用场景 -->
-            <div class="col-md-12 mb-3">
-                <label class="form-label">主要应用场景</label>
-                {{ form.scenarios }}
-            </div>
-        </div>
+    <style>
+        #info-table {
+            table-layout: fixed;
+            min-width: 1100px;
+        }
+        #info-table .form-control,
+        #info-table .form-select,
+        #info-table .ts-wrapper,
+        #info-table .input-group {
+            width: 100%;
+        }
+        /* 多选（特征属性、应用场景）不套紧凑高度，沿用 TomSelect 默认样式 */
+        #info-table .form-control:not(.rgb-color-picker),
+        #info-table .form-select:not(.multi) {
+            padding: 2px 6px;
+            font-size: 12px;
+            height: 28px;
+            min-height: 28px;
+        }
+        #info-table .ts-wrapper:not(.multi) .ts-control {
+            padding: 2px 6px;
+            font-size: 12px;
+            min-height: 28px;
+        }
+        #info-table td {
+            padding: 4px 6px;
+            vertical-align: middle;
+        }
+        #info-table td.info-label {
+            white-space: nowrap;
+        }
+        /* 宽表横滚。下拉挂到 body，避免被卡片和下方物性指标盖住，同物性指标卡片 */
+        #info-table-scroll.formula-table-scroll {
+            max-width: 100%;
+            overflow-x: auto;
+        }
+        #info-table-scroll .ts-control > input {
+            min-width: 0;
+        }
+        /* 取色器和文本框同一行、同一高度，避免色块被 padding 挤偏 */
+        #info-table .input-group {
+            display: flex;
+            align-items: stretch;
+            flex-wrap: nowrap;
+            height: 28px;
+        }
+        #info-table .rgb-color-picker {
+            box-sizing: border-box;
+            flex: 0 0 28px !important;
+            width: 28px !important;
+            min-width: 28px !important;
+            max-width: 28px;
+            height: 28px !important;
+            min-height: 28px !important;
+            margin: 0;
+            padding: 2px !important;
+        }
+        #info-table .rgb-color-picker::-webkit-color-swatch-wrapper {
+            padding: 0;
+        }
+        #info-table .rgb-color-picker::-webkit-color-swatch {
+            border: none;
+            border-radius: 2px;
+        }
+        #info-table .input-group > input[type="text"] {
+            flex: 1 1 auto;
+            width: 1%;
+            height: 28px;
+            min-height: 28px;
+        }
+    </style>
+    <div class="formula-table-scroll" id="info-table-scroll">
+        <table class="table table-vcenter table-bordered card-table table-sm mb-0" id="info-table" style="font-size: 13px;">
+            <colgroup>
+                <col style="width: 9%;"><col style="width: 16%;">
+                <col style="width: 9%;"><col style="width: 16%;">
+                <col style="width: 9%;"><col style="width: 16%;">
+                <col style="width: 9%;"><col style="width: 16%;">
+            </colgroup>
+            <tbody>
+            <tr>
+                <td class="info-label fw-bold">材料牌号 <span class="text-danger">*</span></td>
+                <td>
+                    {{ form.grade_name }}
+                    {% if form.grade_name.errors %}
+                        <div class="text-danger small">{{ form.grade_name.errors.0 }}</div>
+                    {% endif %}
+                </td>
+                <td class="info-label fw-bold">材料色号</td>
+                <td>
+                    {{ form.material_color_code }}
+                    {% if form.material_color_code.errors %}
+                        <div class="text-danger small">{{ form.material_color_code.errors.0 }}</div>
+                    {% elif form.non_field_errors %}
+                        <div class="text-danger small">{{ form.non_field_errors.0 }}</div>
+                    {% endif %}
+                </td>
+                <td class="info-label fw-bold">所属类型 <span class="text-danger">*</span></td>
+                <td>{{ form.category }}</td>
+                <td class="info-label fw-bold">SAP物料号 <span class="text-danger">*</span></td>
+                <td>
+                    {{ form.sap_material_code }}
+                    {% if form.sap_material_code.errors %}
+                        <div class="text-danger small">{{ form.sap_material_code.errors.0 }}</div>
+                    {% endif %}
+                </td>
+            </tr>
+            <tr>
+                <td class="info-label fw-bold">生产基地</td>
+                <td>{{ form.manufacturer }}</td>
+                <td class="info-label fw-bold">阻燃等级</td>
+                <td>{{ form.flammability }}</td>
+                <td class="info-label fw-bold">材料颜色名称</td>
+                <td>{{ form.material_color_name }}</td>
+                <td class="info-label fw-bold">潘通色彩编号</td>
+                <td>{{ form.pantone_code }}</td>
+            </tr>
+            <tr>
+                <td class="info-label fw-bold">RGB色值</td>
+                <td>{{ form.rgb_value }}</td>
+                <td colspan="6" class="border-0"></td>
+            </tr>
+            <tr>
+                <td class="info-label fw-bold">材料特征属性</td>
+                <td colspan="7">
+                    {{ form.characteristics }}
+                    <div class="text-muted" style="font-size: 11px;">选择该材料的核心卖点或特性，如：高流动、耐水解、玻纤增强等。</div>
+                </td>
+            </tr>
+            <tr>
+                <td class="info-label fw-bold">主要应用场景</td>
+                <td colspan="7">{{ form.scenarios }}</td>
+            </tr>
+            </tbody>
+        </table>
     </div>
 </div>

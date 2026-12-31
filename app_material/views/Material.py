@@ -26,8 +26,9 @@ from common_utils.constants import STD_TABS
 SESSION_IMPORT_KEY = 'material_import'
 
 # 导入时从来源牌号带过来的标量字段。
-# 刻意不含 grade_name / manufacturer / sap_material_code —— 它们是当前材料的身份信息；
-# 也不含 scenarios / characteristics / 加工条件，见计划文档的决策表。
+# 刻意不含 grade_name / manufacturer / sap_material_code / is_published —— 它们是新材料自己的身份和发布状态。
+# 新增页另外预填 scenarios / characteristics / 加工条件（见 MaterialCreateView）。
+# 编辑页导入不改这些关联，见 MaterialImportFromView。
 IMPORT_SCALAR_FIELDS = [
     'category', 'flammability',
     'material_color_code', 'material_color_name', 'pantone_code', 'rgb_value',
@@ -52,8 +53,16 @@ def _material_data_point_rows(source):
             'max_value_text': p.max_value_text,
             'remark': p.remark,
         }
-        for p in source.properties.all()
+        for p in source.properties.select_related('test_config', 'test_config__category')
     ]
+
+
+def _processing_initial(source):
+    """加工条件的字段值，供新增页预填。不带来源实例，避免保存时改到原牌号。"""
+    if source is None or not hasattr(source, 'processing_condition'):
+        return None
+    proc = source.processing_condition
+    return {name: getattr(proc, name) for name in MaterialProcessingConditionForm.Meta.fields}
 
 
 def _as_model_kwargs(row):
@@ -178,6 +187,8 @@ class MaterialCreateView(MaterialFormErrorMixin, MaterialAccessMixin, CreateView
             for field in IMPORT_SCALAR_FIELDS:
                 if field != 'category':
                     initial[field] = getattr(source, field)
+            initial['scenarios'] = list(source.scenarios.values_list('pk', flat=True))
+            initial['characteristics'] = list(source.characteristics.values_list('pk', flat=True))
         return initial
 
     def get_context_data(self, **kwargs):
@@ -195,7 +206,8 @@ class MaterialCreateView(MaterialFormErrorMixin, MaterialAccessMixin, CreateView
             # 静默丢弃。改实例属性 —— 改类属性会跨请求泄漏到同一 worker 的其他请求。
             formset.extra = max(len(rows), 6)
             context['data_formset'] = formset
-            context['processing_form'] = MaterialProcessingConditionForm()
+            context['processing_form'] = MaterialProcessingConditionForm(
+                initial=_processing_initial(source))
         context.update({
             'page_title': '录入新材料',
             'is_edit': False,

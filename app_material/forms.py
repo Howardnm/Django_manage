@@ -25,6 +25,7 @@ class MaterialForm(TablerFormMixin, forms.ModelForm):
                 'class': 'form-select remote-search tomselect-multi-remote', 
                 'data-model': 'characteristic' 
             }),
+            'manufacturer': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '例如：广东基地、武汉基地、昆山基地'}),
             'flammability': forms.Select(attrs={'class': 'form-select'}),
             'category': forms.Select(attrs={'class': 'form-select'}),
             'sap_material_code': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'SAP物料编码，如：A01000212345'}),
@@ -63,6 +64,18 @@ class MaterialForm(TablerFormMixin, forms.ModelForm):
         return value
 
 
+def _test_config_pk(value):
+    """initial / POST 里的测试项目，统一成主键。模型实例和裸主键都接受。"""
+    if not value:
+        return None
+    if hasattr(value, 'pk'):
+        value = value.pk
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 class MaterialDataPointForm(TablerFormMixin, forms.ModelForm):
     value_select = forms.ChoiceField(choices=[], required=False, widget=forms.Select(attrs={'class': 'form-select value-select', 'style': 'display:none;'}))
     min_value_select = forms.ChoiceField(choices=[], required=False, widget=forms.Select(attrs={'class': 'form-select value-min-select no-tomselect', 'style': 'display:none;'}))
@@ -85,21 +98,61 @@ class MaterialDataPointForm(TablerFormMixin, forms.ModelForm):
             'remark': forms.TextInput(attrs={'placeholder': '备注'}),
         }
 
+    def _apply_value_widgets(self, config, value_text, min_value_text, max_value_text):
+        """按测试项目的数据类型切换数值 / 文本 / 选项，并回填当前值。
+
+        编辑已有行和新增页导入预填共用。SELECT 不回填的话，clean() 会用空的
+        value_select 覆盖 value_text，选项值在保存时被清掉。
+        """
+        dtype = config.data_type
+        if dtype == 'TEXT':
+            self.fields['value'].widget.attrs['style'] = 'display:none;'
+            self.fields['value_text'].widget.attrs['style'] = 'display:block;'
+            self.fields['min_value'].widget.attrs['style'] = 'display:none;'
+            self.fields['max_value'].widget.attrs['style'] = 'display:none;'
+            self.fields['min_value_text'].widget.attrs['style'] = 'display:block;'
+            self.fields['max_value_text'].widget.attrs['style'] = 'display:block;'
+        elif dtype == 'SELECT':
+            self.fields['value'].widget.attrs['style'] = 'display:none;'
+            self.fields['value_text'].widget.attrs['style'] = 'display:none;'
+            self.fields['value_select'].widget.attrs['style'] = 'display:block;'
+            self.fields['min_value'].widget.attrs['style'] = 'display:none;'
+            self.fields['max_value'].widget.attrs['style'] = 'display:none;'
+            self.fields['min_value_text'].widget.attrs['style'] = 'display:none;'
+            self.fields['max_value_text'].widget.attrs['style'] = 'display:none;'
+            self.fields['min_value_select'].widget.attrs['style'] = 'display:block;'
+            self.fields['max_value_select'].widget.attrs['style'] = 'display:block;'
+            options = [(opt, opt) for opt in config.get_options_list()]
+            for name, current in (
+                ('value_select', value_text),
+                ('min_value_select', min_value_text),
+                ('max_value_select', max_value_text),
+            ):
+                self.fields[name].choices = options
+                self.fields[name].initial = current or ''
+                self.fields[name].widget.attrs['data-current-value'] = current or ''
+        else:
+            # NUMBER: NumberInput 默认可见，隐藏 text/select
+            self.fields['value_text'].widget.attrs['style'] = 'display:none;'
+            self.fields['min_value_text'].widget.attrs['style'] = 'display:none;'
+            self.fields['max_value_text'].widget.attrs['style'] = 'display:none;'
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         config_ids = set()
         if self.data:
-            posted = self.data.get(self.add_prefix('test_config'))
-            if posted:
-                try:
-                    config_ids.add(int(posted))
-                except (TypeError, ValueError):
-                    pass
+            config_ids.add(_test_config_pk(self.data.get(self.add_prefix('test_config'))))
         if self.instance and self.instance.pk and self.instance.test_config_id:
             config_ids.add(self.instance.test_config_id)
+        # 新增页导入走未保存的 initial，没有 instance.pk。不收进 queryset 的话下拉没有选项。
+        initial_config_id = None if self.data else _test_config_pk(
+            (self.initial or {}).get('test_config'))
+        if initial_config_id:
+            config_ids.add(initial_config_id)
+        config_ids.discard(None)
         self.fields['test_config'].queryset = (
-            TestConfig.objects.filter(pk__in=config_ids) if config_ids
-            else TestConfig.objects.none()
+            TestConfig.objects.filter(pk__in=config_ids).select_related('category')
+            if config_ids else TestConfig.objects.none()
         )
 
         # 所有 select 变体无条件隐藏，仅 SELECT 类型时打开
@@ -108,37 +161,25 @@ class MaterialDataPointForm(TablerFormMixin, forms.ModelForm):
         self.fields['max_value_select'].widget.attrs['style'] = 'display:none;'
 
         if self.instance and self.instance.pk:
-            dtype = self.instance.test_config.data_type
-            if dtype == 'TEXT':
-                self.fields['value'].widget.attrs['style'] = 'display:none;'
-                self.fields['value_text'].widget.attrs['style'] = 'display:block;'
-                self.fields['min_value'].widget.attrs['style'] = 'display:none;'
-                self.fields['max_value'].widget.attrs['style'] = 'display:none;'
-                self.fields['min_value_text'].widget.attrs['style'] = 'display:block;'
-                self.fields['max_value_text'].widget.attrs['style'] = 'display:block;'
-            elif dtype == 'SELECT':
-                self.fields['value'].widget.attrs['style'] = 'display:none;'
-                self.fields['value_text'].widget.attrs['style'] = 'display:none;'
-                self.fields['value_select'].widget.attrs['style'] = 'display:block;'
-                self.fields['min_value'].widget.attrs['style'] = 'display:none;'
-                self.fields['max_value'].widget.attrs['style'] = 'display:none;'
-                self.fields['min_value_text'].widget.attrs['style'] = 'display:none;'
-                self.fields['max_value_text'].widget.attrs['style'] = 'display:none;'
-                self.fields['min_value_select'].widget.attrs['style'] = 'display:block;'
-                self.fields['max_value_select'].widget.attrs['style'] = 'display:block;'
-                options = self.instance.test_config.get_options_list()
-                self.fields['value_select'].choices = [(opt, opt) for opt in options]
-                self.fields['value_select'].initial = self.instance.value_text
-                self.fields['value_select'].widget.attrs['data-current-value'] = self.instance.value_text
-                self.fields['min_value_select'].choices = [(opt, opt) for opt in options]
-                self.fields['max_value_select'].choices = [(opt, opt) for opt in options]
-                self.fields['min_value_select'].initial = self.instance.min_value_text
-                self.fields['max_value_select'].initial = self.instance.max_value_text
-            else:
-                # NUMBER: NumberInput 默认可见，隐藏 text/select
-                self.fields['value_text'].widget.attrs['style'] = 'display:none;'
-                self.fields['min_value_text'].widget.attrs['style'] = 'display:none;'
-                self.fields['max_value_text'].widget.attrs['style'] = 'display:none;'
+            self._apply_value_widgets(
+                self.instance.test_config,
+                self.instance.value_text,
+                self.instance.min_value_text,
+                self.instance.max_value_text,
+            )
+        elif initial_config_id:
+            config = next(
+                (item for item in self.fields['test_config'].queryset
+                 if item.pk == initial_config_id),
+                None,
+            )
+            if config:
+                self._apply_value_widgets(
+                    config,
+                    self.initial.get('value_text'),
+                    self.initial.get('min_value_text'),
+                    self.initial.get('max_value_text'),
+                )
 
         if self.data:
             prefix = self.prefix or ''
