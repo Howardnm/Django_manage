@@ -155,8 +155,65 @@
         tbody.appendChild(empty);
     }
 
+    // TomSelect 把控件插在原生 select 后面，回车时焦点在 .ts-control 的 input 上。
+    function tomSelectFrom(el) {
+        var wrapper = el.closest('.ts-wrapper');
+        if (!wrapper) return null;
+        var select = wrapper.previousElementSibling;
+        if (select && select.tagName === 'SELECT' && select.tomselect) return select.tomselect;
+        return null;
+    }
+
+    function focusFillCell(cell) {
+        var select = cell.querySelector('select:not([disabled])');
+        if (select && select.tomselect) {
+            select.tomselect.focus();
+            return true;
+        }
+        if (select && !select.classList.contains('tomselected')) {
+            select.focus();
+            return true;
+        }
+        var input = cell.querySelector('input:not([type="hidden"]):not([disabled])');
+        if (!input || input.closest('.ts-wrapper')) return false;
+        input.focus();
+        if ((input.type === 'text' || input.type === 'number') && typeof input.select === 'function') {
+            input.select();
+        }
+        return true;
+    }
+
+    // 捕获阶段先看下拉是否展开：冒泡时 TomSelect 已经关掉下拉，分不清「选中」和「往下跳」。
+    function onMatrixEnter(event) {
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+        var target = event.target;
+        if (!target || !target.closest || !target.closest('#results-matrix')) return;
+        var tag = target.tagName;
+        if (tag === 'TEXTAREA' || tag === 'BUTTON') return;
+        if (tag !== 'INPUT' && tag !== 'SELECT') return;
+        if (target.type === 'hidden' || target.type === 'button' || target.type === 'submit') return;
+
+        var ts = tomSelectFrom(target);
+        if (target.closest('.ts-dropdown') || (ts && ts.isOpen)) return;
+
+        var cell = target.closest('td');
+        if (!cell || cell.cellIndex < 0) return;
+        event.preventDefault();
+
+        var col = cell.cellIndex;
+        var row = cell.parentElement.nextElementSibling;
+        while (row) {
+            var nextCell = row.cells && row.cells[col];
+            if (nextCell && focusFillCell(nextCell)) return;
+            row = row.nextElementSibling;
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
         if (window.bindFormulaTableDropdowns) bindFormulaTableDropdowns(document);
+
+        var matrix = document.getElementById('results-matrix');
+        if (matrix) matrix.addEventListener('keydown', onMatrixEnter, true);
 
         document.addEventListener('click', function (event) {
             var btn = event.target.closest && event.target.closest('.remove-added-test');
